@@ -14,7 +14,7 @@ Stages 1 to 4 are playable on Yas Marina and the Circuit of the Americas: knocko
 
 Still to do:
 - Stage 5, the other 2026 circuits. Steps in `scripts/track/README.md`.
-- AI cars still touch too often on the first lap, most of all in the Austin esses.
+- AI cars still touch a few times on the first lap, most of all in the Austin esses. `node scripts/race.mjs` counts it.
 - Austin's top speed is 16 km/h short of the real one (323 against 339).
 - The front wing flap is not hinged on the Haas, Williams and Alpine models.
 - The cockpit camera on those three cars needs another look.

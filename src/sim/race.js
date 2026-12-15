@@ -18,7 +18,7 @@ export class Racer extends Driver {
       this.think = 0.05; const i = L.i, line = T.line[i], room = [-L.wr + 1.15, L.wl - 1.15], d = L.d; let lo = room[0], hi = room[1], want = line, cap = 999; const k = Math.abs(T.rl.k[i]); let near = null, ng = 1e9;
       for (const o of cars) {
         if (o === me || o.out || o.car.inPit) continue; const g = o.prog - me.prog - (Math.round((o.prog - me.prog) / T.length) * T.length); if (g < -9 || g > 200) continue; const od = o.car.loc.d;
-        if (Math.abs(g) < 7.5) { if (d > od) lo = Math.max(lo, od + 2.8); else hi = Math.min(hi, od - 2.8); } // side by side: leave room
+        if (Math.abs(g) < 7.5 + clamp((g > 0 ? 1 : -1) * (v - o.car.speed) * 0.35, 0, 4)) { const gap = 2.8 + Math.min(0.7, Math.abs(o.car.r) * v * 0.02); if (d > od) lo = Math.max(lo, od + gap); else hi = Math.min(hi, od - gap); } // side by side: leave room
         else if (g > 0 && g < ng && g < 14 + v * 0.45 + Math.max(0, v - o.car.speed) * 2.2) { ng = g; near = o; }
       }
       if (near) {
@@ -33,8 +33,8 @@ export class Racer extends Driver {
       if (lo > hi) lo = hi = (lo + hi) / 2; this.want = clamp(clamp(want, room[0], room[1]), lo, hi); this.cap = cap; this.wantLine = line;
     }
     const x = L.i + L.f, line = this.at(T.line, x), free = !this.target && Math.abs(this.want - this.wantLine) < 0.05, was = this.off, rate = clamp(0.8 + v * 0.06, 0.5, 4.2) * dt; // hold a lane when there is company, drift back to the line when there isn't
-    if (this.dT == null) this.dT = L.d; const e0 = -L.wr + 1.2, e1 = L.wl - 1.2; if (free) { const r2 = Math.min(rate, 2.6 * dt); this.dT = clamp(line + was + clamp(-was, -r2, r2), Math.min(e0, line), Math.max(e1, line)); this.off = this.dT - line; } else { this.dT += clamp(this.want - this.dT, -rate, rate); this.off = this.dT - line; }
-    this.hold_ += clamp((free ? 0 : 1) - this.hold_, -2.5 * dt, 2.5 * dt); const ov = dt > 0 ? (this.off - was) / dt : 0; this.offV += (clamp(ov, -12, 12) - this.offV) * Math.min(1, dt * 20);
+    if (this.dT == null) this.dT = L.d; const d0 = this.dT, e0 = -L.wr + 1.2, e1 = L.wl - 1.2; if (free) { const r2 = Math.min(rate, 2.6 * dt); this.dT = clamp(line + was + clamp(-was, -r2, r2), Math.min(e0, line), Math.max(e1, line)); this.off = this.dT - line; } else { this.dT += clamp(this.want - this.dT, -rate, rate); this.off = this.dT - line; }
+    this.hold_ += clamp((free ? 0 : 1) - this.hold_, -2.5 * dt, 2.5 * dt); const ov = dt > 0 ? (this.off - was) / dt : 0; if (dt > 0) this.dV = (this.dV || 0) + (clamp((this.dT - d0) / dt, -12, 12) - (this.dV || 0)) * Math.min(1, dt * 20); this.offV += (clamp(ov, -12, 12) - this.offV) * Math.min(1, dt * 20);
     const W = car.w, worn = Math.max(W[0].wear, W[1].wear, W[2].wear, W[3].wear); this.pace = this.skill * (1 + this.mood) * (me.pace ?? 1) * (1 - 0.34 * car.damage - 0.055 * car.tow - 0.07 * worn - 0.5 * (1 - COMPOUNDS[car.compound].grip)); // less grip: damage, dirty air, old or harder tyres
   }
 }
