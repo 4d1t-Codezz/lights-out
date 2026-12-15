@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { COMPOUNDS } from '../sim/params.js';
-import { patch } from './util.js';
+import { patch, NOISE } from './util.js';
 
 const FILE_FOR_TEAM = {
   McLaren: 'mclaren', 'Red Bull Racing': 'redbull', Audi: 'audi', Mercedes: 'mercedes', Ferrari: 'ferrari',
@@ -146,12 +146,27 @@ function driver(color) {
   const sh = add(new THREE.CapsuleGeometry(0.1, 0.24, 6, 14), suit, -0.03, -0.22, 0); sh.rotation.x = Math.PI / 2; return g;
 }
 
+// Spinning wheels: printed detail smears into rings with speed. The tread is scrubbed grey rubber with fine grain, not flat black.
+export const wheelSpin = { value: 0 };
+function wheelLook(m, tyre) {
+  if (m.userData.wheel) return m; m = m.clone(); m.userData.wheel = true; if (tyre) { m.roughness = 0.82; m.metalness = 0; }
+  return patch(m, tyre ? 'tyre' : 'hub', { uniforms: { uSpin: wheelSpin }, vertHead: 'varying vec3 vWh, vWn;', vert: { begin_vertex: '@\nvWh = position; vWn = normal;' }, fragHead: `varying vec3 vWh, vWn; uniform float uSpin; ${NOISE}`,
+    frag: { map_fragment: `
+      #ifdef USE_MAP
+        diffuseColor *= texture2D(map, vMapUv, uSpin * 4.5);
+      #endif
+      ${tyre ? `float tread = smoothstep(0.75, 0.93, abs(normalize(vWn.xy + 1e-5).x * vWn.x + normalize(vWn.xy + 1e-5).y * vWn.y)) * step(0.3, length(vWh.xy)), ang = atan(vWh.y, vWh.x);
+      float fine = nNoise(vec2(ang * 90.0 * (1.0 - uSpin), vWh.z * 260.0)), band = nNoise(vec2(ang * 5.0 * (1.0 - uSpin), vWh.z * 34.0));
+      vec3 rub = vec3(0.034, 0.033, 0.033) * (0.7 + 0.5 * fine + 0.55 * band); diffuseColor.rgb = mix(max(diffuseColor.rgb, vec3(0.018)), rub, tread);` : ''}` } });
+}
+
 const templates = new Map(), texOf = {};
 // Loads one team's car once and lines its axles up with the physics car. lod: the light version used for other cars.
 async function template(base, team, P, lod) {
   const gltf = await loader.loadAsync(`${base}cars/${FILE_FOR_TEAM[team]}${lod ? '-lod' : ''}.glb`), root = splitWheels(flatten(gltf.scene)), body = new THREE.Group(), pivots = {};
   if (REPAINT[team]) repaint(root, REPAINT[team]);
   for (const o of [...root.children]) if (o.name.startsWith('pivot_')) pivots[o.name.slice(6)] = o; else body.add(o);
+  const looks = new Map(); for (const o of Object.values(pivots)) o.traverse((q) => { const n = q.material?.name || ''; if (!q.isMesh || /discs/i.test(n)) return; if (!looks.has(q.material)) looks.set(q.material, wheelLook(q.material, /tyre|tire|sidewall/i.test(n))); q.material = looks.get(q.material); });
   const fx = (pivots.FL.position.x + pivots.FR.position.x) / 2, rx = (pivots.RL.position.x + pivots.RR.position.x) / 2, dx = (P.wheelbase * (1 - 2 * P.frontWeight) - fx - rx) / 2; // centre the model's axles on the car's
   for (const o of body.children) o.geometry.translate(dx, 0, 0); for (const o of Object.values(pivots)) o.position.x += dx;
   const box = new THREE.Box3().setFromObject(body), eyes = { cockpit: [0.25, 0.84, 0] };

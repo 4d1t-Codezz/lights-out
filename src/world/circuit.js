@@ -16,10 +16,11 @@ export function band(T, from, to, cols, names = []) {
 function roadMesh(T, tex) {
   const g = band(T, 0, T.n, (i) => [T.wl[i], T.wl[i] / 2, 0, -T.wr[i] / 2, -T.wr[i]].map((d) => [d, 0, [d, T.wl[i], T.wr[i], T.line[i]]]), ['aRoad']);
   const s = new Float32Array(g.attributes.position.count); for (let k = 0; k < s.length; k++) s[k] = Math.floor(k / 5) * T.step; g.setAttribute('aS', new THREE.BufferAttribute(s, 1));
+  const slow = new Float32Array(s.length); for (let k = 0; k < s.length; k++) { const i = Math.floor(k / 5) % T.n, a = T.speed[(i + T.n - 6) % T.n], b = T.speed[(i + 6) % T.n], c = (b * b - a * a) / (24 * T.step); slow[k] = c < 0 ? Math.min(1, -c / 30) : Math.min(0.75, (c / 11) * Math.max(0, 1 - T.speed[i] / 55)); } g.setAttribute('aSlow', new THREE.BufferAttribute(slow, 1)); // where tyres work hardest: braking zones and corner exits
   const mat = new THREE.MeshStandardMaterial({ map: tex.asphalt, normalMap: tex.asphaltN, normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.86 });
   patch(mat, 'road', {
-    vertHead: 'attribute vec4 aRoad; attribute float aS; varying vec4 vRoad; varying float vS;', vert: { begin_vertex: '@\nvRoad = aRoad; vS = aS;' },
-    fragHead: `varying vec4 vRoad; varying float vS; float gRub; float gPaint; ${NOISE}`,
+    vertHead: 'attribute vec4 aRoad; attribute float aS, aSlow; varying vec4 vRoad; varying float vS, vSlow;', vert: { begin_vertex: '@\nvRoad = aRoad; vS = aS; vSlow = aSlow;' },
+    fragHead: `varying vec4 vRoad; varying float vS, vSlow; float gRub; float gPaint; ${NOISE}`,
     frag: {
       map_fragment: `
         float d = vRoad.x, q = (d - vRoad.w) / 1.9, aa = fwidth(d) + 0.004;
@@ -27,13 +28,15 @@ function roadMesh(T, tex) {
         float mean = dot(textureLod(map, vec2(0.5), 11.0).rgb, vec3(0.333)), grain = clamp(dot(scan * 0.6 + scan2 * 0.4, vec3(0.333)) / mean, 0.35, 2.4);
         float macro = 0.82 + 0.2 * nNoise(vec2(vS * 0.02, d * 0.25)) + 0.14 * nNoise(vMapUv * 0.9);
         float streak = 0.7 + 0.3 * nNoise(vec2(vS * 0.05, d * 5.0)) ;
-        gRub = exp(-q * q) * streak; float wide = exp(-q * q * 0.16) * 0.35 * streak; // the racing line, and a broader grey band round it
-        float alb = 0.092 * mix(1.0, grain, 0.5) * macro * (1.0 - 0.5 * gRub) * (1.0 - wide);
+        gRub = exp(-q * q) * streak * (0.75 + 0.4 * vSlow);
+        float o = d - vRoad.w, tl = 0.0; for (int i = 0; i < 4; i++) { float fi = float(i), sh = (nNoise(vec2(vS * 0.013 + fi * 7.3, fi * 3.1)) - 0.5) * 2.6, on = smoothstep(0.5, 0.75, nNoise(vec2(vS * 0.028 + fi * 19.0, fi * 5.7))); float w = 0.13 + 0.05 * fi * 0.5; tl += on * (smoothstep(w + aa, w - aa, abs(o - sh - 0.78)) + smoothstep(w + aa, w - aa, abs(o - sh + 0.78))); } // pairs of black lines left by locked and spinning tyres
+        float lines = min(1.0, tl * 0.55) * vSlow * (0.55 + 0.45 * nNoise(vec2(vS * 1.3, d * 9.0))); float wide = exp(-q * q * 0.16) * 0.35 * streak; // the racing line, and a broader grey band round it
+        float alb = 0.092 * mix(1.0, grain, 0.5) * macro * (1.0 - 0.5 * gRub) * (1.0 - wide) * (1.0 - 0.6 * lines); alb *= 1.12;
         float seam = smoothstep(0.03 + aa, 0.02, abs(d + 0.6)) * 0.1; alb *= 1.0 - seam; // where two strips of asphalt meet
         vec3 col = vec3(alb, alb * 0.995, alb * 0.985);
         float e = d > 0.0 ? vRoad.y - d : vRoad.z + d; gPaint = smoothstep(0.02 - aa, 0.02 + aa, e) * smoothstep(0.17 + aa, 0.17 - aa, e); // white edge line
         col = mix(col, vec3(0.62) * (0.8 + 0.2 * grain), gPaint * 0.93); diffuseColor.rgb = col;`,
-      roughnessmap_fragment: 'float roughnessFactor = roughness - 0.16 * gRub - 0.25 * gPaint;',
+      roughnessmap_fragment: 'float roughnessFactor = roughness - 0.2 * gRub - 0.25 * gPaint;',
     },
   });
   const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.frustumCulled = false; return m;
@@ -85,6 +88,7 @@ function groundMeshes(C, tex) {
         float hard = det(map, vG / 3.0), gr = det(uGrass, vG / 2.4), gv = det(uGravel, vG / 2.0), other = 1.0 - clamp(cl.r + cl.g, 0.0, 1.0);
         float dt = hard * 0.55 * other + 0.45 * other + cl.r * gr + cl.g * gv;
         vec3 c = photo; c = mix(c, vec3(lum(photo)) * vec3(0.8, 1.15, 0.55) * 1.5 + photo * 0.4, cl.r * 0.25 * k);
+        float hardL = lum(c), lift = sqrt(hardL * hardL + 0.0036); c = mix(c, (c + 0.35 * (vec3(lum(c)) - c)) * lift / max(hardL, 0.003), other * near_); // the photo's shadows and fresh asphalt come out black; real asphalt never is
         diffuseColor.rgb = c * mix(1.0, clamp(dt, 0.3, 2.2), k) * (0.9 + 0.2 * nNoise(vG * 0.09));`,
       roughnessmap_fragment: 'float roughnessFactor = mix(roughness, 0.18, gSea);',
     },

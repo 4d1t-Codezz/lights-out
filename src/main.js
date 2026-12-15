@@ -5,15 +5,12 @@ import '@fontsource/titillium-web/600.css';
 import '@fontsource/titillium-web/700.css';
 import './style.css';
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Lens, sharp } from './world/post.js';
 import { loadCircuit } from './world/data.js';
 import { buildCircuit, racingLine } from './world/circuit.js';
 import { buildSurroundings } from './world/surroundings.js';
 import { makeSky, TIMES } from './world/sky.js';
-import { loadCar, TEAMS } from './world/car-models.js';
+import { loadCar, TEAMS, wheelSpin } from './world/car-models.js';
 import { buildPit } from './world/pit.js';
 import { Effects } from './world/effects.js';
 import { Car } from './sim/car.js';
@@ -37,11 +34,11 @@ const step = (k, msg) => { $('loadbar').style.width = `${k * 100}%`; if (msg) $(
 const YN = [['1', 'On'], ['0', 'Off']], nice = (t) => TEAM_NAME[t] || t;
 const OPTS = {
   tc: ['Traction control', [['2', 'High'], ['1', 'Low'], ['0', 'Off']]], abs: ['Anti-lock brakes', YN], autoGears: ['Automatic gears', YN], autoAero: ['Automatic straight mode', YN], steer: ['Slide control', [['2', 'High'], ['1', 'Low'], ['0', 'Off']]], help: ['Driving help', [['easy', 'Full'], ['mid', 'Some'], ['real', 'None']]], line: ['Racing line', YN], autoPit: ['Automatic pit lane', YN],
-  time: ['Time of day', Object.entries(TIMES).map(([k, t]) => [k, t.label])], quality: ['Graphics', [['high', 'High'], ['fast', 'Fast']]], vol: ['Sound', [['0', 'Off'], ['0.25', '25%'], ['0.5', '50%'], ['0.8', '80%'], ['1', '100%']]], rumble: ['Controller rumble', YN], view: ['Camera', CAMERAS],
+  time: ['Time of day', Object.entries(TIMES).map(([k, t]) => [k, t.label])], quality: ['Graphics', [['high', 'High'], ['fast', 'Fast']]], blur: ['Motion blur', YN], vol: ['Sound', [['0', 'Off'], ['0.25', '25%'], ['0.5', '50%'], ['0.8', '80%'], ['1', '100%']]], rumble: ['Controller rumble', YN], view: ['Camera', CAMERAS],
   driver: ['Driver', DRIVERS.map((d) => [d.code, d.name])], laps: ['Laps', [3, 5, 8, 12, 20].map((n) => [String(n), String(n)])], opp: ['Opponents', [1, 5, 9, 13, 17, 21].map((n) => [String(n), String(n)])], skill: ['Their skill', [['0.88', 'Rookie'], ['0.91', 'Amateur'], ['0.94', 'Pro'], ['0.97', 'Expert'], ['1', 'Champion']]], grid: ['Your grid place', [['last', 'Last'], ['mid', 'Middle'], ['pole', 'Pole']]],
   tyre: ['Start tyres', Object.entries(COMPOUNDS).map(([k, c]) => [k, c.name])], ghost: ['Race against', [['best', 'My best lap'], ['pole', 'Real 2026 pole'], ['off', 'Nobody']]], traffic: ['Other cars', [['0', 'None'], ['5', '5'], ['11', '11']]],
 };
-const S = { tc: '1', abs: '1', autoGears: '1', autoAero: '1', steer: '1', line: '1', autoPit: '1', time: 'twilight', quality: 'high', vol: '0.8', rumble: '1', view: 'chase', help: 'mid', driver: 'NOR', laps: '5', opp: '13', skill: '0.94', grid: 'mid', tyre: 'S', ghost: 'best', traffic: '0', name: '' };
+const S = { tc: '1', abs: '1', autoGears: '1', autoAero: '1', steer: '1', line: '1', autoPit: '1', time: 'twilight', quality: 'high', blur: '1', vol: '0.8', rumble: '1', view: 'chase', help: 'mid', driver: 'NOR', laps: '5', opp: '13', skill: '0.94', grid: 'mid', tyre: 'S', ghost: 'best', traffic: '0', name: '' };
 try { Object.assign(S, JSON.parse(localStorage.getItem('lights-out-2') || '{}')); } catch { /* start fresh */ }
 for (const k of Object.keys(OPTS)) { if (Q.has(k)) S[k] = Q.get(k); if (!OPTS[k][1].some(([v]) => v === S[k])) S[k] = OPTS[k][1][0][0]; }
 
@@ -50,12 +47,11 @@ const seat = () => DRIVERS.find((d) => d.code === S.driver), HELP_SET = { easy: 
 // ---------- renderer
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), powerPreference: 'high-performance' }); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.15, 14000);
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { samples: 4, type: THREE.HalfFloatType })), bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.1, 0.4, 2);
-composer.addPass(new RenderPass(scene, camera)); composer.addPass(bloom); composer.addPass(new OutputPass());
+const lens = new Lens(renderer, scene, camera);
 let detail = 1; // resolution scale, lowered only if the PC can't hold 60 fps
 function resize() {
   const r = Math.min(devicePixelRatio, 2) * detail * (S.quality === 'high' ? 1 : 0.75); renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight, false);
-  composer.setPixelRatio(r); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  lens.setSize(Math.max(2, Math.floor(innerWidth * r)), Math.max(2, Math.floor(innerHeight * r))); lens.shade = S.quality === 'high'; lens.blur = S.blur === '1'; camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
 
@@ -71,7 +67,7 @@ await step(0.75, 'Loading the car and sky'); const sky = makeSky(scene, renderer
 const pool = []; // { key, model, busy }
 async function getModel(team, lod) {
   const key = team + lod; let p = pool.find((q) => q.key === key && !q.busy);
-  if (!p) { p = { key, busy: true, model: null }; pool.push(p); p.model = await loadCar(BASE, team, CAR, { lod, color: TEAM_COLOR[team] }); p.model.visible = false; scene.add(p.model); }
+  if (!p) { p = { key, busy: true, model: null }; pool.push(p); p.model = await loadCar(BASE, team, CAR, { lod, color: TEAM_COLOR[team] }); p.model.visible = false; sharp(p.model); scene.add(p.model); }
   p.busy = true; return p.model;
 }
 function freeModel(m) { const p = pool.find((q) => q.model === m); if (p) { p.busy = false; m.visible = false; } }
@@ -125,7 +121,7 @@ const save = () => { try { localStorage.setItem('lights-out-2', JSON.stringify(S
 async function setOpt(k, v, tell) {
   S[k] = v; save();
   if (tell) hud.note(`${OPTS[k][0]}: ${OPTS[k][1].find(([q]) => q === v)[1]}`); if (k === 'view') cams.set(v); applyOpts();
-  if (k === 'time') await sky.set(v); if (k === 'quality') resize(); if (k === 'help') Object.assign(S, HELP_SET[v]); if (k === 'tc' || k === 'abs' || k === 'steer') S.help = Object.keys(HELP_SET).find((h) => ['tc', 'abs', 'steer'].every((q) => HELP_SET[h][q] === S[q])) || ''; if (k === 'help' || k === 'tc' || k === 'abs' || k === 'steer') { save(); applyOpts(); }
+  if (k === 'time') await sky.set(v); if (k === 'quality' || k === 'blur') resize(); if (k === 'help') Object.assign(S, HELP_SET[v]); if (k === 'tc' || k === 'abs' || k === 'steer') S.help = Object.keys(HELP_SET).find((h) => ['tc', 'abs', 'steer'].every((q) => HELP_SET[h][q] === S[q])) || ''; if (k === 'help' || k === 'tc' || k === 'abs' || k === 'steer') { save(); applyOpts(); }
   if (k === 'driver') { room?.update({ team: seat().team }); if (!ses) await setTeam(seat().team); }
 }
 const row = (k) => ({ label: OPTS[k][0], values: OPTS[k][1], get: () => S[k], set: (v) => setOpt(k, v) }), driverRow = () => ({ label: 'Driver', note: `${seat().name}, ${nice(seat().team)}`, go: () => menu.show('driver') }), page = (label, to, note) => ({ label, note, go: () => menu.show(to) }), main = (label, fn, o = {}) => ({ label, go: fn, main: true, ...o });
@@ -144,7 +140,7 @@ const pages = {
     const info = el('div', { className: 'who' }), start = S.driver; const paint = (d) => { const q = DRIVERS.indexOf(d) + 1; info.style.setProperty('--team', TEAM_COLOR[d.team]); info.replaceChildren(el('b', { textContent: d.number }), el('div', {}, el('h1', { textContent: d.name }), el('p', { textContent: nice(d.team) }), el('p', { className: 'sub', textContent: `Qualified ${q} of 22 at the real 2026 Abu Dhabi Grand Prix` }))); };
     paint(seat()); const cells = TEAMS.flatMap((t) => [DRIVERS.filter((d) => d.team === t)[0]]).concat(TEAMS.map((t) => DRIVERS.filter((d) => d.team === t)[1])).map((d) => ({ key: d.code, on: d.code === start, make: () => { const c = el('button', { type: 'button', className: 'seat' }, el('small', { textContent: d.number }), el('b', { textContent: d.code }), el('span', { textContent: nice(d.team) })); c.style.setProperty('--team', TEAM_COLOR[d.team]); return c; }, focus: () => { paint(d); setTeam(d.team); }, pick: () => { setOpt('driver', d.code); menu.back(); } }));
     return { grid: { cols: TEAMS.length, cells }, top: info, title: 'Choose your driver', hint: 'Move to look at a car. Enter or A picks that driver, Esc or B goes back.' }; },
-  settings: () => ({ title: 'Settings', rows: ['help', 'tc', 'steer', 'abs', 'autoGears', 'autoAero', 'line', 'autoPit', 'time', 'quality', 'vol', 'rumble', 'view'].map(row) }),
+  settings: () => ({ title: 'Settings', rows: ['help', 'tc', 'steer', 'abs', 'autoGears', 'autoAero', 'line', 'autoPit', 'time', 'quality', 'blur', 'vol', 'rumble', 'view'].map(row) }),
   controls: () => { const pad = [...(navigator.getGamepads?.() || [])].find((p) => p?.connected); return { wide: true, title: 'Controls', sub: pad ? `${input.nameOf(pad)} connected` : 'No controller found. Plug one in and press a button on it.', side: table(HELP), rows: [pad && pad.mapping !== 'standard' ? main('Set up my wheel', () => input.startCalibration((m) => { menu.box.querySelector('.sub').textContent = m; }, () => hud.note('Wheel ready'))) : null, main('Done', () => menu.back())] }; },
   pause: () => { const net = ses?.kind === 'online'; return { title: net ? 'Race menu' : 'Paused', sub: net ? 'The race carries on while this is open.' : '', rows: [main(net ? 'Back to driving' : 'Resume', closeMenu), net ? null : { label: 'Restart', go: () => begin(ses.kind, ses.opt) }, page('Settings', 'settings'), page('Controls', 'controls'), { label: net ? 'Leave race' : 'Main menu', go: () => end() }] }; },
   results: () => { const c = me(); return { wide: true, title: c.out ? 'Retired' : `You finished P${c.pos}`, sub: [c.best ? `Best lap ${clock(c.best)}.` : '', c.penalty ? `${c.penalty} seconds of penalties added.` : ''].join(' ').trim(), side: results(), rows: ses.kind === 'online' ? [main('Back to room', () => end())] : [main('Race again', () => begin('race')), { label: 'Main menu', go: () => end() }] }; },
@@ -228,16 +224,21 @@ function noise(dt) { // the four nearest cars are heard too
 
 // ---------- frame loop
 let last = 0, time = 0, frames = 0, since = 0, fps = 0, slow = 0;
+const hot = Array.from({ length: 4 }, () => ({ p: new THREE.Vector3(), size: 0, d: 0 }));
+function hotAir(cars) { // the exhausts of the nearest running cars
+  if (!cars.length) return []; const l = cars.filter((c) => c.model?.visible && !c.out).map((c) => [c, c.model.position.distanceToSquared(camera.position)]).sort((a, b) => a[1] - b[1]).slice(0, 4);
+  return l.map(([c], i) => { const h = hot[i], k = c.car; h.p.set(-3.0, 0.75, 0).applyQuaternion(c.model.quaternion).add(c.model.position); h.size = 0.55 + 0.25 * Math.min(1, k.throttle ?? 1); return h; });
+}
 function draw(dt) {
-  pose(dt); look(dt); const p = model.position, lit = ses ? ses.race.lights : 0, cars = ses ? ses.race.cars : [], run = frozen() ? 0 : dt; sky.follow(p); circuit.flood.uNight.value = sky.night; circuit.lampGlow.emissiveIntensity = 5 * sky.night; bloom.strength = sky.bloom; circuit.startLights?.forEach((m, i) => { m.emissiveIntensity = i < lit ? 7 : 0; });
-  fx.update(run, cars, sky.night, camera); pits.update(run, time, sky.night, cars, me(), camera); around.update(time, sky.night, camera.position, p); if (aid.visible) aid.userData.update(car().lapS, car().speed); composer.render(dt);
+  pose(dt); look(dt); const p = model.position, lit = ses ? ses.race.lights : 0, cars = ses ? ses.race.cars : [], run = frozen() ? 0 : dt; wheelSpin.value = ses ? Math.min(1, car().speed / 35) : 0; sky.follow(p); circuit.flood.uNight.value = sky.night; circuit.lampGlow.emissiveIntensity = 5 * sky.night; lens.strength = sky.bloom; circuit.startLights?.forEach((m, i) => { m.emissiveIntensity = i < lit ? 7 : 0; });
+  fx.update(run, cars, sky.night, camera); pits.update(run, time, sky.night, cars, me(), camera); around.update(time, sky.night, camera.position, p); if (aid.visible) aid.userData.update(car().lapS, car().speed); lens.heat = hotAir(cars); lens.render(run);
 }
 function frame(now) {
   requestAnimationFrame(frame); if (!last) { last = now; return; } const real = (now - last) / 1000, dt = Math.min(0.05, real); last = now; time += dt; simulate(dt); draw(dt); noise(dt); if (ses) hud.race(ses.race, me()); hud.update(dt, car(), laps, fps, ses?.race.open ? ghost : null);
   frames++; since += real; if (since < 0.5) return; fps = Math.round(frames / since); frames = since = 0;
   if (document.visibilityState !== 'visible' || Q.has('shot') || starting) return; slow = fps < 57 ? slow + 1 : 0; if (slow > 5 && detail > 0.6) { detail -= 0.1; slow = 0; resize(); }
 }
-window.LO = { T, C, lane, cams, camera, scene, renderer, sky, hud, input, draw, setOpt, begin, end, menu, sound, ghost, pits, fx, act, openMenu, closeMenu, S, get car() { return car(); }, get model() { return model; }, get laps() { return laps; }, get ses() { return ses; }, get room() { return room; }, get paused() { return paused; }, get fps() { return fps; }, get detail() { return detail; } };
+window.LO = { T, C, lane, cams, camera, scene, renderer, lens, sky, hud, input, draw, setOpt, begin, end, menu, sound, ghost, pits, fx, act, openMenu, closeMenu, S, get car() { return car(); }, get model() { return model; }, get laps() { return laps; }, get ses() { return ses; }, get room() { return room; }, get paused() { return paused; }, get fps() { return fps; }, get detail() { return detail; } };
 await step(0.9, 'Warming up'); $('hud').hidden = false; applyOpts(); openMenu('home');
 if (Q.get('go') || Q.has('shot')) await begin(Q.get('go') || 'practice'); else if (joinCode && onlineReady()) menu.show('online');
 await renderer.compileAsync(scene, camera); draw(0.016); $('load').remove(); requestAnimationFrame(frame);

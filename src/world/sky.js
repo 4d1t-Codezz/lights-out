@@ -5,8 +5,8 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 const SUN_AZIMUTH = 243; // degrees clockwise from north, early December late afternoon at Yas
 export const TIMES = {
   sunset: { label: 'Sunset', file: 'qwantani_sunset_puresky_4k.hdr', night: 0, sun: 3.4, color: 0xffc58e, elev: 13, hemi: 1.5, hemiColor: 0xffe2c4, env: 0.7, sky: 0.75, exposure: 0.85, bloom: 0.006, fog: 0xc7a68c, fogD: 0.00016 },
-  twilight: { label: 'Floodlit dusk', file: 'qwantani_dusk_2_puresky_4k.hdr', night: 0.75, sun: 3.3, color: 0xf6f7ff, elev: 62, hemi: 0.12, env: 0.2, sky: 0.17, exposure: 0.95, bloom: 0.22, fog: 0x2b2b3a, fogD: 0.00022 },
-  night: { label: 'Night', file: null, night: 1, sun: 3.2, color: 0xeef3ff, elev: 62, hemi: 0.4, env: 0.5, sky: 1, exposure: 1.0, bloom: 0.4, fog: 0x15131c, fogD: 0.0002 },
+  twilight: { label: 'Floodlit dusk', file: 'qwantani_dusk_2_puresky_4k.hdr', night: 0.75, sun: 2.9, second: 2.3, color: 0xf7f5ff, elev: 48, hemi: 0.5, env: 0.42, sky: 0.2, exposure: 1.12, bloom: 0.16, fog: 0x2b2b3a, fogD: 0.00022 },
+  night: { label: 'Night', file: null, night: 1, sun: 3.2, second: 2.7, color: 0xf3f5ff, elev: 48, hemi: 0.55, env: 0.75, sky: 1, exposure: 1.22, bloom: 0.26, fog: 0x15131c, fogD: 0.0002 },
 };
 
 // Turns the photo so its brightest point sits at the circuit's real sun bearing.
@@ -42,6 +42,8 @@ function lampSky() {
 export function makeSky(scene, renderer, base, shadowSize) {
   const R = 75, pmrem = new THREE.PMREMGenerator(renderer), cache = {}, sun = new THREE.DirectionalLight(0xffffff, 1), hemi = new THREE.HemisphereLight(0xc8d4ea, 0x7a6a55, 0.4), dir = new THREE.Vector3(), snap = new THREE.Matrix4(), inv = new THREE.Matrix4(), q = new THREE.Vector3();
   sun.castShadow = true; sun.shadow.mapSize.set(shadowSize, shadowSize); Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 900 });
+  // after dark a second bank of lamps lights the other side, so every car throws two shadows
+  const lamp = new THREE.DirectionalLight(0xfff4e4, 0), R2 = 20, side = new THREE.Vector3(); lamp.castShadow = true; lamp.shadow.mapSize.set(shadowSize / 2, shadowSize / 2); Object.assign(lamp.shadow.camera, { left: -R2, right: R2, top: R2, bottom: -R2, near: 1, far: 300 }); lamp.shadow.bias = -0.0004; lamp.shadow.normalBias = 0.02; lamp.shadow.radius = 3; scene.add(lamp, lamp.target);
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 2.5; scene.add(sun, sun.target, hemi); scene.fog = new THREE.FogExp2(0xffffff, 0.0002);
   return {
     night: 0, bloom: 0.1, name: null,
@@ -54,11 +56,12 @@ export function makeSky(scene, renderer, base, shadowSize) {
       if (this.name !== name) return; // another choice was made while this one loaded
       scene.background = cache[name].bg; scene.environment = cache[name].env; scene.backgroundIntensity = t.sky; scene.environmentIntensity = t.env;
       const a = THREE.MathUtils.degToRad(SUN_AZIMUTH), e = THREE.MathUtils.degToRad(t.elev); dir.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); snap.lookAt(dir, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)); inv.copy(snap).invert();
-      sun.intensity = t.sun; sun.shadow.intensity = 1 - 0.45 * t.night; sun.color.set(t.color); hemi.intensity = t.hemi; hemi.color.set(t.hemiColor ?? 0xc8d4ea); scene.fog.color.set(t.fog); scene.fog.density = t.fogD; renderer.toneMappingExposure = t.exposure; this.night = t.night; this.bloom = t.bloom;
+      lamp.visible = !!t.second; lamp.intensity = t.second || 0; const b = a + 2.3; side.set(Math.sin(b) * Math.cos(e), Math.sin(e), -Math.cos(b) * Math.cos(e)); lamp.shadow.intensity = 0.8;
+      sun.intensity = t.sun; sun.shadow.intensity = 1 - 0.2 * t.night; sun.color.set(t.color); hemi.intensity = t.hemi; hemi.color.set(t.hemiColor ?? 0xc8d4ea); scene.fog.color.set(t.fog); scene.fog.density = t.fogD; renderer.toneMappingExposure = t.exposure; this.night = t.night; this.bloom = t.bloom;
     },
     follow(p) { // keep the shadow map round the car, moving in whole texels so shadows don't shimmer
       const texel = (2 * R) / sun.shadow.mapSize.x; q.copy(p).applyMatrix4(inv); q.x = Math.round(q.x / texel) * texel; q.y = Math.round(q.y / texel) * texel; q.applyMatrix4(snap);
-      sun.target.position.copy(q); sun.position.copy(q).addScaledVector(dir, 400); sun.target.updateMatrixWorld();
+      sun.target.position.copy(q); sun.position.copy(q).addScaledVector(dir, 400); sun.target.updateMatrixWorld(); if (lamp.visible) { lamp.target.position.copy(p); lamp.position.copy(p).addScaledVector(side, 120); lamp.target.updateMatrixWorld(); }
     },
   };
 }
