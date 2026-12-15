@@ -160,10 +160,11 @@ function buildings(C, flood) {
     const z = C.groundZ(P[0][0], P[0][1]), base = b.b || 0, y0 = z + base - (base ? 0 : 1), y1 = z + Math.max(b.h, base + 2.5), hash = Math.abs(Math.round(P[0][0] * 7 + P[0][1] * 3)), st = b.h > 25 ? (hash % 4 ? 0 : 2) : b.k ? 1 : hash % 3;
     const isPit = b.k === 'pit', O = isPit ? pit : B[st]; col.set(b.k === 'storage_tank' ? '#dfe2e4' : st === 0 ? TINT.glass[hash % 5] : TINT.wall[hash % 8]);
     if (b.k !== 'roof' && b.k !== 'carport') {
-      let run = 0;
+      let run = 0; const long = isPit ? Math.max(...R.map(([x, y], i) => Math.hypot(x - R[(i + 1) % n][0], y - R[(i + 1) % n][1]))) : 0;
       R.forEach(([ax, ay], i) => {
-        const [bx, by] = R[(i + 1) % n], l = Math.hypot(bx - ax, by - ay), su = isPit ? 1 / 144 : 1 / (WIN * CELLS), V = isPit ? [0, 1] : [(y0 - z) / FLOOR / CELLS, (y1 - z) / FLOOR / CELLS], u0 = run * su, u1 = (run + l) * su; run += l;
-        for (const [x, y, h, u, v] of [[ax, ay, y0, u0, V[0]], [bx, by, y0, u1, V[0]], [bx, by, y1, u1, V[1]], [ax, ay, y0, u0, V[0]], [bx, by, y1, u1, V[1]], [ax, ay, y1, u0, V[1]]]) { O.p.push(x, h, -y); O.uv.push(u, v); if (O.c) O.c.push(col.r, col.g, col.b); }
+        const [bx, by] = R[(i + 1) % n], l = Math.hypot(bx - ax, by - ay), cut = isPit && l === long ? 5.65 / (y1 - y0 - 1) : 0, yb = cut ? z + 5.65 : y0, // pit.js builds real garages under the cut
+          su = isPit ? 1 / 144 : 1 / (WIN * CELLS), V = isPit ? [cut ? (yb - y0) / (y1 - y0) : 0, 1] : [(y0 - z) / FLOOR / CELLS, (y1 - z) / FLOOR / CELLS], u0 = run * su, u1 = (run + l) * su; run += l;
+        for (const [x, y, h, u, v] of [[ax, ay, yb, u0, V[0]], [bx, by, yb, u1, V[0]], [bx, by, y1, u1, V[1]], [ax, ay, yb, u0, V[0]], [bx, by, y1, u1, V[1]], [ax, ay, y1, u0, V[1]]]) { O.p.push(x, h, -y); O.uv.push(u, v); if (O.c) O.c.push(col.r, col.g, col.b); }
       });
     }
     const near = P[0][0] > G.x0 && P[0][0] < G.x0 + G.w * G.g && P[0][1] > G.y0 && P[0][1] < G.y0 + G.h * G.g, Q = roof[near ? 'near' : 'far'];

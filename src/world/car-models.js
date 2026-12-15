@@ -112,7 +112,7 @@ function contactShadow() {
   const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 64, 2, 32, 64, 31);
   gr.addColorStop(0, 'rgba(0,0,0,0.85)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.setTransform(1, 0, 0, 2, 0, -64); g.fillStyle = gr; g.fillRect(0, 0, 64, 128);
   const geo = new THREE.PlaneGeometry(2.5, 6); geo.rotateX(-Math.PI / 2); geo.rotateY(Math.PI / 2); geo.translate(0.2, 0.025, 0);
-  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -12 })); m.renderOrder = 1; return m;
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -12 })); m.name = 'shadow'; m.renderOrder = 1; return m;
 }
 
 const KEY = ['FL', 'FR', 'RL', 'RR'], KERB = 0.055;

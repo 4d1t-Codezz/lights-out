@@ -49,7 +49,7 @@ export class Sound {
   burst(dur, freq, q, gain, type = 'bandpass', at = 0) { const c = this.ctx; if (!c || this.quiet) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + at; s.buffer = this.noise; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0004, t + dur); s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random()); s.stop(t + dur + 0.02); }
   beep(freq, dur = 0.12, gain = 0.12, at = 0) { const c = this.ctx; if (!c) return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at; o.type = 'sine'; o.frequency.value = freq; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.008); g.gain.setValueAtTime(gain, t + dur - 0.02); g.gain.linearRampToValueAtTime(0, t + dur); o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.02); }
   hit(v) { this.burst(0.3, 190, 0.7, clamp(v * 0.07, 0.05, 0.8), 'lowpass'); this.burst(0.12, 1400, 0.8, clamp(v * 0.03, 0.02, 0.35)); }
-  gun(at = 0) { for (let k = 0; k < 14; k++) this.burst(0.028, 1900 + 260 * (k % 3), 2.5, 0.34, 'bandpass', at + k * 0.022); } // wheel gun
+  gun(at = 0, vol = 1) { for (let k = 0; k < 14; k++) this.burst(0.028, 1900 + 260 * (k % 3), 2.5, 0.34 * vol, 'bandpass', at + k * 0.022); } // wheel gun
   thud(at = 0) { this.burst(0.16, 130, 0.8, 0.6, 'lowpass', at); }
   // car: the player's; others: [{ car, dist, pan, speed towards us }], near to far; view: 'cockpit' | 'tcam' | 'chase' | 'tv'
   update(dt, car, others, view, { running, tunnel = 0, crowd = 0.3 } = {}) {

@@ -31,7 +31,7 @@ const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 
 export class Room {
   // on: { members, status, start, config, left }
   constructor(code, me, on) {
-    this.code = code; this.id = Math.random().toString(36).slice(2, 10); this.on = on; this.joined = Date.now(); this.offset = 0; this.rtt = null; this.race = null; this.cfg = { laps: 5, ai: 0, skill: 0.95 }; this.status = 'connecting'; this.info = { ...me, joined: this.joined, racing: false };
+    this.code = code; this.id = Math.random().toString(36).slice(2, 10); this.on = on; this.joined = Date.now(); this.offset = 0; this.rtt = null; this.race = null; this.cfg = { laps: 5, ai: 0, skill: 0.94 }; this.status = 'connecting'; this.info = { ...me, joined: this.joined, racing: false };
     const T = new URLSearchParams(location.search).has('tabs') ? Tabs : Cloud; this.t = new T(code, this.id, this.info, { message: (t, d, f) => this.got(t, d, f), members: (m) => this.sync(m), status: (s) => { this.status = s; if (s === 'open') this.ping(); on.status?.(s); } }); this.pinger = setInterval(() => this.ping(), 3000);
   }
   get people() { return [...(this.t?.members || new Map())].filter(([, v]) => v).map(([id, v]) => ({ id, ...v })).sort((a, b) => a.joined - b.joined || (a.id < b.id ? -1 : 1)); }

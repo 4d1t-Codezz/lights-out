@@ -64,7 +64,7 @@ await step(0.08); await document.fonts.load('700 20px "Titillium Web"').catch(()
 const C = await loadCircuit(BASE, 'yas-marina'), T = C.track, lane = C.lane, pole = await fetch(`${C.dir}pole.json`).then((r) => r.json()).then((j) => poleLap(j, T.length)).catch(() => null);
 await step(0.3, 'Building the circuit'); const circuit = buildCircuit(C, BASE); scene.add(circuit.group);
 await step(0.45, 'Building the grandstands and marina'); const around = buildSurroundings(C, circuit.flood); scene.add(around.group);
-await step(0.6, 'Opening the garages'); const pits = await buildPit(C, circuit.flood, BASE); scene.add(pits.group);
+await step(0.6, 'Opening the garages'); const pits = await buildPit(C, circuit.flood, BASE); scene.add(pits.group); pits.gun = (b) => { const d = camera.position.distanceTo(rel.set(b.x, b.y, b.z)); if (d < 60 && !me()?.visit?.stationary) sound.gun(0, 1 / (1 + d / 12)); };
 await step(0.75, 'Loading the car and sky'); const sky = makeSky(scene, renderer, BASE, S.quality === 'high' ? 4096 : 2048), aid = racingLine(T), fx = new Effects(scene, T); scene.add(aid);
 
 // ---------- car models: full detail for yours, light versions for everyone else, kept for reuse
@@ -83,7 +83,7 @@ await Promise.all([setTeam(seat().team), sky.set(S.time)]);
 const input = new Input(), ctl = input.out, cams = new Cameras(camera, T, lane), hud = new Hud(T, lane), sound = new Sound(), ghost = new Ghost(T, pole);
 const still = { steer: 0, throttle: 0, brake: 0, up: false, down: false, aero: false, overtake: false };
 const show = new Car(T, {}); show.reset(T.slot.s, T.slot.side * 3.3, 0); // the car on the grid behind the menus
-let ses = null, laps = new LapTimer(T), room = null, paused = false, ghostModel = null, starting = false; const ghostCar = new Car(T, {}); cams.set(S.view);
+let ses = null, laps = new LapTimer(T), room = null, paused = false, ghostModel = null, ghostGlass = null, starting = false; const ghostCar = new Car(T, {}); cams.set(S.view);
 const me = () => ses?.race.me, car = () => (ses ? ses.race.me.car : show);
 function applyOpts() {
   aid.visible = S.line === '1' && !!ses && cams.mode !== 'tv'; sound.vol = +S.vol; input.rumbleOn = S.rumble === '1'; ghost.kind = S.ghost; if (!ses) return; const c = me(); c.auto = S.autoPit === '1';
@@ -112,8 +112,8 @@ async function begin(kind, opt = {}) {
   } finally { starting = false; }
 }
 async function ghostShape() {
-  if (ghostModel) return; ghostModel = await loadCar(BASE, 'McLaren', CAR, { lod: true, color: '#8fd3ff' }); const q = new THREE.MeshStandardMaterial({ color: 0x9fdcff, emissive: 0x2a6f9c, emissiveIntensity: 0.5, transparent: true, opacity: 0.3, roughness: 0.4 });
-  ghostModel.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.material = q; m.renderOrder = 3; } }); ghostModel.visible = false; scene.add(ghostModel);
+  if (ghostModel) return; ghostModel = await loadCar(BASE, 'McLaren', CAR, { lod: true, color: '#8fd3ff' }); const q = ghostGlass = new THREE.MeshStandardMaterial({ color: 0x9fdcff, emissive: 0x2a6f9c, emissiveIntensity: 0.5, transparent: true, opacity: 0.3, roughness: 0.4 });
+  ghostModel.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.material = q; m.renderOrder = 3; } if (m.name === 'shadow') m.visible = false; }); ghostModel.visible = false; scene.add(ghostModel);
 }
 function end(toMenu = true) { // leave the session
   if (ses) for (const c of ses.race.cars) if (c.model !== model) freeModel(c.model); room?.attach(null); ses = null; if (ghostModel) ghostModel.visible = false; hud.lights(-1); hud.stop(null); pits.clear(); fx.clear(); aid.visible = false; show.compound = 'S';
@@ -154,7 +154,7 @@ const pages = {
     const cfg = (label, k, values) => ({ label, values, get: () => G[k], set: (v) => room.setCfg({ [k]: v }) });
     return { title: `Room ${room.code}`, sub: { open: `${P.length} of 8 here`, connecting: 'Connecting' }[room.status] || 'Connection lost. Go back and join again.', side: table([['', 'Driver', 'Car', ''], ...P.map((p) => [p.id === room.id ? 'me' : ' ', p.name, nice(p.team), p.racing ? 'Racing' : p.id === room.host ? 'Host' : ''])]), rows: [
       host ? main('Start race', startOnline, { off: room.status !== 'open' || busy, note: busy ? 'Waiting for the last race to end' : '' }) : { text: `The host starts the race. ${G.laps} laps, ${G.ai || 'no'} AI cars.` },
-      { label: 'Copy invite link', go: async () => { try { await navigator.clipboard.writeText(link()); hud.say('Link copied'); } catch { hud.say(link()); } } },
+      { label: 'Copy invite link', go: async () => { try { await navigator.clipboard.writeText(link()); hud.note('Link copied'); } catch { hud.note(link()); } } },
       host ? cfg('Laps', 'laps', OPTS.laps[1].map(([v, n]) => [+v, n])) : null, host ? cfg('AI cars', 'ai', [[0, 'None'], [3, '3'], [6, '6'], [10, '10']]) : null, host ? cfg('AI skill', 'skill', skill) : null, driverRow(), { label: 'Leave room', go: () => menu.back() }] };
   },
 };
@@ -163,7 +163,7 @@ menu.onRoot = () => { if (menu.page === 'room') { leaveRoom(); menu.show('home',
 function openMenu(to) { paused = input.locked = true; input.release(); hud.visible(to === 'pause'); menu.show(to, { root: true }); }
 function closeMenu() { paused = input.locked = false; input.release(); if (menu.open) menu.close(); hud.visible(true); }
 addEventListener('pointerdown', () => sound.start()); addEventListener('keydown', () => sound.start());
-input.onPad = (on, name, setup) => { hud.say(on ? `${name} connected${setup ? '. Set it up under Controls' : ''}` : `${name} disconnected`); if (!on && ses && !paused && ses.kind !== 'online') openMenu('pause'); if (menu.open && menu.page === 'controls') menu.refresh(); };
+input.onPad = (on, name, setup) => { hud.note(on ? `${name} connected${setup ? '. Set it up under Controls' : ''}` : `${name} disconnected`); if (!on && ses && !paused && ses.kind !== 'online') openMenu('pause'); if (menu.open && menu.page === 'controls') menu.refresh(); };
 
 // ---------- online
 function joinRoom(code) {
@@ -198,7 +198,7 @@ function heard(e) { // what the race just told us
 function pitInfo(c) { // the panel at the bottom while pitting
   const v = c.visit, k = c.car; if (!v) return hud.stop(c.wantPit ? 'Pit stop this lap' : null);
   if (v.stationary) { hud.stop(v.service < v.extra ? 'New front wing' : 'Tyres', v.service); if (!v.rang) { v.rang = true; sound.gun(v.extra + STOP.up * v.slow); sound.gun(v.extra + STOP.on * v.slow); } }
-  else if (k.inPit) hud.stop(v.phase === 'in' ? `Your box: ${Math.max(0, Math.round(v.s - k.loc.s))} m` : 'Pit exit'); else hud.stop('Pit lane');
+  else if (k.inPit) hud.stop(v.phase === 'in' ? `Your box: ${Math.max(0, Math.round(v.s - k.loc.s))} m` : c.auto && v.phase === 'out' && k.loc.s > lane.leave - 220 ? 'You drive from the end of the pit lane' : 'Pit exit'); else hud.stop('Pit lane');
 }
 function simulate(dt) {
   input.update(dt, car().kmh); for (const a of input.take()) act(a); for (const n of input.takeNav()) { sound.start(); if (n !== 'start') menu.nav(n); else if (ses && menu.page !== 'results') closeMenu(); }
@@ -214,7 +214,7 @@ const jackOf = (p) => (p > 0.05 && p < STOP.down - 0.08 ? 0.07 : 0), right = new
 function pose(dt) {
   if (!ses) return model.userData.update(show, dt, time); const R = ses.race, run = frozen() ? 0 : dt;
   for (const c of R.cars) { if (c.out) c.outT = (c.outT || 0) + run; c.model.visible = !(c.outT > 6) || c === me(); if (c.model.visible) c.model.userData.update(c.car, run, time, jackOf(c.visit ? c.visit.progress : c.progress ?? -1)); }
-  if (ghostModel) { ghostModel.visible = ses.kind === 'hot' && laps.time != null && ghost.pose(ghostCar, laps.time, run); if (ghostModel.visible) ghostModel.userData.update(ghostCar, run, time); }
+  if (ghostModel) { ghostModel.visible = ses.kind === 'hot' && laps.time != null && ghost.pose(ghostCar, laps.time, run); if (ghostModel.visible) { ghostModel.userData.update(ghostCar, run, time); ghostGlass.opacity = 0.3 * Math.min(1, Math.max(0.12, (ghostModel.position.distanceTo(model.position) - 2) / 12)); } }
 }
 function look(dt) {
   if (!ses) return cams.orbit(dt, model, { wide: menu.page === 'driver' ? 7.4 : 8, high: menu.page === 'driver' ? 1.25 : 1.6, side: menu.page === 'driver' || innerWidth < 900 ? 0 : 1.35, drop: menu.page === 'driver' ? 0.55 : 0 }); if (me().finish != null) return cams.tv(dt, car(), model); if (ses.race.state === 'grid') return cams.orbit(dt, model, { wide: 7.5, high: 2.2, spin: 0.45 });

@@ -4,7 +4,7 @@ import { W, NOISE, canvasTexture, loadTexture, geometry, patch, makeFloodMask, f
 
 const pt = (T, i, d, lift = 0) => { const k = (i + T.n) % T.n; return [T.x[k] - T.ty[k] * d, T.z[k] + lift, -(T.y[k] + T.tx[k] * d)]; };
 // a band along the track between two lateral offsets; cols(i) lists [offset, lift, ...attribute values]
-function band(T, from, to, cols, names = []) {
+export function band(T, from, to, cols, names = []) {
   const pos = [], idx = [], uv = [], ex = names.map(() => []), m = cols(0).length;
   for (let i = from; i <= to; i++) {
     const c = cols((i + T.n) % T.n); for (const [d, lift, ...a] of c) { const p = pt(T, i, d, lift); pos.push(...p); uv.push(p[0] / 3, -p[2] / 3); a.forEach((v, k) => ex[k].push(...[v].flat())); }
@@ -107,11 +107,16 @@ function boardTexture() {
 function outlines(C) {
   const T = C.track, o = {}; return C.json.walls.map((w) => {
     const P = []; let carry = 0; for (let i = 0; i + 3 < w.length; i += 2) { const dx = w[i + 2] - w[i], dy = w[i + 3] - w[i + 1], l = Math.hypot(dx, dy); let u = carry; for (; u < l; u += 2) P.push({ x: w[i] + (dx * u) / l, y: w[i + 1] + (dy * u) / l }); carry = u - l; }
-    let s = 0; P.forEach((p, k) => { T.wall(p.x, p.y, o); p.nx = -o.nx; p.ny = -o.ny; p.z = C.groundZ(p.x, p.y); p.i = T.nearest(p.x, p.y); if (k) s += Math.hypot(p.x - P[k - 1].x, p.y - P[k - 1].y); p.s = s; const d = -(p.x - T.x[p.i]) * T.ty[p.i] + (p.y - T.y[p.i]) * T.tx[p.i]; p.gap = Math.abs(d) - (d > 0 ? T.wl : T.wr)[p.i]; p.side = Math.sign(d); });
+    let s = 0; P.forEach((p, k) => { T.wall(p.x, p.y, o); p.nx = -o.nx; p.ny = -o.ny; p.z = C.groundZ(p.x, p.y); p.i = T.nearest(p.x, p.y); if (k) s += Math.hypot(p.x - P[k - 1].x, p.y - P[k - 1].y); p.s = s; const d = -(p.x - T.x[p.i]) * T.ty[p.i] + (p.y - T.y[p.i]) * T.tx[p.i]; p.gap = Math.abs(d) - (d > 0 ? T.wl : T.wr)[p.i]; p.side = Math.sign(d); p.cut = cutByLane(C.lane, p); });
     for (let pass = 0; pass < 2; pass++) P.forEach((p, k) => { const a = P[(k + P.length - 1) % P.length], b = P[(k + 1) % P.length], x = a.nx + 2 * p.nx + b.nx, y = a.ny + 2 * p.ny + b.ny, l = Math.hypot(x, y) || 1; p.nx = x / l; p.ny = y / l; }); return P;
   });
 }
 const FH = 1.05, TH = 0.4;
+// true where the pit lane passes through the track's barrier
+function cutByLane(L, p) {
+  for (const [a, b] of [[L.enter - 30, L.enter + 22], [L.leave - 30, L.leave + 20]]) for (let i = a; i <= b; i++) { const dx = p.x - L.x[i], dy = p.y - L.y[i], al = dx * L.tx[i] + dy * L.ty[i]; if (Math.abs(al) > 0.8) continue; const d = -dx * L.ty[i] + dy * L.tx[i]; if (d < L.wl[i] - 0.1 && d > -L.wr[i] + 0.1) return true; }
+  return false;
+}
 function barriers(C, lines) {
   const g = new THREE.Group(), cap = [], capI = [], posts = [], boards = new THREE.MeshStandardMaterial({ map: boardTexture(), roughness: 0.55, side: THREE.DoubleSide }), conc = new THREE.MeshStandardMaterial({ color: 0x9b9c98, roughness: 0.9, side: THREE.DoubleSide });
   patch(boards, 'boards', { frag: { map_fragment: 'diffuseColor *= texture2D(map, gl_FrontFacing ? vMapUv : vec2(-vMapUv.x, vMapUv.y));' } });
@@ -121,10 +126,10 @@ function barriers(C, lines) {
     const n = P.length, clockwise = (() => { const a = P[0], b = P[1]; return (b.x - a.x) * a.ny - (b.y - a.y) * a.nx; })() > 0; // which way text runs, seen from the track
     const F = [], U = [], I = [], N = [], NU = [], NI = []; const total = P[n - 1].s + 2, rep = Math.max(1, Math.round(total / 50));
     for (let k = 0; k <= n; k++) {
-      const p = P[k % n], s = k === n ? total : p.s, u = ((clockwise ? -1 : 1) * s * rep) / total, b = F.length / 3; F.push(p.x, p.z - 0.1, -p.y, p.x, p.z + FH, -p.y); U.push(u, 0, u, 1); if (k) I.push(b - 2, b, b - 1, b - 1, b, b + 1);
-      const ox = p.x + p.nx * TH, oy = p.y + p.ny * TH, c = cap.length / 3; cap.push(p.x, p.z + FH, -p.y, ox, p.z + FH, -oy, ox, p.z - 0.2, -oy); if (k) for (const q of [0, 1]) capI.push(c - 3 + q, c + q, c - 2 + q, c - 2 + q, c + q, c + 1 + q);
+      const p = P[k % n], solid = k && !p.cut && !P[(k - 1) % n].cut, s = k === n ? total : p.s, u = ((clockwise ? -1 : 1) * s * rep) / total, b = F.length / 3; F.push(p.x, p.z - 0.1, -p.y, p.x, p.z + FH, -p.y); U.push(u, 0, u, 1); if (solid) I.push(b - 2, b, b - 1, b - 1, b, b + 1);
+      const ox = p.x + p.nx * TH, oy = p.y + p.ny * TH, c = cap.length / 3; cap.push(p.x, p.z + FH, -p.y, ox, p.z + FH, -oy, ox, p.z - 0.2, -oy); if (solid) for (const q of [0, 1]) capI.push(c - 3 + q, c + q, c - 2 + q, c - 2 + q, c + q, c + 1 + q);
       const open = p.gap > 1 && !(p.gap < 3.2 && p.side < 0 && (p.i * C.track.step > C.track.length - 200 || p.i * C.track.step < 360)), fx = p.x + p.nx * 0.25, fy = p.y + p.ny * 0.25, e = N.length / 3; N.push(fx, p.z + FH, -fy, fx, p.z + FH + 2.6, -fy, fx - p.nx * 0.7, p.z + FH + 3.2, -(fy - p.ny * 0.7)); NU.push(s / 1.2, 0, s / 1.2, 2.2, s / 1.2, 3); // no fence on the pit wall
-      if (k && open) for (const q of [0, 1]) NI.push(e - 3 + q, e + q, e - 2 + q, e - 2 + q, e + q, e + 1 + q); if (open && k % 2 === 0) posts.push([fx, p.z + FH, -fy, Math.atan2(-p.ny, p.nx)]);
+      if (solid && open) for (const q of [0, 1]) NI.push(e - 3 + q, e + q, e - 2 + q, e - 2 + q, e + q, e + 1 + q); if (open && !p.cut && k % 2 === 0) posts.push([fx, p.z + FH, -fy, Math.atan2(-p.ny, p.nx)]);
     }
     const m = new THREE.Mesh(geometry(F, I, { uv: [U, 2] }), boards); m.receiveShadow = true; m.castShadow = true; g.add(m); const f = new THREE.Mesh(geometry(N, NI, { uv: [NU, 2] }), fence); f.renderOrder = 2; g.add(f);
   }
@@ -170,7 +175,7 @@ function markerBoards(C) { // 150 / 100 / 50 boards before every big braking zon
 }
 function floodlights(C, lines) {
   const spots = []; for (const P of lines) { let next = 10; for (const p of P) if (p.s >= next) { next += 62; spots.push({ x: p.x + p.nx * 4, z: -(p.y + p.ny * 4), y: p.z, yaw: Math.atan2(-p.nx, p.ny) }); } }
-  const keep = spots.filter((p, k) => !spots.some((q, j) => j < k && Math.hypot(p.x - q.x, p.z - q.z) < 30)), H = 26, pole = new THREE.CylinderGeometry(0.16, 0.34, H, 8); pole.translate(0, H / 2, 0); const rack = new THREE.BoxGeometry(4.2, 1.7, 0.35); rack.translate(0, H, 0); const head = new THREE.PlaneGeometry(4, 1.5, 1, 1); head.rotateX(0.35); head.translate(0, H - 0.05, 0.32);
+  const keep = spots.filter((p, k) => !spots.some((q, j) => j < k && Math.hypot(p.x - q.x, p.z - q.z) < 30)).filter((p) => !C.lane || !C.lane.x.some((x, i) => (x - p.x) ** 2 + (C.lane.y[i] + p.z) ** 2 < (Math.max(C.lane.wl?.[i] || 4, C.lane.wr?.[i] || 4) + 1.2) ** 2)), H = 26, pole = new THREE.CylinderGeometry(0.16, 0.34, H, 8); pole.translate(0, H / 2, 0); const rack = new THREE.BoxGeometry(4.2, 1.7, 0.35); rack.translate(0, H, 0); const head = new THREE.PlaneGeometry(4, 1.5, 1, 1); head.rotateX(0.35); head.translate(0, H - 0.05, 0.32);
   const lamps = canvasTexture(256, 96, (c, w, h) => { c.fillStyle = '#05060a'; c.fillRect(0, 0, w, h); for (let a = 0; a < 8; a++) for (let b = 0; b < 3; b++) { const g = c.createRadialGradient(a * 32 + 16, b * 32 + 16, 1, a * 32 + 16, b * 32 + 16, 14); g.addColorStop(0, '#fff'); g.addColorStop(0.55, '#dfe8ff'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(a * 32, b * 32, 32, 32); } });
   const steel = new THREE.MeshStandardMaterial({ color: 0x8a8d92, metalness: 0.6, roughness: 0.5 }), glow = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xffffff, emissiveMap: lamps, emissiveIntensity: 0, side: THREE.DoubleSide }), g = new THREE.Group(), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
   for (const [geo, mat] of [[pole, steel], [rack, steel], [head, glow]]) { const m = new THREE.InstancedMesh(geo, mat, keep.length); keep.forEach((p, k) => m.setMatrixAt(k, M.compose(new THREE.Vector3(p.x, p.y, p.z), q.setFromAxisAngle(up, p.yaw), one))); m.frustumCulled = false; g.add(m); }
