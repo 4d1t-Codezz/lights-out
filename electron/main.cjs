@@ -1,5 +1,5 @@
 // Desktop shell: a dedicated GPU-accelerated window that serves the built web app (dist/) over app://
-// so fetch() works for the tracks and models. Updates come from the private GitHub repo
+// so fetch() works for the tracks and models. Updates come from the GitHub repo
 // through the GitHub CLI (`gh`), which carries the user's own sign-in.
 const { app, BrowserWindow, Menu, dialog, protocol, net, shell } = require('electron');
 const path = require('path');

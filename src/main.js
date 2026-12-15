@@ -18,7 +18,7 @@ import { buildPit } from './world/pit.js';
 import { Effects } from './world/effects.js';
 import { Car } from './sim/car.js';
 import { CAR, COMPOUNDS } from './sim/params.js';
-import { Race } from './sim/race.js';
+import { Race, LATE } from './sim/race.js';
 import { STOP } from './sim/pit.js';
 import { Input } from './game/input.js';
 import { Cameras, CAMERAS } from './game/cameras.js';
@@ -193,7 +193,7 @@ function heard(e) { // what the race just told us
   else if (e.type === 'jump' && my) hud.note('Jump start: 5 seconds added', 4); else if (e.type === 'speeding' && my) hud.note('Speeding in the pit lane: 5 seconds added', 4);
   else if (e.type === 'pitin' && my) { hud.note('Pit lane: 80 km/h', 2.5); c.wantPit = false; } else if (e.type === 'fitted' && my) sound.thud(); else if (e.type === 'pitgo' && my) { hud.note(`Stop: ${e.time.toFixed(1)} seconds`, 3); sound.thud(); laps.valid = false; }
   else if (e.type === 'retired') hud.note(`${c.name} is out`, 2.5); else if (e.type === 'lap' && my && !R.open && c.finish == null) hud.note(`${R.laps - c.lap === 1 ? 'Last lap. ' : ''}${clock(e.time)}`, 3);
-  else if (e.type === 'finish' && my) { hud.note(`Finished P${c.pos}`, 5); ses.over = 4.5; } else if (e.type === 'flag' && !my) hud.note(`${c.name} wins`, 3);
+  else if (e.type === 'finish' && my) { hud.note(`Finished P${c.pos}`, 5); ses.over = 4.5; } else if (e.type === 'late') { hud.note('Out of time', 5); ses.over = 3; } else if (e.type === 'flag' && !my) hud.note(`${c.name} wins. Finish within ${LATE / 60} minutes`, 4);
 }
 function pitInfo(c) { // the panel at the bottom while pitting
   const v = c.visit, k = c.car; if (!v) return hud.stop(c.wantPit ? 'Pit stop this lap' : null);

@@ -1,12 +1,27 @@
 # Lights Out
 
-An F1 driving sim: 2026 cars on the real circuits. Vite, three.js and Electron.
+An F1 driving sim with the 2026 cars on the real Yas Marina circuit. It runs in a browser or as a desktop app.
 
-**Private project.** Team liveries, satellite images and OpenF1's non-commercial licence mean it must not be made public as is.
+### [Play it in your browser](https://4d1t-codezz.github.io/lights-out/)
 
-**Stage 1 of 5:** one car on Yas Marina, free practice. No sound, rivals or race modes yet.
+The first load is around 100 MB, so give it a minute. It's best in Chrome or Edge on a PC with a graphics card. If it's slow, choose a lower Graphics level in Settings.
 
-## Run it
+![Pit stop](docs/img/pit.jpg)
+![Race start](docs/img/race.jpg)
+![Driver select](docs/img/drivers.jpg)
+
+## What you can do
+- **Hot lap:** chase your own ghost with a live gap, or compare with the real 2026 pole lap.
+- **Race:** up to 21 AI drivers, five red lights, a standing start, and a penalty for jumping it.
+- **Online:** open a room, send the link, and race up to 8 people with optional AI cars.
+- **Practice:** drive as long as you like, with or without traffic.
+- **Any of the 22 drivers and 11 teams**, chosen on a live 3D grid.
+- **Pit stops:** drive in and a crew of 19 changes your tyres (and front wing, if it's broken).
+- **Cars that slide and spin.** Three help levels decide how much the car saves you.
+
+Yas Marina is the only circuit so far. The other 2026 tracks and a qualifying mode are planned.
+
+## Run it on your own computer
 ```
 npm install
 npm start          # desktop app (F11 for full screen)
@@ -14,31 +29,39 @@ npm run dev        # or in a browser: http://localhost:5190
 npm test           # physics tests
 npm run validate   # headless laps compared with real telemetry
 ```
+Online rooms need a [Supabase](https://supabase.com) project: put `VITE_RT_URL` and `VITE_RT_KEY` (the publishable key) in `.env.local`. Everything else works without it.
 
 ## Controls
-| | Keyboard | Gamepad |
+| | Keyboard | Controller |
 |---|---|---|
 | Steer | A D or arrows | Left stick |
-| Throttle, brake | W S or arrows | RT, LT |
-| Gear up, down | E, Q | RB, LB |
+| Throttle, brake | W S or arrows | Right and left trigger |
+| Gear up, down | E, Q | Right and left bumper |
 | Overtake (hold) | Shift | A |
 | Straight mode | Space | X |
+| Look back (hold) | B | B |
 | Camera | C | Y |
-| Back to track | R | Back |
-| Menu | Esc | Start |
+| Pit stop this lap | P | D-pad down |
+| Next tyres | N | D-pad right |
+| Back on track | R | View |
+| Menu | Esc | Menu |
 
-T changes the time of day, H hides the readouts, 1 to 6 switch the assists. The gamepad and steering wheel mappings have not been tried on real hardware yet.
+Plug a controller in and press any button. A steering wheel can be set up under Controls. The controller was tested with a simulated one. Neither has been tried on real hardware yet.
 
 ## How close is it?
-Yas Marina against 2026 Abu Dhabi qualifying: 84.44 s simulated, 83.96 s real pole, top speed 323 against 327 km/h. Grip, downforce and drag were tuned on this same session, so that is a fit, not an independent prediction. All the numbers: [docs/VALIDATION.md](docs/VALIDATION.md). The plan: [docs/PLAN.md](docs/PLAN.md).
+Yas Marina against 2026 Abu Dhabi qualifying: 84.08 s simulated, 83.96 s real pole, top speed 323 against 327 km/h. Grip, downforce and drag were tuned on this same session, so that is a fit, not an independent prediction. All the numbers: [docs/VALIDATION.md](docs/VALIDATION.md). The plan: [docs/PLAN.md](docs/PLAN.md).
 
 ## Credits
 - 2026 car models by [Tyler_Dave](https://sketchfab.com/Tyler_Dave) on Sketchfab, CC BY 4.0. Alpine and Racing Bulls are repainted stand-ins.
 - Telemetry and car positions: [OpenF1](https://openf1.org), CC BY-NC-SA 4.0.
 - Satellite imagery: Esri World Imagery (Esri, Maxar, Earthstar Geographics).
 - Buildings, grandstands, trees and track outline: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
+- Pit crew: X Bot and its animations from Adobe [Mixamo](https://www.mixamo.com), reshaped and recoloured.
 - Textures and skies: [Poly Haven](https://polyhaven.com), CC0.
 - Font: [Titillium Web](https://fonts.google.com/specimen/Titillium+Web), SIL Open Font License.
 - Car figures: FIA 2026 Formula 1 Technical Regulations (issue 21) and Sporting Regulations (issue 09).
+
+## Reuse
+This is a non-commercial fan project. The car models, satellite images and telemetry stay under the licences above, and team names and liveries belong to their owners.
 
 Not affiliated with Formula 1, the FIA or any team.

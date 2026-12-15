@@ -7,6 +7,8 @@ import { PitVisit, fitTyres } from './pit.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const seeded = (s) => () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
 
+export const LATE = 150; // s
+
 // A racing driver: follows the line, pulls out to pass, leaves room alongside and follows when there is no way by.
 export class Racer extends Driver {
   constructor(T, prof, skill, rnd) { super(T, prof); this.kl = prof.kl; this.hold_ = 0; this.dT = null; this.skill = skill; this.rnd = rnd; this.want = 0; this.side = 0; this.sideT = 0; this.think = rnd() * 0.05; this.mood = 0; this.moodT = 0; this.react = 0.17 + rnd() * 0.16; }
@@ -81,10 +83,12 @@ export class Race {
   update(dt, control) {
     const T = this.T, go = this.state === 'race' || this.state === 'done';
     if (this.state === 'lights') { this.lightT += dt; const n = Math.min(5, Math.floor(this.lightT)); if (n !== this.lights) { this.lights = n; this.emit('light', { n }); } if (this.lightT > 5 + this.hold) { this.lights = 0; this.state = 'race'; this.t = 0; this.emit('go'); for (const c of this.cars) c.lapStart = 0; } }
-    if (go) this.t += dt; const idle = { steer: 0, throttle: 0, brake: 1, up: false, down: false, aero: false, overtake: false };
+    if (go) this.t += dt; const me = this.me; // once the winner is home the others have LATE seconds to finish
+    if (this.flag && me && !this.open && me.finish == null && !me.out && (this.late = (this.late || 0) + dt) > LATE) { me.out = true; this.state = 'done'; this.emit('late', { c: me }); }
+    const idle = { steer: 0, throttle: 0, brake: 1, up: false, down: false, aero: false, overtake: false };
     for (const c of this.cars) {
       const car = c.car; if (c.remote) continue; let ctl = idle;
-      if (c.human) { if (c.visit && (c.auto || c.pilot)) ctl = c.visit.auto(dt, this.unsafe(c)); else if (c.pilot && go) { c.pilot.plan(c, this.cars, dt); ctl = c.pilot.drive(car); } else ctl = control; if (!go && this.state !== 'lights') ctl = idle; c.ghosted = Math.max(0, (c.ghosted || 0) - dt); }
+      if (c.human && c.out) ctl = idle; else if (c.human) { if (c.visit && (c.auto || c.pilot)) ctl = c.visit.auto(dt, this.unsafe(c)); else if (c.pilot && go) { c.pilot.plan(c, this.cars, dt); ctl = c.pilot.drive(car); } else ctl = control; if (!go && this.state !== 'lights') ctl = idle; c.ghosted = Math.max(0, (c.ghosted || 0) - dt); }
       else if (go && !c.out) { if (c.visit) ctl = c.visit.auto(dt, this.unsafe(c)); else { c.ai.plan(c, this.cars, dt); ctl = this.t < c.ai.react ? idle : c.ai.drive(car); this.rescue(c, dt); if (c.finish != null) c.pace = 0.8; } }
       this.slipstream(c); car.limiter = c.visit && car.inPit && car.loc.s > this.lane.limit[0] && car.loc.s < this.lane.limit[1] ? this.lane.vmax : false; car.update(dt, ctl);
       if (this.state === 'lights' && c.human && !c.jumped && Math.abs(car.loc.s - c.last) > 0.25) { c.jumped = true; c.penalty += 5; this.emit('jump', { c }); }
@@ -107,7 +111,7 @@ export class Race {
     if (!c.visit && car.inPit) { c.visit = new PitVisit(lane, car, c.box, c.nextTyre || 'M', this.rnd); this.emit('pitin', { c }); } if (!c.visit) return;
     const e = c.visit.update(dt); if (c.human && !c.auto && car.inPit && c.visit.phase !== 'stop') { const z = car.loc.s > lane.limit[0] + 3 && car.loc.s < lane.limit[1]; if (z && car.speed > lane.vmax + 1.5 && !c.visit.fined) { c.visit.fined = true; c.penalty += 5; this.emit('speeding', { c }); } }
     if (e === 'go') { c.stops++; this.emit('pitgo', { c, time: c.visit.service }); } else if (e) this.emit('fitted', { c });
-    if (!car.inPit && car.pitted && c.visit.t > 4 && s > lane.ms[lane.leave] - lane.main.length - 5 && s < 2000) { car.pitted = false; c.visit = null; this.emit('pitout', { c }); if (c.ai) { c.ai.dT = null; c.ai.off = car.loc.d - this.T.line[car.loc.i]; c.ai.want = car.loc.d; c.ai.i = -1; } }
+    if (!car.inPit && car.pitted && c.visit.t > 4 && s > lane.ms[lane.leave] - lane.main.length - 5 && s < 2000) { car.pitted = false; c.visit = null; this.emit('pitout', { c }); const b = c.ai || c.pilot; if (b) { b.dT = null; b.off = car.loc.d - this.T.line[car.loc.i]; b.want = car.loc.d; b.i = -1; } }
     else if (!car.inPit && !car.pitted && c.visit.t > 12) c.visit = null; // missed the entry
   }
   rescue(c, dt) { // an AI car that is stuck or facing the wrong way is put back on the track

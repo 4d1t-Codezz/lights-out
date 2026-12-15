@@ -9,12 +9,16 @@ An F1 driving sim: real 2026 cars, real behaviour, real circuits. 60 fps or bett
 4. Menu pages and car select with a live 3D preview.
 5. The rest of the 2026 calendar.
 
-### Known gaps after stage 1
-- Williams and Haas: the cockpit camera sits inside part of the car. Alpine's repaint does not show (it looks like a Williams). Fix with car select.
-- The active-aero flaps don't move on the model yet; the physics does change.
+### Where it stands
+Stages 1 to 4 are playable on Yas Marina: hot laps with a ghost, races against AI, online rooms, practice, pit stops, sound, and any driver or car.
+
+Still to do:
+- Qualifying mode.
+- Stage 5, the other 2026 circuits. `scripts/track/1_fetch.py` doesn't fetch the OpenF1 laps or buildings yet.
+- The front wing flap is not hinged on the Haas, Williams and Alpine models.
+- The cockpit camera on those three cars needs another look.
 - Kerb colours at Yas Marina were chosen by eye and not confirmed by a source.
-- `scripts/track/1_fetch.py` doesn't fetch the OpenF1 laps or buildings yet; needed before stage 5.
-- The car has no reverse gear. R puts it back on the track.
+- Controller and wheel support has only been tried with a simulated device.
 
 ## How it fits together
 | Part | Where | Notes |
@@ -51,4 +55,4 @@ An F1 driving sim: real 2026 cars, real behaviour, real circuits. 60 fps or bett
 Lap time, sector times, top speed, minimum speed in every corner and braking points, against OpenF1 telemetry from the 2026 qualifying session. Results live in `docs/VALIDATION.md`.
 
 ## Licences
-Private repo. Team liveries, satellite images and OpenF1 (CC BY-NC-SA 4.0) rule out making it public as is.
+Public, non-commercial fan project. Every source and its licence is credited in the README; OpenF1 data is CC BY-NC-SA 4.0.
