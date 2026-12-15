@@ -30,7 +30,7 @@ export const CAR = {
   brake: { maxForce: 47000, bias: 0.57 }, // N at the contact patches with full pedal; share on the front axle
   ice: { efficiency: 0.48, idle: 4500, limit: 12800 }, // thermal efficiency est
   fuelFlow: (rpm) => Math.min(3000, 0.27 * rpm + 165), // MJ per hour (FIA C5.2)
-  ers: { power: 350, torque: 500, store: 4, minSpeedFromStart: 50, offThrottle: 60 }, // kW, Nm at the crank, MJ, km/h
+  ers: { power: 350, torque: 500, store: 4, minSpeedFromStart: 50, offThrottle: 60, partLoad: 200, lapRecharge: 8.5 }, // kW, Nm at the crank, MJ, km/h, kW, kW the motor may take from the engine at part throttle (est), MJ a lap
   driveline: 0.96,
   // engine rpm per km/h in each gear: 3 to 8 measured from telemetry, 1 and 2 extended to match
   rpmPerKmh: [0, 112, 86, 70.5, 61.0, 52.2, 45.2, 39.8, 35.5],

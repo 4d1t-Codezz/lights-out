@@ -75,7 +75,11 @@ export class Car {
       if (kmh > P.ers.minSpeedFromStart) this.launched = true;
       const full = this.thr > 0.97 && this.brk < 0.02 && !this.inPit; let k = 0; const ov = c.overtake, cap = Math.min(ersCap(kmh, ov), (P.ers.torque * spinning) / 9549);
       if (this.launched && this.soc > 0.01 && this.thr > 0.3 && !this.inPit) { const plan = this.deployMap ? this.deployMap[L.i] : 1; k = ov ? 1 : full ? plan : Math.max(0, plan) * this.thr; }
-      if (full && k < 0 && this.soc < P.ers.store) { const kw = -k * P.ers.power; drive -= tq(kw, spinning); this.soc = Math.min(P.ers.store, this.soc + kw * dt / 1000); this.harvested += kw * dt / 1000; this.ersKw = -kw; }
+      // part throttle: the engine answers the pedal first, and what it can make beyond that charges the battery. The torque at the wheels stays what the pedal asked for
+      const part = this.launched && !ov && !full && this.thr > 0.05 && this.brk < 0.02 && kmh > 60 && !this.inPit && !this.limiter; if (part) { const top = Math.min(tq(ice, this.rpm), 420), ask = drive + (k > 0 ? tq(k * cap, spinning) : 0), spare = ((top - ask) * Math.max(spinning, 2500)) / 9549; k = 0;
+        if (spare < 0) { const kw = Math.min(-spare, cap); drive = top + tq(kw, spinning); this.soc = Math.max(0, this.soc - kw * dt / 1000); this.deployed += kw * dt / 1000; this.ersKw = kw; }
+        else { drive = ask; const kw = Math.min(spare, P.ers.partLoad) * 0.95; if (this.soc < P.ers.store && this.harvested < P.ers.lapRecharge) { this.soc = Math.min(P.ers.store, this.soc + kw * dt / 1000); this.harvested += kw * dt / 1000; this.ersKw = -kw; } } }
+      if (part); else if (full && k < 0 && this.soc < P.ers.store) { const kw = -k * P.ers.power; drive -= tq(kw, spinning); this.soc = Math.min(P.ers.store, this.soc + kw * dt / 1000); this.harvested += kw * dt / 1000; this.ersKw = -kw; }
       else if (k > 0) { const kw = k * cap * (1 - this.tcCut); drive += tq(kw, spinning); this.soc = Math.max(0, this.soc - kw * dt / 1000); this.deployed += kw * dt / 1000; this.ersKw = kw; }
       else if (this.thr < 0.05 && this.brk < 0.05 && kmh > 60 && this.soc < P.ers.store) { const kw = P.ers.offThrottle * ease; drive -= tq(kw, spinning); this.soc += kw * dt / 1000; this.harvested += kw * dt / 1000; this.ersKw = -kw; }
     }

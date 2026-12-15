@@ -1,4 +1,6 @@
 {
+ "wing": [1, 0.96],
+ "hold": [[2680, 3400, 1], [3400, 3640, -0.25]],
  "id": "cota",
  "name": "Circuit of the Americas",
  "event": "United States Grand Prix",
