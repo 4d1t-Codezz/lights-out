@@ -166,6 +166,8 @@ async function template(base, team, P, lod) {
   const gltf = await loader.loadAsync(`${base}cars/${FILE_FOR_TEAM[team]}${lod ? '-lod' : ''}.glb`), root = splitWheels(flatten(gltf.scene)), body = new THREE.Group(), pivots = {};
   if (REPAINT[team]) repaint(root, REPAINT[team]);
   for (const o of [...root.children]) if (o.name.startsWith('pivot_')) pivots[o.name.slice(6)] = o; else body.add(o);
+  // Teams run satin paint to save weight. The models came with mirror-like paint, which washes out under floodlights.
+  const seen = new Set(); for (const o of body.children) { const m = o.material; if (!m || seen.has(m)) continue; seen.add(m); const n = (m.name || '').toLowerCase(); if (!/paint|chas|decal|color|carbon/.test(n) || /sw[_ ]/.test(n)) continue; const paint = /paint|chas/.test(n); m.metalness = Math.min(m.metalness, paint ? 0.12 : 0.05); m.roughness = Math.max(m.roughness, paint ? 0.42 : 0.46); if (m.clearcoat) { m.clearcoat = 0.45; m.clearcoatRoughness = 0.24; } if (m.specularIntensity > 1 || m.specularIntensity == null) m.specularIntensity = 1; m.specularColor?.setRGB(1, 1, 1); }
   const looks = new Map(); for (const o of Object.values(pivots)) o.traverse((q) => { const n = q.material?.name || ''; if (!q.isMesh || /discs/i.test(n)) return; if (!looks.has(q.material)) looks.set(q.material, wheelLook(q.material, /tyre|tire|sidewall/i.test(n))); q.material = looks.get(q.material); });
   const fx = (pivots.FL.position.x + pivots.FR.position.x) / 2, rx = (pivots.RL.position.x + pivots.RR.position.x) / 2, dx = (P.wheelbase * (1 - 2 * P.frontWeight) - fx - rx) / 2; // centre the model's axles on the car's
   for (const o of body.children) o.geometry.translate(dx, 0, 0); for (const o of Object.values(pivots)) o.position.x += dx;

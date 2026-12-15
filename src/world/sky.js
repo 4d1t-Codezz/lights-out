@@ -4,8 +4,8 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 
 const SUN_AZIMUTH = 243; // degrees clockwise from north, early December late afternoon at Yas
 export const TIMES = {
-  sunset: { label: 'Sunset', file: 'qwantani_sunset_puresky_4k.hdr', night: 0, sun: 3.4, color: 0xffc58e, elev: 13, hemi: 1.5, hemiColor: 0xffe2c4, env: 0.7, sky: 0.75, exposure: 0.85, bloom: 0.006, fog: 0xc7a68c, fogD: 0.00016 },
-  twilight: { label: 'Floodlit dusk', file: 'qwantani_dusk_2_puresky_4k.hdr', night: 0.75, sun: 2.9, second: 2.3, color: 0xf7f5ff, elev: 48, hemi: 0.5, env: 0.42, sky: 0.2, exposure: 1.12, bloom: 0.16, fog: 0x2b2b3a, fogD: 0.00022 },
+  sunset: { label: 'Sunset', file: 'qwantani_sunset_puresky_4k.hdr', night: 0, sun: 3.6, color: 0xffbd80, elev: 13, hemi: 0.95, hemiColor: 0xffe2c4, env: 0.62, sky: 0.75, exposure: 0.85, bloom: 0.006, fog: 0xc7a68c, fogD: 0.00016 },
+  twilight: { label: 'Floodlit dusk', file: 'qwantani_dusk_2_puresky_4k.hdr', night: 0.75, sun: 3.3, second: 2.6, color: 0xfff8ee, elev: 48, hemi: 0.5, env: 0.15, sky: 0.2, exposure: 1.08, bloom: 0.16, fog: 0x2b2b3a, fogD: 0.00022 },
   night: { label: 'Night', file: null, night: 1, sun: 3.2, second: 2.7, color: 0xf3f5ff, elev: 48, hemi: 0.55, env: 0.75, sky: 1, exposure: 1.22, bloom: 0.26, fog: 0x15131c, fogD: 0.0002 },
 };
 

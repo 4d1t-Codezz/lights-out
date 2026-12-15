@@ -134,7 +134,11 @@ function pitTextures() { // twelve garages: lit openings with team-coloured surr
       c.fillStyle = em ? '#101316' : '#1b1e23'; for (const q of [0.14, 0.5, 0.86]) c.fillRect(x + b * q - 9, H * 0.72, 18, H * 0.28);
       c.fillStyle = col; c.globalAlpha = em ? 0.3 : 0.9; for (const q of [0.2, 0.56]) c.fillRect(x + b * q, H * 0.7, b * 0.24, H * 0.14); c.globalAlpha = 1;
       c.fillStyle = em ? '#777' : k === 7 ? '#111' : '#fff'; c.font = `700 34px ${FONT}`; c.textAlign = 'center'; c.fillText(name.toUpperCase(), x + b / 2, H * 0.625);
-      for (const y of [0.08, 0.33]) for (let q = 0; q < 4; q++) { c.fillStyle = em ? (rand() < 0.75 ? '#8d8064' : '#14161a') : '#46545f'; c.fillRect(x + (q / 4) * b + 3, H * y, b / 4 - 6, H * 0.17); }
+      for (const y of [0.08, 0.33]) for (let q = 0; q < 4; q++) { // hospitality suites behind glass: ceiling lights, a back wall, people
+        const X = x + (q / 4) * b + 3, Y = H * y, w = b / 4 - 6, h = H * 0.17, lit = ((k * 5 + q * 3 + (y > 0.2 ? 2 : 0)) % 7) > 1; if (!em) { const gl = c.createLinearGradient(X, Y, X + w * 0.4, Y + h); gl.addColorStop(0, '#5d7080'); gl.addColorStop(0.5, '#34424e'); gl.addColorStop(1, '#222c35'); c.fillStyle = gl; c.fillRect(X, Y, w, h); }
+        else { const gl = c.createLinearGradient(0, Y, 0, Y + h); gl.addColorStop(0, lit ? '#c9b48a' : '#15181d'); gl.addColorStop(0.45, lit ? '#7d6c4c' : '#0e1014'); gl.addColorStop(1, lit ? '#2c2519' : '#08090b'); c.fillStyle = gl; c.fillRect(X, Y, w, h); if (lit) { c.fillStyle = '#fff3d8'; for (let e = 0; e < 4; e++) c.fillRect(X + (e + 0.4) * (w / 4), Y + 6, w / 11, 4); } }
+        if (lit) { c.fillStyle = em ? '#0c0b09' : '#1a2026'; for (let e = 0; e < 5; e++) { const px = X + w * (0.1 + 0.17 * e + 0.06 * ((k * 3 + q + e * 2) % 3)), ph = h * (0.42 + 0.06 * ((e + q) % 3)); c.beginPath(); c.arc(px, Y + h - ph, 5, 0, 7); c.fill(); c.fillRect(px - 6, Y + h - ph + 5, 12, ph); } }
+        c.fillStyle = em ? '#000' : '#b9bfc5'; c.fillRect(X + w / 2 - 1.5, Y, 3, h); }
     });
   };
   return { map: canvasTexture(Wd, H, draw(false)), emissiveMap: canvasTexture(Wd, H, draw(true)) };

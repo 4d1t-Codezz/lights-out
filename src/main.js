@@ -46,6 +46,11 @@ const seat = () => DRIVERS.find((d) => d.code === S.driver), HELP_SET = { easy: 
 
 // ---------- renderer
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), powerPreference: 'high-performance' }); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+// If the graphics driver restarts, everything drawn at load is gone. Loading again is the only clean way back, but never in an endless loop.
+$('view').addEventListener('webglcontextlost', () => {
+  let was = []; try { was = JSON.parse(sessionStorage.getItem('lost') || '[]').filter((t) => Date.now() - t < 120000); sessionStorage.setItem('lost', JSON.stringify([...was, Date.now()])); } catch { was = [0, 0, 0]; }
+  if (was.length < 3) setTimeout(() => location.reload(), 400); else if ($('loadmsg')) $('loadmsg').textContent = 'The graphics driver keeps stopping. Close other programs, then reload this page.'; else hud?.note('The graphics driver keeps stopping. Reload the page.', 60);
+});
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.15, 14000);
 const lens = new Lens(renderer, scene, camera);
 let detail = 1; // resolution scale, lowered only if the PC can't hold 60 fps

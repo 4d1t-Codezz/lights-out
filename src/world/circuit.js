@@ -54,13 +54,18 @@ function edgeMesh(T, side, paint) {
   patch(mat, 'edge', {
     uniforms: { uK1: { value: c(paint.kerb[0]) }, uK2: { value: c(paint.kerb[1]) }, uV1: { value: c(paint.verge[0]) }, uV2: { value: c(paint.verge[1]) }, uBlock: { value: paint.block } },
     vertHead: 'attribute vec3 aEdge; attribute float aS; varying vec3 vEdge; varying float vS; varying vec2 vP;', vert: { begin_vertex: '@\nvEdge = aEdge; vS = aS; vP = position.xz;' },
-    fragHead: `varying vec3 vEdge; varying float vS; varying vec2 vP; uniform vec3 uK1, uK2, uV1, uV2; uniform float uBlock; ${NOISE}`,
+    fragHead: `varying vec3 vEdge; varying float vS; varying vec2 vP; uniform vec3 uK1, uK2, uV1, uV2; uniform float uBlock; float gRidge, gWear; ${NOISE}`,
     frag: { map_fragment: `
       float aq = fwidth(vEdge.x) + 0.004, as = fwidth(vS) / uBlock, ph = fract(vS / (2.0 * uBlock)) * 2.0;
       float st = smoothstep(-as, as, ph - 0.0) * (1.0 - smoothstep(1.0 - as, 1.0 + as, ph)) + smoothstep(2.0 - as, 2.0 + as, ph); st = mix(st, 0.5, clamp(as * 1.2 - 0.3, 0.0, 1.0));
       vec3 kerb = mix(uK2, uK1, st), verge = mix(uV1, uV2, smoothstep(vEdge.y - 0.2 - aq, vEdge.y - 0.2 + aq, vEdge.x));
       float wear = 0.72 + 0.28 * nNoise(vP * 1.7) - 0.22 * smoothstep(0.55, 0.9, nNoise(vec2(vS * 0.11, vEdge.x * 2.2))) ; // tyre marks and dirt
-      diffuseColor.rgb = mix(verge, kerb, step(0.5, vEdge.z)) * wear * 0.9;` },
+      float fine = 1.0 - smoothstep(0.1, 0.5, fwidth(vS) * 4.0), ridge = fract(vS / 0.35), grit = nNoise(vP * 38.0) * fine;
+      gRidge = step(0.5, vEdge.z) * fine * smoothstep(0.08, 0.3, vEdge.x); wear *= mix(1.0, 0.72 + 0.4 * smoothstep(0.0, 0.22, ridge), gRidge) * (0.93 + 0.14 * grit); gWear = wear;
+      diffuseColor.rgb = mix(verge, kerb, step(0.5, vEdge.z)) * wear * 0.9;`,
+      roughnessmap_fragment: 'float roughnessFactor = clamp(roughness + (0.9 - gWear) * 0.6, 0.35, 0.95);',
+      normal_fragment_maps: `@
+      { vec3 along_ = normalize(dFdx(vViewPosition) * dFdy(vS) - dFdy(vViewPosition) * dFdx(vS) + 1e-6); normal = normalize(normal + along_ * gRidge * 0.45 * (fract(vS / 0.35) < 0.22 ? 1.0 : -0.25)); } // sawtooth ridges across the kerb` },
   });
   const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.castShadow = false; m.frustumCulled = false; return m;
 }
@@ -83,12 +88,13 @@ function groundMeshes(C, tex) {
         ${isFar ? 'if (vG.x > uHole.x && vG.y > uHole.y && vG.x < uHole.z && vG.y < uHole.w) discard;' : 'if (near_ > 0.0 && texture2D(uWater, u).r > 0.5) discard;'}
         float edge = max(abs(uf.x - 0.5), abs(uf.y - 0.5)); vec3 fp = mix(texture2D(uFar, uf).rgb, vec3(0.06, 0.075, 0.08), smoothstep(0.44, 0.5, edge));
         vec3 photo = mix(fp, texture2D(uSat, u).rgb, near_); gSea = smoothstep(0.02, 0.006, photo.r) * step(photo.r * 1.4, photo.g) * (1.0 - near_);
+        float dist = length(vViewPosition), k = 1.0 - smoothstep(40.0, 220.0, dist), close_ = (1.0 - smoothstep(12.0, 75.0, dist)) * near_; cl *= near_;
+        vec3 broad = texture2D(uSat, u, 4.5).rgb; photo = mix(photo, broad, 0.72 * close_); // a satellite pixel is a blur from the driver's seat: up close keep only its broad colour and let the scans do the detail
         photo = mix(photo, vec3(lum(photo)), 0.18) * 0.72 + 0.006; // the photo is punchier than real ground
-        float dist = length(vViewPosition), k = 1.0 - smoothstep(40.0, 220.0, dist); cl *= near_;
         float hard = det(map, vG / 3.0), gr = det(uGrass, vG / 2.4), gv = det(uGravel, vG / 2.0), other = 1.0 - clamp(cl.r + cl.g, 0.0, 1.0);
         float dt = hard * 0.55 * other + 0.45 * other + cl.r * gr + cl.g * gv;
-        vec3 c = photo; c = mix(c, vec3(lum(photo)) * vec3(0.8, 1.15, 0.55) * 1.5 + photo * 0.4, cl.r * 0.25 * k);
-        float hardL = lum(c), lift = sqrt(hardL * hardL + 0.0036); c = mix(c, (c + 0.35 * (vec3(lum(c)) - c)) * lift / max(hardL, 0.003), other * near_); // the photo's shadows and fresh asphalt come out black; real asphalt never is
+        vec3 c = photo; c = mix(c, vec3(0.052, 0.084, 0.024) * (0.72 + 0.35 * nNoise(vG * 0.05) + 0.3 * nNoise(vG * 0.7)) * (0.8 + 0.4 * smoothstep(-0.2, 0.2, sin(vG.x * 0.52 + vG.y * 0.31))), cl.r * mix(0.35, 0.8, k)); // watered, mown turf
+        float hardL = lum(c), lift = sqrt(hardL * hardL + 0.0036); float blu = smoothstep(1.18, 1.5, photo.b / max(photo.r, 0.004)) * other * near_; c = mix(c, (c + 0.35 * (vec3(lum(c)) - c)) * lift / max(hardL, 0.003), other * near_ * (1.0 - blu)); c = mix(c, mix(vec3(0.035, 0.12, 0.30), c, 0.25), blu * 0.8); // the photo's shadows and fresh asphalt come out black; real asphalt never is
         diffuseColor.rgb = c * mix(1.0, clamp(dt, 0.3, 2.2), k) * (0.9 + 0.2 * nNoise(vG * 0.09));`,
       roughnessmap_fragment: 'float roughnessFactor = mix(roughness, 0.18, gSea);',
     },
