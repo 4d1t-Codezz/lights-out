@@ -1,0 +1,22 @@
+// Real vs simulated: drives a qualifying lap with the game's physics and compares it with OpenF1 telemetry.
+//   node scripts/validate.mjs [track] [--write]     --write saves docs/VALIDATION.md
+import fs from 'node:fs'; import { loadTrack, loadReal } from './load-track.mjs'; import { speedProfile } from '../src/sim/profile.js'; import { runLap } from './lap.mjs';
+const CORNERS = { 'yas-marina': { T1: [350, 480], T2: [560, 700], T3: [780, 960], T5: [1400, 1530], T6: [2620, 2690], T7: [2700, 2750], T9: [3650, 3850], T10: [4080, 4250], T11: [4330, 4420], T12: [4430, 4510], T13: [4530, 4560], T14: [4580, 4640], T15: [4840, 4960], T16: [5060, 5170] } };
+const BRAKING = { 'yas-marina': { T1: [250, 420], T5: [1250, 1450], T6: [2450, 2650], T9: [3500, 3700], T11: [4230, 4380], T16: [4980, 5120] } };
+const med = (a) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }, sign = (v, p = 1) => (v > 0 ? '+' : '') + v.toFixed(p);
+const at = (l, key, s) => { let a = 0, b = l.s.length - 1; while (b - a > 1) { const m = (a + b) >> 1; l.s[m] <= s ? (a = m) : (b = m); } const f = Math.max(0, Math.min(1, (s - l.s[a]) / (l.s[b] - l.s[a] || 1))); return l[key][a] * (1 - f) + l[key][b] * f; };
+const minV = (l, a, b) => { let m = Infinity; for (let s = a; s <= b; s += 2) m = Math.min(m, at(l, 'v', s)); return m; };
+const maxV = (l) => Math.max(...l.v);
+// braking point: where speed has just started to fall hard (faster than coasting or recovering energy). Same rule for both.
+const brakeAt = (l, a, b) => { for (let s = a; s <= b; s += 2) { const v = at(l, 'v', s) / 3.6, w = at(l, 'v', s + 24) / 3.6; if ((v * v - w * w) / 48 > 15) return s; } return NaN; };
+export function validate(id) {
+  const T = loadTrack(id), prof = speedProfile(T, { plan: T.planQ, corner: T.corner }), r = runLap(T, prof, T.planQ), sim = r.tr, real = loadReal(id), laps = real.laps.slice(0, 12), pole = laps[0]; if (!r.ok) throw new Error('the simulated lap failed at s=' + r.s);
+  const row = (n, a, b, p = 1, u = '') => ({ n, real: a, sim: b, diff: b - a, p, u }); const sec = (l) => [l.s1, l.s2, l.s3];
+  const out = { r, pole, time: [row('Lap', pole.time ?? pole.lap, r.t, 2), ...[0, 1, 2].map((i) => row('Sector ' + (i + 1), sec(pole)[i], r.sec[i], 2))], top: row('Top speed', med(laps.map(maxV)), maxV(sim), 0), corners: Object.entries(CORNERS[id]).map(([n, w]) => row(n, med(laps.map((l) => minV(l, ...w))), minV(sim, ...w), 0)), braking: Object.entries(BRAKING[id]).map(([n, w]) => row(n, med(laps.map((l) => brakeAt(l, ...w)).filter(Number.isFinite)), brakeAt(sim, ...w), 0)) };
+  let g = 0; for (let i = 0; i < sim.s.length; i++) { if (sim.v[i] > 250) g = Math.max(g, -sim.ax[i] / 9.81); } out.brakeG = g; out.latG = Math.max(...sim.ay.map(Math.abs)) / 9.81; out.T = T; out.speeds = []; for (let s = 0; s < T.length; s += 250) out.speeds.push(row(String(s), med(laps.map((l) => at(l, 'v', s))), at(sim, 'v', s), 0)); return out;
+}
+if (process.argv[1]?.endsWith('validate.mjs')) {
+  const id = process.argv.slice(2).find((a) => !a.startsWith('-')) || 'yas-marina', o = validate(id); const tb = (h, rows) => `| ${h} | Real | Sim | Difference |\n|---|---|---|---|\n` + rows.map((x) => `| ${x.n} | ${x.real?.toFixed(x.p)} | ${x.sim.toFixed(x.p)} | ${sign(x.diff, x.p)} |`).join('\n'); const avg = (a) => (a.reduce((q, x) => q + Math.abs(x.diff), 0) / a.length).toFixed(1);
+  const md = `# Real vs simulated: ${o.T.event || o.T.name}\n\nThe simulated lap is driven by a test driver through the same physics the player gets, with traction control and ABS on.\nReal data: OpenF1 telemetry from 2026 qualifying. Lap and sector times are against pole; speeds and braking points are the median of the fastest 12 laps.\n\n## Lap time (s)\n\n${tb('', o.time)}\n\n## Minimum corner speed (km/h), average miss ${avg(o.corners)}\n\n${tb('Corner', [o.top, ...o.corners])}\n\n## Braking point (m from the finish line), average miss ${avg(o.braking)}\n\nPositive means the sim brakes later.\n\n${tb('Corner', o.braking)}\n\n## Speed round the lap (km/h), average miss ${avg(o.speeds)}\n\n${tb('Metres', o.speeds)}\n\nPeak braking ${o.brakeG.toFixed(1)} g, peak cornering ${o.latG.toFixed(1)} g. Battery used ${o.r.car.deployed.toFixed(1)} MJ, recovered ${o.r.car.harvested.toFixed(1)} MJ.\n`;
+  console.log(md); if (process.argv.includes('--write')) fs.writeFileSync(new URL('../docs/VALIDATION.md', import.meta.url), md);
+}

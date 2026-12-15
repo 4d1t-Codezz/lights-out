@@ -11,6 +11,6 @@
   "barriers": [{ "side": -1, "from": 5140, "to": 330, "d": 2.3, "note": "pit wall" }],
   "noKerb": [{ "side": -1, "from": 5180, "to": 335 }, { "side": -1, "from": 4985, "to": 5060 }],
   "gantries": [124, 610, 1086, 1742, 2300, 3257, 3720, 4096, 4737, 4905],
-  "straightMode": [],
+  "straightMode": [[5235, 300], [1000, 1330], [1560, 2560], [2800, 3560]],
   "utcOffset": 4
 }
