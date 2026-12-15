@@ -4,7 +4,7 @@ An F1 driving sim with the 2026 cars on the real Yas Marina circuit. It runs in 
 
 ### [Play it in your browser](https://4d1t-codezz.github.io/lights-out/)
 
-The first load is around 100 MB, so give it a minute. It's best in Chrome or Edge on a PC with a graphics card. If it's slow, choose a lower Graphics level in Settings.
+The first load is about 36 MB (55 MB once you have raced). It's best in Chrome or Edge on a PC with a graphics card. If it's slow, choose a lower Graphics level in Settings.
 
 ![Pit stop](docs/img/pit.jpg)
 ![Race start](docs/img/race.jpg)
