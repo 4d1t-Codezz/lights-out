@@ -18,12 +18,20 @@ export class Hud {
   note(msg, secs = 1.6) { text('note', msg); $('note').classList.add('show'); this.noteT = secs; }
   lights(n) { show('lights', n >= 0); on('bulbs', n, () => this.bulbs.forEach((b, i) => { b.className = i < n ? 'on' : ''; })); } // -1 hides the panel
   stop(msg, time) { show('stop', msg != null); if (msg != null) { text('stopmsg', msg); text('stoptime', time != null ? `${time.toFixed(1)} s` : ''); } }
-  race(R, me) { // running order, gaps and the dots on the map
-    const many = R.cars.length > 1, race = many && !R.open; show('tower', many); show('place', race); if (race) { text('pos', `P${me.pos}`); text('laps', R.laps - me.lap === 1 && me.lap >= 0 ? 'Last lap' : `Lap ${Math.min(R.laps, Math.max(1, me.lap + 1))} of ${R.laps}`); }
+  race(R, me, q) { // running order, gaps and the dots on the map
+    const many = R.cars.length > 1, race = many && !R.open; if (!q) { show('tower', many); show('place', race); } if (race) { text('pos', `P${me.pos}`); text('laps', R.laps - me.lap === 1 && me.lap >= 0 ? 'Last lap' : `Lap ${Math.min(R.laps, Math.max(1, me.lap + 1))} of ${R.laps}`); }
     while (this.dots.length < R.cars.length) { const c = document.createElementNS(NS, 'circle'); $('mapcars').append(c); this.dots.push(c); } while (this.dots.length > R.cars.length) this.dots.pop().remove();
     R.cars.forEach((c, i) => { const d = this.dots[i], mine = c === me; d.setAttribute('cx', c.car.x.toFixed(1)); d.setAttribute('cy', (-c.car.y).toFixed(1)); on('dot' + i, c.team + mine + c.out + R.cars.length, () => { d.setAttribute('r', this.r * (mine ? 1.25 : 0.8)); d.setAttribute('fill', mine ? '#fff' : TEAM_COLOR[c.team] || '#999'); d.style.stroke = mine ? '#e8202a' : '#000'; d.style.display = c.out ? 'none' : ''; }); });
-    if (!many || (this.tick = (this.tick + 1) % 15)) return; const t = $('tower'); while (this.rows.length < R.order.length) { const li = document.createElement('li'); li.innerHTML = '<i></i><b></b><span></span><em></em>'; t.append(li); this.rows.push(li); } while (this.rows.length > R.order.length) this.rows.pop().remove();
-    R.order.forEach((c, i) => { const li = this.rows[i], gap = c.out ? 'Out' : c.car.inPit ? 'Pit' : i === 0 ? (R.state === 'race' ? 'Leader' : '') : R.open ? (c.best ? clock(c.best) : '') : R.t < 3 ? '' : c.lap < R.order[0].lap - 1 ? `+${R.order[0].lap - c.lap} laps` : `+${c.gap.toFixed(1)}`; on('row' + i, [c.code, gap, c.team, c === me, c.car.compound, c.out].join(), () => { li.className = (c === me ? 'me' : '') + (c.out ? ' out' : ''); li.children[0].style.background = TEAM_COLOR[c.team] || '#999'; li.children[1].textContent = c.code; li.children[2].textContent = gap; li.children[3].textContent = c.car.compound; li.children[3].style.color = COMPOUNDS[c.car.compound].color; }); });
+    if (q) return this.quali(q); if (!many || (this.tick = (this.tick + 1) % 15)) return;
+    this.tower(R.order.map((c, i) => ({ code: c.code, team: c.team, me: c === me, out: c.out, tyre: c.car.compound, text: c.out ? 'Out' : c.car.inPit ? 'Pit' : i === 0 ? (R.state === 'race' ? 'Leader' : '') : R.open ? (c.best ? clock(c.best) : '') : R.t < 3 ? '' : c.lap < R.order[0].lap - 1 ? `+${R.order[0].lap - c.lap} laps` : `+${c.gap.toFixed(1)}` })));
+  }
+  quali(q) { // times so far, and a line above the cars that would be knocked out
+    show('tower', true); show('place', true); text('pos', q.name); text('laps', q.me.time == null ? `Lap ${Math.min(2, q.used + 1)} of 2` : `P${q.place()}`); if ((this.tick = (this.tick + 1) % 15)) return; const best = q.cars[0].time;
+    this.tower(q.cars.map((c, i) => ({ code: c.code, team: c.team, me: c.me, drop: q.cut && i >= q.cut, cut: i === q.cut && i > 0, tyre: 'S', text: c.time == null ? 'No time' : i === 0 ? clock(c.time) : `+${(c.time - best).toFixed(3)}` })));
+  }
+  tower(list) {
+    const t = $('tower'); while (this.rows.length < list.length) { const li = document.createElement('li'); li.innerHTML = '<i></i><b></b><span></span><em></em>'; t.append(li); this.rows.push(li); } while (this.rows.length > list.length) { this.rows.pop().remove(); seen.delete('row' + this.rows.length); }
+    list.forEach((c, i) => { const li = this.rows[i]; on('row' + i, [c.code, c.text, c.team, c.me, c.tyre, c.out, c.drop, c.cut].join(), () => { li.className = (c.me ? 'me' : '') + (c.out ? ' out' : c.drop ? ' drop' : '') + (c.cut ? ' cut' : ''); li.children[0].style.background = TEAM_COLOR[c.team] || '#999'; li.children[1].textContent = c.code; li.children[2].textContent = c.text; li.children[3].textContent = c.tyre; li.children[3].style.color = COMPOUNDS[c.tyre].color; }); });
   }
   update(dt, car, lap, fps, ghost) {
     text('gear', String(car.gear)); on('kmh', Math.round(car.kmh), (v) => { $('speed').firstElementChild.textContent = v; });

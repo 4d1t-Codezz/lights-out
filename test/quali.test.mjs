@@ -1,0 +1,5 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { Qualifying } from '../src/game/quali.js'; import { DRIVERS } from '../src/game/drivers.js';
+const table = [[0.85, 97.8], [0.94, 89.7], [1, 87.7]], make = (o) => new Qualifying(DRIVERS, DRIVERS[6], { skill: 0.94, table, ...o });
+test('a fast player goes through to Q3 and takes pole', () => { const q = make(); for (let s = 0; s < 3; s++) { q.update(40); q.lap(80, true); q.close(); assert.ok(q.through); if (s < 2) q.next(); } const g = q.finish(); assert.equal(g[0], q.me); assert.equal(new Set(g).size, 22); });
+test('no valid lap means out in Q1, and the rest still runs', () => { const q = make(); q.lap(80, false); assert.equal(q.lap(79, false), true); q.close(); assert.ok(!q.through); assert.equal(q.cars.length, 16); const g = q.finish(); assert.equal(g.length, 22); assert.ok(g.indexOf(q.me) >= 16); assert.equal(g.length, new Set(g).size); });
+test('times look like real qualifying', () => { const q = make(); q.close(); const t = q.board.filter((c) => !c.me).map((c) => c.time); assert.ok(t[0] > 88 && t[0] < 90, String(t[0])); assert.ok(t.at(-1) - t[0] > 1 && t.at(-1) - t[0] < 4); });
