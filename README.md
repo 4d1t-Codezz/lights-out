@@ -1,12 +1,14 @@
 # Lights Out
 
-An F1 driving sim with the 2026 cars on two real circuits: Yas Marina and the Circuit of the Americas. It runs in a browser or as a desktop app.
+An F1 driving sim with the 2026 cars on three real circuits: Yas Marina, the Circuit of the Americas and Monza. It runs in a browser or as a desktop app.
 
 ### [Play it in your browser](https://4d1t-codezz.github.io/lights-out/)
 
 The first load is about 36 MB (55 MB once you have raced). It's best in Chrome or Edge on a PC with a graphics card. If it's slow, choose a lower Graphics level in Settings.
 
 ![Austin, the climb to Turn 1](docs/img/austin.jpg)
+
+![Monza, the start](docs/img/monza.jpg)
 ![Pit stop](docs/img/pit.jpg)
 ![Race start](docs/img/race.jpg)
 ![Driver select](docs/img/drivers.jpg)
@@ -21,7 +23,7 @@ The first load is about 36 MB (55 MB once you have raced). It's best in Chrome o
 - **Pit stops:** drive in and a crew of 19 changes your tyres (and front wing, if it's broken).
 - **Cars that slide and spin.** Three help levels decide how much the car saves you.
 
-- **Two circuits:** choose under Circuit in the menu.
+- **Three circuits:** choose under Circuit in the menu.
 
 The other 2026 tracks are not built yet. [How to add one](scripts/track/README.md).
 
@@ -57,7 +59,9 @@ Yas Marina against 2026 Abu Dhabi qualifying: 84.08 s simulated, 83.96 s real po
 
 The Circuit of the Americas is the fairer test, because nothing in the car was changed for it: 94.64 s simulated, 94.03 s real pole, top speed 323 against 339 km/h. Corner speeds miss by 6 km/h on average and braking points by 6 m.
 
-All the numbers: [Yas Marina](docs/VALIDATION.md), [Austin](docs/VALIDATION-cota.md). The plan: [docs/PLAN.md](docs/PLAN.md).
+Monza was fitted, not predicted: the cars run a smaller wing there (14% less downforce, 11% less drag), as real teams do, and the target speed through Ascari is set by hand. With that it laps in 81.62 s against a real 81.79 s pole, and tops out at 334 against 337 km/h.
+
+All the numbers: [Yas Marina](docs/VALIDATION.md), [Austin](docs/VALIDATION-cota.md), [Monza](docs/VALIDATION-monza.md). The plan: [docs/PLAN.md](docs/PLAN.md).
 
 ## Credits
 - 2026 car models by [Tyler_Dave](https://sketchfab.com/Tyler_Dave) on Sketchfab, CC BY 4.0. Alpine and Racing Bulls are repainted stand-ins.

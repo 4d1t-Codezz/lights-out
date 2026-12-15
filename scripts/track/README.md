@@ -16,3 +16,10 @@ Things that go wrong:
 - Where the finish line is comes from timing data and the photo together. The position feed runs some metres off.
 - The first gantry in the list carries the start lights, so it must be the one just past the grid.
 - Run `TRACK=<id> node scripts/race.mjs 20 4` to see a whole AI race without graphics. Cars parked in one place mean a fault in the pit entry.
+
+Options added for Monza, in the circuit's json:
+
+- `narrow`: `[side, from, to, full width]` where the edge trace jumped to an outer line on the grass. Always draw the traced edges over the straightened photo before trusting a lap time: a road 5 m too wide gives the racing line a shortcut.
+- `wing`: `[downforce, drag]` relative to the normal wing, for low-downforce circuits.
+- `careful`: `[from, to, factor]` lowers the target speed through a corner. Use it last, once the widths are right.
+- In `src/world/places.js`: `roofs` (a pattern of the stands that have a roof, drawn flat), `masts` (floodlights stay up in daylight), `bluePaint` (bluish run-off is paint, not shadow).

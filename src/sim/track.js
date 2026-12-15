@@ -4,7 +4,7 @@ import { SURFACE, SURFACE_BY_ID } from './params.js';
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export class Track {
   constructor(j, ground) {
-    Object.assign(this, { id: j.id, name: j.name, event: j.event, n: j.n, step: j.step, length: j.length, startS: j.startS, slot: j.slot, sectors: j.sectors, gantries: j.gantries, modes: j.modes, walls: j.walls, meta: j });
+    Object.assign(this, { id: j.id, name: j.name, event: j.event, n: j.n, step: j.step, length: j.length, startS: j.startS, slot: j.slot, sectors: j.sectors, gantries: j.gantries, modes: j.modes, walls: j.walls, wing: j.wing || [1, 1], meta: j });
     for (const k of ['x', 'y', 'z', 'wl', 'wr', 'kerbL', 'kerbR', 'line']) this[k] = Float64Array.from(j[k]);
     for (const k of ['plan', 'planQ', 'corner']) if (j[k]) this[k] = Float32Array.from(j[k]); if (j.speed) this.speed = Float64Array.from(j.speed);
     const n = this.n, F = () => new Float64Array(n); this.tx = F(); this.ty = F(); this.hd = F(); this.slope = F(); this.kz = F(); this.seg = F(); this.k = F();

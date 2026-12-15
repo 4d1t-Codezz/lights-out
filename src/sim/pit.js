@@ -7,7 +7,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), smooth = (a, b, v) => { 
 
 export class PitLane extends Track {
   constructor(j, main) {
-    const z = new Array(j.n).fill(0); super({ ...j, id: 'pit', name: 'Pit lane', length: j.n * j.step, kerbL: z, kerbR: z, line: z, modes: [], walls: [] });
+    const z = new Array(j.n).fill(0); super({ ...j, id: 'pit', name: 'Pit lane', length: j.n * j.step, kerbL: z, kerbR: z, line: z, modes: [], walls: [], wing: j.wing || [1, 1] });
     this.isPit = true; this.main = main; this.ms = Float64Array.from(j.ms); Object.assign(this, { enter: j.enter, leave: j.leave, cover: j.cover, dig: j.dig, limit: j.limit, vmax: j.speed / 3.6, boxes: j.boxes, teams: j.teams, boxD: j.boxD, garages: j.garages, fastLane: j.fastLane, right: j.garages > 0 ? -1 : 1 }); // right: 1 when the garages are on the right of the lane
     for (const k of ['tx', 'ty', 'hd', 'slope', 'kz', 'k']) for (const [a, b] of [[0, 2], [1, 2], [this.n - 1, this.n - 3], [this.n - 2, this.n - 3]]) this[k][a] = this[k][b]; // the lane has two ends, not a loop
     this.buildLine(); for (const k of ['hd', 'k']) for (const [a, b] of [[0, 2], [1, 2], [this.n - 1, this.n - 3], [this.n - 2, this.n - 3]]) this.rl[k][a] = this.rl[k][b]; this.hint = 0; this.tmp = {};

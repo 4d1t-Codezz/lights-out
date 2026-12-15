@@ -3,14 +3,15 @@ import { CAR as P, ersCap } from './params.js';
 import { ICE_KW } from './car.js';
 const G = 9.81, TY = P.tyre;
 const inMode = (T, i) => { const s = i * T.step; for (const [a, b] of T.modes) if (a <= b ? s >= a && s <= b : s >= a || s <= b) return true; return false; };
-export function aeroAt(v, open) { const A = open ? P.aero.straight : P.aero.corner, q = 0.5 * P.aero.rho * v * v; return { down: q * A.cla, drag: q * A.cda, fs: open ? P.aero.frontShareStraight : P.aero.frontShare }; }
+let wing = [1, 1]; // [downforce, drag] of this circuit's wings, set on entry below
+export function aeroAt(v, open) { const A = open ? P.aero.straight : P.aero.corner, q = 0.5 * P.aero.rho * v * v; return { down: q * A.cla * wing[0], drag: q * A.cda * wing[1], fs: open ? P.aero.frontShareStraight : P.aero.frontShare }; }
 // best sideways acceleration at speed v: whichever axle gives up first
 export function latLimit(v, kz, m, scale = 1) {
   const { down, fs } = aeroAt(v, false), wt = m * Math.max(1.5, G + kz * v * v), f = wt * P.frontWeight + down * fs, r = wt * (1 - P.frontWeight) + down * (1 - fs), mu = (N) => TY.mu * (1 - TY.loadSens * (N / 2 / TY.refLoad - 1) * 1.15);
   return scale * 0.975 * Math.min((mu(f) * f) / (m * P.frontWeight), (mu(r) * TY.rearGrip * r) / (m * (1 - P.frontWeight)));
 }
 const power = (v, plan) => { const kmh = v * 3.6; let best = 0; for (let g = 1; g <= 8; g++) { const rpm = kmh * P.rpmPerKmh[g]; if (rpm < P.ice.limit && rpm > 3000) best = Math.max(best, ICE_KW(rpm)); } return Math.max(0, best + (plan > 0 ? plan * ersCap(kmh, false) : plan * P.ers.power)) * 1000 * P.driveline; };
-export function speedProfile(T, { plan = null, scale = 1, brakeScale = 1, fuel = P.fuel, corner = null } = {}) {
+export function speedProfile(T, { plan = null, scale = 1, brakeScale = 1, fuel = P.fuel, corner = null } = {}) { wing = T.wing || [1, 1];
   const n = T.n, R = T.rl, m = P.mass + fuel, v = new Float64Array(n), lim = new Float64Array(n); const sc = (i) => scale * (corner ? corner[i] : 1);
   for (let i = 0; i < n; i++) { const k = Math.abs(R.k[i]); let hi = 105, lo = 5; if (k * hi * hi > latLimit(hi, R.kz[i], m, sc(i))) { for (let q = 0; q < 22; q++) { const c = (hi + lo) / 2; k * c * c > latLimit(c, R.kz[i], m, sc(i)) ? (hi = c) : (lo = c); } } v[i] = lim[i] = hi; }
   const spare = (i, w) => { const L = latLimit(w, R.kz[i], m, sc(i)), u = Math.min(1, (Math.abs(R.k[i]) * w * w) / L); return Math.sqrt(Math.max(0, 1 - u * u)); };
@@ -19,7 +20,7 @@ export function speedProfile(T, { plan = null, scale = 1, brakeScale = 1, fuel =
   let t = 0; for (let i = 0; i < n; i++) t += (2 * R.ds[i]) / (v[i] + v[(i + 1) % n]); return { v, lim, t };
 }
 // energy used and recovered over the lap for a plan, MJ
-export function energy(T, prof, plan, capped = false) {
+export function energy(T, prof, plan, capped = false) { wing = T.wing || [1, 1];
   const n = T.n, R = T.rl, v = prof.v, m = P.mass + P.fuel; let used = 0, won = 0, soc = P.ers.store, low = soc;
   for (let i = 0; i < n; i++) { const u0 = used, w0 = won, b = (i + 1) % n, dt = (2 * R.ds[i]) / (v[i] + v[b]), a = (v[b] * v[b] - v[i] * v[i]) / (2 * R.ds[i]), A = aeroAt(v[i], inMode(T, i)); const F = m * (a + G * R.slope[i]) + A.drag + TY.rolling * (m * G + A.down);
     if (F < 0) won += (Math.min(350, (-F * (1 - P.brake.bias) * v[i] * 0.95) / 1000) * dt) / 1000; else { const full = F * v[i] > 0.9 * power(v[i], plan[i]); if (full) { if (plan[i] > 0) used += (plan[i] * ersCap(v[i] * 3.6) * dt) / 1000; else won += (-plan[i] * 350 * dt) / 1000; } }

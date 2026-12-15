@@ -22,5 +22,10 @@ for it in range(4):
     C, L = resample(C, STEP); wl, ql, wr, qr = measure(C); _, n = frame(C); C = C + n * ((wl - wr) / 2)[:, None]
     for k in (0, 1): C[:, k] = gf(C[:, k], 2., **w_)
 wl, ql, wr, qr = measure(C)
+if c.cfg.get('narrow'):  # stretches [side, from, to, full width] where the trace jumped to an outer line on the grass
+    st = np.arange(len(C)) * resample(C, STEP)[1] / len(C)
+    for sg, a, b, full in c.cfg['narrow']:
+        m = np.clip(np.minimum(st - a, b - st) / 12, 0, 1); m = m * m * (3 - 2 * m); w, o = (wl, wr) if sg > 0 else (wr, wl); w += m * np.minimum(full - o - w, 0)
+    _, n = frame(C); C = C + n * ((wl - wr) / 2)[:, None]; wl = wr = (wl + wr) / 2
 print(f'length {resample(C, STEP)[1]:.0f} m (official {c.cfg["officialLength"]}), mean width {(wl + wr).mean():.1f} m, unclear line {(ql < 15).mean() * 100:.1f}% / {(qr < 15).mean() * 100:.1f}%')
 np.savez(f'{c.raw}/edges.npz', C=C, wl=wl, wr=wr)

@@ -39,13 +39,14 @@ function along(P, s) {
   return o;
 }
 // Yas-style white sail roof: peaks at the masts every bay, dips between them, scalloped front edge.
-function canopy(P, depth, y, mat) {
+function canopy(P, depth, y, mat, flat) {
   const pos = [], idx = [], uv = [], J = 9, L = P[P.length - 1].s, sub = 8, N = Math.max(1, Math.round(L / BAY)) * sub;
   for (let i = 0; i <= N; i++) {
     const p = along(P, (L * i) / N), u = ((i / sub) % 1) * 2 - 1, mast = u * u;
     for (let j = 0; j <= J; j++) {
-      const v = j / J, o = -4.5 + 2.6 * (1 - mast) * (1 - v) + v * (depth + 5);
-      const h = y + 5.5 * (1 - v) ** 1.4 * (0.35 + 0.65 * mast) + 1.9 * mast * Math.sin(Math.PI * Math.min(1, v * 1.1)) - 2.2 * v;
+      const v = j / J; let o = -4.5 + 2.6 * (1 - mast) * (1 - v) + v * (depth + 5);
+      let h = y + 5.5 * (1 - v) ** 1.4 * (0.35 + 0.65 * mast) + 1.9 * mast * Math.sin(Math.PI * Math.min(1, v * 1.1)) - 2.2 * v;
+      if (flat || PLACE.roofs) { o = -1.5 + v * (depth + 2.5); h = y + 2.4 - 1.8 * v - (j ? 0 : 0.5); } // a plain sheet roof, with a lip at the front
       pos.push(p.x + p.nx * o, p.z0 + h, -(p.y + p.ny * o)); uv.push(i / sub, v);
       if (i && j) { const b = i * (J + 1) + j, a = b - J - 1; idx.push(a - 1, b - 1, a, a, b - 1, b); }
     }
@@ -68,18 +69,19 @@ function grandstands(C, flood) {
   for (const st of C.scenery.stands) {
     const P = polyline(st.front), z0 = Math.max(...P.map((p) => C.groundZ(p.x, p.y))) - 0.05; for (const p of P) p.z0 = z0;
     const rows = Math.max(8, Math.min(30, Math.floor((st.depth - 2) / ROW))), top = BASE + rows * RISE, L = P[P.length - 1].s, D = 0.15 + rows * ROW;
+    const covered = !PLACE.roofs || PLACE.roofs.test(st.name || ''), eave = covered ? 5.2 : 1.3;
     const prof = [[0, -1.2], [0, BASE + 0.9], [0.15, BASE + 0.9], [0.15, BASE]];
     for (let r = 0; r < rows; r++) prof.push([0.15 + r * ROW, BASE + (r + 1) * RISE], [0.15 + (r + 1) * ROW, BASE + (r + 1) * RISE]);
     const tiers = new THREE.Mesh(sweep(P, prof, 0.25), conc); tiers.receiveShadow = tiers.castShadow = true; g.add(tiers);
     const ban = sweep(P, [[-0.05, 0.8], [-0.05, BASE + 0.8]]), bu = ban.attributes.uv; for (let k = 0; k < bu.count; k++) bu.setXY(k, -bu.getX(k) / 61.4, bu.getY(k) / BASE); g.add(new THREE.Mesh(ban, bannerMat));
-    const back = new THREE.Mesh(sweep(P, [[D + 0.3, -1.2], [D + 0.3, top + 5.2]]), clad); back.castShadow = true; g.add(back);
+    const back = new THREE.Mesh(sweep(P, [[D + 0.3, -1.2], [D + 0.3, top + eave]]), clad); back.castShadow = true; g.add(back);
     const seats = []; for (let r = 0; r < rows; r++) { const y = BASE + (r + 1) * RISE, o = 0.6 + r * ROW; seats.push(sweep(P, [[o - 0.2, y + 0.42], [o + 0.16, y + 0.4], [o + 0.24, y + 0.82]])); }
     const sg = mergeGeometries(seats), u = sg.attributes.uv; for (let k = 0; k < u.count; k++) u.setXY(k, u.getX(k) / SEAT, u.getY(k) * 1.3);
     const sm = new THREE.Mesh(sg, seatMat); sm.receiveShadow = true; g.add(sm);
-    g.add(canopy(P, D, top + 6.2, sail));
+    if (covered) g.add(canopy(P, D, top + 6.2, sail, !!PLACE.roofs));
     const bays = Math.max(1, Math.round(L / BAY));
-    for (let b = 0; b <= bays; b++) { const p = along(P, (L * b) / bays); for (const [o, h, y0] of [[D + 0.8, top + 5, 0], [D * 0.62, top + 8, BASE + ((D * 0.62) / ROW) * RISE]]) poles.push([p.x + p.nx * o, z0 + y0, -(p.y + p.ny * o), h - y0]); }
-    for (const p of [P[0], P[P.length - 1]]) { const sh = [[0, -1.2], [0, BASE + 0.9], [D + 0.3, top + 5.2], [D + 0.3, -1.2]].map(([o, h]) => [p.x + p.nx * o, z0 + h, -(p.y + p.ny * o)]); g.add(new THREE.Mesh(geometry(sh.flat(), [0, 1, 2, 0, 2, 3]), clad)); }
+    if (covered) for (let b = 0; b <= bays; b++) { const p = along(P, (L * b) / bays); for (const [o, h, y0] of [[D + 0.8, top + 5, 0], [D * 0.62, top + 8, BASE + ((D * 0.62) / ROW) * RISE]]) poles.push([p.x + p.nx * o, z0 + y0, -(p.y + p.ny * o), h - y0]); }
+    for (const p of [P[0], P[P.length - 1]]) { const sh = [[0, -1.2], [0, BASE + 0.9], [D + 0.3, top + eave], [D + 0.3, -1.2]].map(([o, h]) => [p.x + p.nx * o, z0 + h, -(p.y + p.ny * o)]); g.add(new THREE.Mesh(geometry(sh.flat(), [0, 1, 2, 0, 2, 3]), clad)); }
     // people, in blocks about 20 m long so distant and hidden blocks cost little
     const nb = Math.max(1, Math.round(L / 20)), sets = Array.from({ length: nb }, () => []);
     for (let r = 0; r < rows; r++) {

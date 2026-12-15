@@ -12,4 +12,7 @@ T.buildLine(); console.log('line optimised', speedProfile(T, { plan: plan0 }).t.
 const r = (a, p) => [...a].map((v) => +v.toFixed(p)); j.line = r(T.line, 3); T.line.set(j.line); T.buildLine();
 const race = planDeployment(T, { recharge: j.recharge || 7, log: console.log }), quali = planDeployment(T, { recharge: j.recharge || 7, drawdown: 3.1, from: race.plan, log: console.log }); j.plan = r(race.plan, 2); j.planQ = r(quali.plan, 2);
 // the test driver then learns how much of the theoretical limit it can really use in each corner
-const driven = learn(T, { plan: Float32Array.from(j.planQ), laps: 60 }); if (!driven) throw new Error('no clean lap'); console.log('driven lap', driven.r.t.toFixed(2), driven.r.sec.map((v) => v.toFixed(2)).join(' ')); j.corner = r(driven.c, 3); j.speed = r(driven.p.v, 2); fs.writeFileSync(f, JSON.stringify(j));
+const driven = learn(T, { plan: Float32Array.from(j.planQ), laps: 60 }); if (!driven) throw new Error('no clean lap'); console.log('driven lap', driven.r.t.toFixed(2), driven.r.sec.map((v) => v.toFixed(2)).join(' ')); const careful = JSON.parse(fs.readFileSync(new URL(`./circuits/${id}.json`, import.meta.url))).careful || []; // [from, to, factor]: corners real drivers take well under this car model's limit
+for (const [a, b, k] of careful) for (let i = Math.round(a / h); i <= Math.round(b / h); i++) driven.c[i % n] *= k;
+if (careful.length) driven.p = speedProfile(T, { plan: Float32Array.from(j.planQ), corner: driven.c });
+j.corner = r(driven.c, 3); j.speed = r(driven.p.v, 2); fs.writeFileSync(f, JSON.stringify(j));

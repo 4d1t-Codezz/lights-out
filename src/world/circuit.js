@@ -1,6 +1,7 @@
 // The circuit itself: road, edge paint, kerbs, ground, barriers, fences, gantries, marker boards and floodlights.
 import * as THREE from 'three';
 import { W, NOISE, canvasTexture, loadTexture, geometry, patch, makeFloodMask, flooded } from './util.js';
+import { PLACE } from './places.js';
 
 const pt = (T, i, d, lift = 0) => { const k = (i + T.n) % T.n; return [T.x[k] - T.ty[k] * d, T.z[k] + lift, -(T.y[k] + T.tx[k] * d)]; };
 // a band along the track between two lateral offsets; cols(i) lists [offset, lift, ...attribute values]
@@ -94,7 +95,7 @@ function groundMeshes(C, tex) {
         float hard = det(map, vG / 3.0), gr = det(uGrass, vG / 2.4), gv = det(uGravel, vG / 2.0), other = 1.0 - clamp(cl.r + cl.g, 0.0, 1.0);
         float dt = hard * 0.55 * other + 0.45 * other + cl.r * gr + cl.g * gv;
         vec3 c = photo; c = mix(c, vec3(0.052, 0.084, 0.024) * (0.72 + 0.35 * nNoise(vG * 0.05) + 0.3 * nNoise(vG * 0.7)) * (0.8 + 0.4 * smoothstep(-0.2, 0.2, sin(vG.x * 0.52 + vG.y * 0.31))), cl.r * mix(0.35, 0.8, k)); // watered, mown turf
-        float hardL = lum(c), lift = sqrt(hardL * hardL + 0.0036); float blu = smoothstep(1.18, 1.5, photo.b / max(photo.r, 0.004)) * other * near_; c = mix(c, (c + 0.35 * (vec3(lum(c)) - c)) * lift / max(hardL, 0.003), other * near_ * (1.0 - blu)); c = mix(c, mix(vec3(0.035, 0.12, 0.30), c, 0.25), blu * 0.8); // the photo's shadows and fresh asphalt come out black; real asphalt never is
+        float hardL = lum(c), lift = sqrt(hardL * hardL + 0.0036); float blu = smoothstep(1.18, 1.5, photo.b / max(photo.r, 0.004)) * other * near_ * ${PLACE.bluePaint ? '1.0' : '0.0'}; c = mix(c, (c + 0.35 * (vec3(lum(c)) - c)) * lift / max(hardL, 0.003), other * near_ * (1.0 - blu)); c = mix(c, mix(vec3(0.035, 0.12, 0.30), c, 0.25), blu * 0.8); // the photo's shadows and fresh asphalt come out black; real asphalt never is
         diffuseColor.rgb = c * mix(1.0, clamp(dt, 0.3, 2.2), k) * (0.9 + 0.2 * nNoise(vG * 0.09));`,
       roughnessmap_fragment: 'float roughnessFactor = mix(roughness, 0.18, gSea);',
     },
@@ -198,7 +199,7 @@ export function buildCircuit(C, base) {
   const lines = outlines(C), lamps = floodlights(C, lines), flood = makeFloodMask(T, lamps.spots), road = roadMesh(T, tex), eL = edgeMesh(T, 1, C.scenery.paint), eR = edgeMesh(T, -1, C.scenery.paint), ground = groundMeshes(C, tex), walls = barriers(C, lines), gan = gantries(C), marks = paintMarks(T), boards = markerBoards(C);
   for (const m of [road.material, eL.material, eR.material, ...walls.mats, ...marks.mats, ...gan.mats]) flooded(m, flood, 0.35); for (const m of ground.mats) flooded(m, flood, 0.1);
   g.add(ground.group, road, eL, eR, marks.group, walls.group, gan.group, boards.group, lamps.group);
-  return { group: g, flood, lampGlow: lamps.glow, poles: lamps.spots, startLights: gan.lights, corners: boards.spots, outlines: lines };
+  return { group: g, flood, masts: lamps.group, lampGlow: lamps.glow, poles: lamps.spots, startLights: gan.lights, corners: boards.spots, outlines: lines };
 }
 
 // The driving aid: a coloured line on the road, green where you can stay flat, red where you must brake.

@@ -11,7 +11,7 @@ export const gearRatio = (g) => P.rpmPerKmh[g] / WHEEL_RPM_PER_KMH;
 const sp_ = (c) => Math.hypot(c.u, c.v);
 export class Car {
   constructor(track, opts = {}) {
-    this.track = this.main = track; this.lane = null; this.compound = 'S'; this.tow = 0; this.limiter = false; this.assists = { tc: 1, abs: 1, autoGears: true, steer: 1, autoAero: true, ...opts.assists }; this.deployMap = opts.deployMap || null;
+    this.track = this.main = track; this.wing = track.wing || [1, 1]; this.lane = null; this.compound = 'S'; this.tow = 0; this.limiter = false; this.assists = { tc: 1, abs: 1, autoGears: true, steer: 1, autoAero: true, ...opts.assists }; this.deployMap = opts.deployMap || null;
     this.w = [0, 1, 2, 3].map((i) => ({ front: i < 2, left: i % 2 === 0, x: i < 2 ? P.wheelbase * (1 - P.frontWeight) : -P.wheelbase * P.frontWeight, y: (i % 2 === 0 ? 1 : -1) * (i < 2 ? P.trackFront : P.trackRear) / 2, om: 0, rot: 0, steer: 0, Fz: 1900, temp: 90, core: 88, wear: 0, kappa: 0, alpha: 0, slip: 0, Fx: 0, Fy: 0, surf: SURFACE.asphalt, brakeT: 400, bump: 0 }));
     this.loc = {}; this.fuel = opts.fuel ?? P.fuel; this.bias = P.brake.bias; this.reset(0, 0, 0);
   }
@@ -34,7 +34,7 @@ export class Car {
   get mass() { return P.mass + this.fuel; }
   // steering lock that just reaches the front tyres' best angle at this speed; keyboards and pads steer within it
   steerLimit() {
-    const v = Math.max(this.u, 4), A = P.aero.corner, m = this.mass, ay = TY.mu * (G + (0.5 * P.aero.rho * A.cla * v * v) / m); const k = Math.min(ay / (v * v), 0.085);
+    const v = Math.max(this.u, 4), A = P.aero.corner, m = this.mass, ay = TY.mu * (G + (0.5 * P.aero.rho * A.cla * this.wing[0] * v * v) / m); const k = Math.min(ay / (v * v), 0.085);
     return Math.min(P.steerMax, P.wheelbase * k + TY.peakAngleF * 0.92 + Math.max(0, Math.abs(this.v / v) - 0.03)); // and more when catching a slide
   }
   // c: { steer -1..1 (left positive), throttle 0..1, brake 0..1, up, down, aero, overtake, deploy }
@@ -58,7 +58,7 @@ export class Car {
     // ---- aero: Corner Mode to Straight Mode and back
     const open = this.aeroOpen ? 1 : 0; this.aero += clamp(open - this.aero, -dt / P.aero.moveTime * 2.2, dt / P.aero.moveTime);
     const A = P.aero, q = 0.5 * A.rho * sp * sp, e = this.aero, dm = 1 - 0.55 * this.damage, yaw = Math.abs(v) / Math.max(sp, 8), yawLoss = 1 - Math.min(0.65, 2.2 * yaw * yaw); // a sliding car loses its downforce, the rear end first
-    const down = q * (A.corner.cla + (A.straight.cla - A.corner.cla) * e) * dm * yawLoss * (1 - 0.1 * this.tow), drag = q * (1 - 0.3 * this.tow) * ((A.corner.cda + (A.straight.cda - A.corner.cda) * e) * (1 + 0.15 * this.damage) + 0.9 * (v / Math.max(sp, 8)) ** 2), fs = (A.frontShare + (A.frontShareStraight - A.frontShare) * e) * (1 - 0.25 * this.damage) + Math.min(0.05, 0.22 * Math.max(0, yaw - 0.06));
+    const down = q * this.wing[0] * (A.corner.cla + (A.straight.cla - A.corner.cla) * e) * dm * yawLoss * (1 - 0.1 * this.tow), drag = q * this.wing[1] * (1 - 0.3 * this.tow) * ((A.corner.cda + (A.straight.cda - A.corner.cda) * e) * (1 + 0.15 * this.damage) + 0.9 * (v / Math.max(sp, 8)) ** 2), fs = (A.frontShare + (A.frontShareStraight - A.frontShare) * e) * (1 - 0.25 * this.damage) + Math.min(0.05, 0.22 * Math.max(0, yaw - 0.06));
     // ---- loads: weight, downforce, crests and dips, load transfer
     this.axS += (this.ax - this.axS) * dt * 28; this.ayS += (this.ay - this.ayS) * dt * 28;
     const cosd = Math.cos(this.hd) * L.tx + Math.sin(this.hd) * L.ty, vs = u * cosd, wt = m * Math.max(1.5, G + L.kz * vs * vs), hL = P.cgHeight / P.wheelbase, lo = m * this.axS * hL;
