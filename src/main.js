@@ -233,7 +233,7 @@ let last = 0, time = 0, frames = 0, since = 0, fps = 0, slow = 0;
 const hot = Array.from({ length: 4 }, () => ({ p: new THREE.Vector3(), size: 0, d: 0 }));
 function hotAir(cars) { // the exhausts of the nearest running cars
   if (!cars.length) return []; const l = cars.filter((c) => c.model?.visible && !c.out).map((c) => [c, c.model.position.distanceToSquared(camera.position)]).sort((a, b) => a[1] - b[1]).slice(0, 4);
-  return l.map(([c], i) => { const h = hot[i], k = c.car; h.p.set(-3.0, 0.75, 0).applyQuaternion(c.model.quaternion).add(c.model.position); h.size = 0.55 + 0.25 * Math.min(1, k.throttle ?? 1); return h; });
+  return l.map(([c], i) => { const h = hot[i], k = c.car; h.p.set(-3.1, 0.9, 0).applyQuaternion(c.model.quaternion).add(c.model.position); h.size = 0.55 + 0.25 * Math.min(1, k.throttle ?? 1); return h; });
 }
 function draw(dt) {
   pose(dt); look(dt); const p = model.position, lit = ses ? ses.race.lights : 0, cars = ses ? ses.race.cars : [], run = frozen() ? 0 : dt; wheelSpin.value = ses ? Math.min(1, car().speed / 35) : 0; sky.follow(p); circuit.flood.uNight.value = sky.night; circuit.lampGlow.emissiveIntensity = 5 * sky.night; lens.strength = sky.bloom; circuit.startLights?.forEach((m, i) => { m.emissiveIntensity = i < lit ? 7 : 0; });

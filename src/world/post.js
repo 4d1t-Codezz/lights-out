@@ -30,7 +30,7 @@ const lensMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWri
     void main() {
       vec2 uv = vUv; vec4 c = texture2D(tColor, uv); float car = step(c.a, 0.25), dep = texture2D(tDepth, uv).r;
       for (int i = 0; i < 4; i++) { vec4 h = uHeat[i]; if (h.w <= 0.0 || car > 0.5) continue; vec2 q = (uv - h.xy) * vec2(uAspect, 1.0) / h.w; float m = exp(-dot(q * vec2(1.0, 0.8), q * vec2(1.0, 0.8)) * 1.6) * step(h.z, dep); // hot air behind the exhaust bends what is beyond it
-        uv += m * h.w * 0.012 * vec2(sin(q.y * 17.0 - uTime * 21.0 + sin(q.x * 9.0 + uTime * 13.0)), cos(q.x * 15.0 + uTime * 17.0 + q.y * 8.0)); }
+        uv += m * h.w * 0.006 * vec2(sin(q.y * 17.0 - uTime * 21.0 + sin(q.x * 9.0 + uTime * 13.0)), cos(q.x * 15.0 + uTime * 17.0 + q.y * 8.0)); }
       if (uv != vUv) { vec4 b = texture2D(tColor, uv); if (b.a > 0.25) c = b; else uv = vUv; } vec3 col = c.rgb;
       if (uBlur > 0.0 && c.a > 0.25) {
         vec4 was = uBack * vec4(vec3(uv, texture2D(tDepth, uv).r) * 2.0 - 1.0, 1.0); vec2 v = was.w > 0.0 ? (uv - (was.xy / was.w * 0.5 + 0.5)) * uBlur : vec2(0.0); float l = length(v * vec2(uAspect, 1.0)); v *= min(1.0, 0.075 / max(l, 1e-5));
