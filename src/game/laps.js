@@ -3,7 +3,7 @@ export class LapTimer {
   constructor(T) { this.T = T; this.best = this.last = null; this.bestSec = [null, null, null]; this.abort(); }
   abort() { this.time = null; this.valid = true; this.shown = []; this.prev = null; this.sector = 0; this.gone = 0; this.running = false; } // the next lap starts at the line
   update(car) { // returns true when a lap is completed
-    const s = car.loc.s, T = this.T, p = this.prev; this.prev = s; if (!car.onTrack) this.valid = false; if (p == null) return false;
+    const s = car.lapS, T = this.T, p = this.prev; this.prev = s; if (!car.onTrack) this.valid = false; if (p == null) return false;
     let ds = s - p; if (ds < -T.length / 2) ds += T.length; else if (ds > T.length / 2) ds -= T.length; // negative when driving the wrong way
     const passed = (line) => car.t - (car.speed > 1 ? (s - line) / car.speed : 0); let done = false; // the exact moment the line was crossed
     if (ds > 0 && s < p) {
