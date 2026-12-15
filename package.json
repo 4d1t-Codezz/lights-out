@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --test test/",
+    "test": "node --test \"test/*.test.mjs\"",
     "validate": "node scripts/validate.mjs yas-marina",
     "start": "vite build && electron .",
     "dist:win": "vite build && electron-builder --win --x64 --publish never"
