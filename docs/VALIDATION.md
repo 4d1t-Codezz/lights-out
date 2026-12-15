@@ -9,7 +9,7 @@ Grip, downforce and drag were tuned on this same session, so a close match here 
 
 |  | Real | Sim | Difference |
 |---|---|---|---|
-| Lap | 83.96 | 83.39 | -0.57 |
+| Lap | 83.96 | 83.39 | -0.56 |
 | Sector 1 | 17.20 | 17.00 | -0.19 |
 | Sector 2 | 35.88 | 35.94 | +0.06 |
 | Sector 3 | 30.88 | 30.45 | -0.43 |

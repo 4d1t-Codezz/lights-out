@@ -10,15 +10,16 @@ export const seeded = (s) => () => { s = (s * 16807) % 2147483647; return (s - 1
 export const LATE = 150; // s
 
 // A racing driver: follows the line, pulls out to pass, leaves room alongside and follows when there is no way by.
+const YIELD = 1, AHEAD = 200; // m: how far behind a car gives way in a run of left-right corners, and how far ahead it looks for one
 export class Racer extends Driver {
-  constructor(T, prof, skill, rnd) { super(T, prof); this.kl = prof.kl; this.hold_ = 0; this.dT = null; this.skill = skill; this.rnd = rnd; this.want = 0; this.side = 0; this.sideT = 0; this.think = rnd() * 0.05; this.mood = 0; this.moodT = 0; this.react = 0.17 + rnd() * 0.16; }
+  constructor(T, prof, skill, rnd) { super(T, prof); this.kl = prof.kl; this.twist = prof.twist; this.hold_ = 0; this.dT = null; this.skill = skill; this.rnd = rnd; this.want = 0; this.side = 0; this.sideT = 0; this.think = rnd() * 0.05; this.mood = 0; this.moodT = 0; this.react = 0.17 + rnd() * 0.16; }
   plan(me, cars, dt) {
     const T = this.T, car = me.car, L = car.loc, v = car.speed; this.think -= dt; this.sideT -= dt; this.moodT -= dt; if (this.moodT < 0) { this.moodT = 4 + this.rnd() * 8; this.mood = (this.rnd() - 0.5) * 0.014; }
     if (this.think <= 0) {
       this.think = 0.05; const i = L.i, line = T.line[i], room = [-L.wr + 1.15, L.wl - 1.15], d = L.d; let lo = room[0], hi = room[1], want = line, cap = 999; const k = Math.abs(T.rl.k[i]); let near = null, ng = 1e9;
       for (const o of cars) {
         if (o === me || o.out || o.car.inPit) continue; const g = o.prog - me.prog - (Math.round((o.prog - me.prog) / T.length) * T.length); if (g < -9 || g > 200) continue; const od = o.car.loc.d;
-        if (Math.abs(g) < 7.5 + clamp((g > 0 ? 1 : -1) * (v - o.car.speed) * 0.35, 0, 4)) { const gap = 2.8 + Math.min(0.7, Math.abs(o.car.r) * v * 0.02); if (d > od) lo = Math.max(lo, od + gap); else hi = Math.min(hi, od - gap); } // side by side: leave room
+        if (Math.abs(g) < 7.5 + clamp((g > 0 ? 1 : -1) * (v - o.car.speed) * 0.35, 0, 4)) { const gap = 2.8 + Math.min(0.7, Math.abs(o.car.r) * v * 0.02); if (d > od) lo = Math.max(lo, od + gap); else hi = Math.min(hi, od - gap); if (g > YIELD && this.twist[i]) cap = Math.min(cap, Math.max(12, o.car.speed - 2.5)); } // side by side: leave room, and through a run of left-right corners the car that is behind backs out
         else if (g > 0 && g < ng && g < 14 + v * 0.45 + Math.max(0, v - o.car.speed) * 2.2) { ng = g; near = o; }
       }
       if (near) {
@@ -55,6 +56,7 @@ export function touch(a, b, both = true, soft = false) { // returns the closing 
 // speed plans for the racing line and for running in the left, middle and right of the road
 export function racePlan(T, opt) {
   const prof = speedProfile(T, opt), n = T.n, kl = (prof.kl = new Float64Array(n)); for (let i = 0; i < n; i++) { let a = 0, w = 0; for (let q = -6; q <= 6; q++) { const c = 7 - Math.abs(q); a += c * T.k[(i + q + n) % n]; w += c; } kl[i] = a / w; }
+  const reach = Math.round(AHEAD / T.step); prof.twist = new Uint8Array(n); for (let i = 0; i < n; i++) { let l = 0, r = 0; for (let q = 0; q < reach; q++) { const k = T.rl.k[(i + q) % n]; if (k > 0.0035) l = 1; else if (k < -0.0035) r = 1; } prof.twist[i] = l & r; }
   prof.lanes = [-3.5, 0, 3.5].map((d) => { const L = Object.create(T); L.rl = null; L.line = new Float64Array(n).fill(d); L.buildLine(); return speedProfile(L, { ...opt, corner: null, scale: opt.scale * 0.95 }); }); return prof;
 }
 const plans = new Map();

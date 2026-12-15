@@ -55,11 +55,11 @@ Online rooms need a [Supabase](https://supabase.com) project: put `VITE_RT_URL` 
 Plug a controller in and press any button. A steering wheel can be set up under Controls. The controller was tested with a simulated one. Neither has been tried on real hardware yet.
 
 ## How close is it?
-Yas Marina against 2026 Abu Dhabi qualifying: 84.08 s simulated, 83.96 s real pole, top speed 323 against 327 km/h. Grip, downforce and drag were tuned on this same session, so that is a fit, not an independent prediction.
+Yas Marina against 2026 Abu Dhabi qualifying: 83.39 s simulated, 83.96 s real pole, top speed 329 against 327 km/h. Grip, downforce and drag were tuned on this same session, so that is a fit, not an independent prediction.
 
-The Circuit of the Americas is the fairer test, because nothing in the car was changed for it: 94.64 s simulated, 94.03 s real pole, top speed 323 against 339 km/h. Corner speeds miss by 6 km/h on average and braking points by 6 m.
+The Circuit of the Americas laps in 93.82 s against a real 94.03 s pole, and tops out at 334 against 339 km/h. Corner speeds miss by 7 km/h on average and braking points by 6 m. Two things are now fitted to it: 4% less drag, and where the battery is spent on the back straight, taken from real telemetry. Before that, with nothing changed for the track, it gave 94.64 s and 323 km/h.
 
-Monza was fitted, not predicted: the cars run a smaller wing there (14% less downforce, 11% less drag), as real teams do, and the target speed through Ascari is set by hand. With that it laps in 81.62 s against a real 81.79 s pole, and tops out at 334 against 337 km/h.
+Monza was fitted, not predicted: the cars run a smaller wing there (14% less downforce, 11% less drag), as real teams do, and the target speed through Ascari is set by hand. With that it laps in 81.10 s against a real 81.79 s pole, and tops out at 335 against 337 km/h.
 
 All the numbers: [Yas Marina](docs/VALIDATION.md), [Austin](docs/VALIDATION-cota.md), [Monza](docs/VALIDATION-monza.md). The plan: [docs/PLAN.md](docs/PLAN.md).
 

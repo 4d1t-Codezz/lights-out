@@ -14,9 +14,9 @@ Stages 1 to 4 are playable on Yas Marina, the Circuit of the Americas and Monza:
 
 Still to do:
 - Stage 5, the other 2026 circuits. Steps in `scripts/track/README.md`.
-- AI cars still touch a few times on the first lap, most of all in the Austin esses. `node scripts/race.mjs` counts it.
+- AI cars still touch on the first lap, most of all at Austin, though the car behind now backs out of runs of left-right corners. `node scripts/race.mjs` counts it.
 - Monza's kerbs are missing in places and its old banked oval is only in the ground photo.
-- Austin's top speed is 16 km/h short of the real one (323 against 339).
+- Austin's top speed is 5 km/h short of the real one (334 against 339). All three tracks now lap 0.2 to 0.7 s quicker than the real pole.
 - The front wing flap is not hinged on the Haas, Williams and Alpine models.
 - The cockpit camera on those three cars needs another look.
 - Kerb colours were chosen by eye and not confirmed by a source.

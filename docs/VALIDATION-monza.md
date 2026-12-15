@@ -9,10 +9,10 @@ The car was tuned at Yas Marina only, so this is an independent check.
 
 |  | Real | Sim | Difference |
 |---|---|---|---|
-| Lap | 81.79 | 81.11 | -0.68 |
+| Lap | 81.79 | 81.10 | -0.68 |
 | Sector 1 | 26.82 | 27.43 | +0.61 |
 | Sector 2 | 27.71 | 27.12 | -0.59 |
-| Sector 3 | 27.26 | 26.56 | -0.70 |
+| Sector 3 | 27.26 | 26.56 | -0.71 |
 
 ## Minimum corner speed (km/h), average miss 6.3
 
