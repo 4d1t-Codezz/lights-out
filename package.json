@@ -1,0 +1,34 @@
+{
+  "name": "lights-out",
+  "productName": "Lights Out",
+  "version": "0.1.0",
+  "description": "An F1 driving sim: 2026 cars on the real circuits.",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node --test test/",
+    "validate": "node scripts/validate.mjs yas-marina",
+    "start": "vite build && electron .",
+    "dist:win": "vite build && electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.2.1",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.50.0",
+    "three": "^0.187.0",
+    "vite": "^8.4.2"
+  },
+  "allowScripts": { "electron-winstaller@5.4.0": true },
+  "author": "Lights Out",
+  "build": {
+    "appId": "io.github.lightsout",
+    "productName": "Lights Out",
+    "files": ["dist/**/*", "electron/main.cjs", "package.json"],
+    "directories": { "buildResources": "build", "output": "release" },
+    "win": { "target": ["nsis"], "artifactName": "Lights-Out-Setup.${ext}" },
+    "nsis": { "oneClick": true, "perMachine": false, "createDesktopShortcut": true, "createStartMenuShortcut": true, "shortcutName": "Lights Out" }
+  }
+}

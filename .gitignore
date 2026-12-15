@@ -1,0 +1,14 @@
+node_modules/
+dist/
+release/
+data-raw/
+shots/
+__pycache__/
+*.log
+.DS_Store
+# Never commit secrets
+.site-password
+.env
+.env.*
+*.pem
+*.key
