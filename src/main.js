@@ -6,6 +6,7 @@ import '@fontsource/titillium-web/700.css';
 import './style.css';
 import * as THREE from 'three';
 import { Lens, sharp } from './world/post.js';
+import { Cockpit } from './world/cockpit.js';
 import { loadCircuit } from './world/data.js';
 import { buildCircuit, racingLine } from './world/circuit.js';
 import { buildSurroundings } from './world/surroundings.js';
@@ -52,7 +53,7 @@ $('view').addEventListener('webglcontextlost', () => {
   if (was.length < 3) setTimeout(() => location.reload(), 400); else if ($('loadmsg')) $('loadmsg').textContent = 'The graphics driver keeps stopping. Close other programs, then reload this page.'; else hud?.note('The graphics driver keeps stopping. Reload the page.', 60);
 });
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.15, 14000);
-const lens = new Lens(renderer, scene, camera);
+const lens = new Lens(renderer, scene, camera), cockpit = new Cockpit(scene, renderer);
 let detail = 1; // resolution scale, lowered only if the PC can't hold 60 fps
 function resize() {
   const r = Math.min(devicePixelRatio, 2) * detail * (S.quality === 'high' ? 1 : 0.75); renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight, false);
@@ -236,7 +237,7 @@ function hotAir(cars) { // the exhausts of the nearest running cars
 }
 function draw(dt) {
   pose(dt); look(dt); const p = model.position, lit = ses ? ses.race.lights : 0, cars = ses ? ses.race.cars : [], run = frozen() ? 0 : dt; wheelSpin.value = ses ? Math.min(1, car().speed / 35) : 0; sky.follow(p); circuit.flood.uNight.value = sky.night; circuit.lampGlow.emissiveIntensity = 5 * sky.night; lens.strength = sky.bloom; circuit.startLights?.forEach((m, i) => { m.emissiveIntensity = i < lit ? 7 : 0; });
-  fx.update(run, cars, sky.night, camera); pits.update(run, time, sky.night, cars, me(), camera); around.update(time, sky.night, camera.position, p); if (aid.visible) aid.userData.update(car().lapS, car().speed); lens.heat = hotAir(cars); lens.render(run);
+  fx.update(run, cars, sky.night, camera); pits.update(run, time, sky.night, cars, me(), camera); around.update(time, sky.night, camera.position, p); if (aid.visible) aid.userData.update(car().lapS, car().speed); const on = !!ses && (cams.mode === 'cockpit' || cams.mode === 'tcam'), in_ = on && cams.mode === 'cockpit' && !cams.behind && ses.race.state !== 'grid' && me().finish == null; cockpit.attach(model); model.userData.driver.visible = !in_; cockpit.update(dt, on, car(), laps, ses?.race.open ? ghost.delta(car(), laps.time) : null, [aid, ...(ghostModel ? [ghostModel] : [])]); lens.heat = hotAir(cars); lens.render(run);
 }
 function frame(now) {
   requestAnimationFrame(frame); if (!last) { last = now; return; } const real = (now - last) / 1000, dt = Math.min(0.05, real); last = now; time += dt; simulate(dt); draw(dt); noise(dt); if (ses) hud.race(ses.race, me()); hud.update(dt, car(), laps, fps, ses?.race.open ? ghost : null);
