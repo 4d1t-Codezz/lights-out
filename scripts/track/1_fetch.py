@@ -1,0 +1,33 @@
+"""Download OpenStreetMap data and satellite tiles for a circuit into data-raw/<id>/ (not committed)."""
+import sys, json, math, os, time, concurrent.futures as cf, urllib.request, urllib.parse
+from PIL import Image
+from geo import Circuit
+c = Circuit(sys.argv[1]); Z = 19; PAD = 250; UA = {'User-Agent': 'track-builder'}
+def overpass(q, out):
+    if os.path.exists(out): return
+    for k in range(12):
+        srv = ['https://overpass-api.de', 'https://overpass.kumi.systems', 'https://overpass.private.coffee'][k % 3]
+        try:
+            d = urllib.request.urlopen(urllib.request.Request(srv + '/api/interpreter', urllib.parse.urlencode({'data': q}).encode(), UA), timeout=200).read()
+            if json.loads(d)['elements']: open(out, 'wb').write(d); return
+        except Exception as e: print('retry', srv, e); time.sleep(8)
+    sys.exit('Overpass failed')
+overpass(f'[out:json][timeout:90];way[highway=raceway](around:4000,{c.lat0},{c.lon0});out tags geom;', f'{c.raw}/raceway.json')
+P = c.osm_path(); la = lambda y: y / c.mlat + c.lat0; lo = lambda x: x / c.mlon + c.lon0
+x0, y0 = P.min(0) - PAD; x1, y1 = P.max(0) + PAD; bb = f'{la(y0)},{lo(x0)},{la(y1)},{lo(x1)}'
+overpass('[out:json][timeout:180];(' + ''.join(f'{t}[{k}]({bb});' for t, k in [('node', 'natural'), ('way', 'natural'), ('way', 'landuse'), ('way', 'barrier'), ('way', 'building'), ('way', 'leisure'), ('way', 'surface'), ('way', 'highway')]) + ');out tags geom;', f'{c.raw}/surroundings.json')
+n = 2 ** Z; X = lambda l: int((l + 180) / 360 * n); Y = lambda l: int((1 - math.asinh(math.tan(math.radians(l))) / math.pi) / 2 * n)
+tx0, tx1, ty0, ty1 = X(lo(x0)), X(lo(x1)), Y(la(y1)), Y(la(y0)); os.makedirs(f'{c.raw}/tiles', exist_ok=True)
+def get(t):
+    f = f'{c.raw}/tiles/{Z}_{t[0]}_{t[1]}.jpg'
+    for _ in range(5):
+        if os.path.exists(f): return f
+        try: open(f, 'wb').write(urllib.request.urlopen(urllib.request.Request(f'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{Z}/{t[1]}/{t[0]}', headers=UA), timeout=30).read())
+        except Exception: time.sleep(1)
+    sys.exit(f'tile failed {t}')
+ts = [(x, y) for x in range(tx0, tx1 + 1) for y in range(ty0, ty1 + 1)]
+if not os.path.exists(f'{c.raw}/sat.jpg'):
+    with cf.ThreadPoolExecutor(8) as ex: fs = list(ex.map(get, ts))
+    im = Image.new('RGB', ((tx1 - tx0 + 1) * 256, (ty1 - ty0 + 1) * 256))
+    for t, f in zip(ts, fs): im.paste(Image.open(f), ((t[0] - tx0) * 256, (t[1] - ty0) * 256))
+    im.save(f'{c.raw}/sat.jpg', quality=92); json.dump(dict(z=Z, x0=tx0, x1=tx1, y0=ty0, y1=ty1, w=im.width, h=im.height), open(f'{c.raw}/sat.json', 'w'))

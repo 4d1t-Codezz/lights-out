@@ -1,0 +1,16 @@
+{
+  "id": "yas-marina",
+  "name": "Yas Marina Circuit",
+  "event": "Abu Dhabi Grand Prix",
+  "osmNames": ["Yas Marina Circuit"],
+  "lat0": 24.4697, "lon0": 54.6056,
+  "qualifyingSession": 11432,
+  "officialLength": 5281,
+  "finishS": 701.5, "startS": 811.5, "firstSlot": { "s": 809, "side": -1 },
+  "sectors": [1910, 4258],
+  "barriers": [{ "side": -1, "from": 5140, "to": 330, "d": 2.3, "note": "pit wall" }],
+  "noKerb": [{ "side": -1, "from": 5180, "to": 335 }, { "side": -1, "from": 4985, "to": 5060 }],
+  "gantries": [124, 610, 1086, 1742, 2300, 3257, 3720, 4096, 4737, 4905],
+  "straightMode": [],
+  "utcOffset": 4
+}
