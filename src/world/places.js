@@ -1,0 +1,8 @@
+// What changes from one circuit to the next besides its files: names, where the evening sun stands, what grows there.
+export const PLACES = {
+  'yas-marina': { name: 'Yas Marina', where: 'Abu Dhabi', sun: 243, trees: 'palm', trackside: 'YAS MARINA CIRCUIT', sea: true, ground: 'Building the grandstands and marina' },
+  cota: { name: 'Circuit of the Americas', where: 'Austin, Texas', sun: 256, trees: 'oak', trackside: 'CIRCUIT OF THE AMERICAS', sea: false, ground: 'Building the grandstands and the tower' },
+};
+const saved = () => { try { return JSON.parse(localStorage.getItem('lights-out-2') || '{}').track; } catch { return null; } };
+const id = [typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('track'), saved()].find((k) => PLACES[k]) || 'yas-marina';
+export const PLACE = { id, ...PLACES[id] };

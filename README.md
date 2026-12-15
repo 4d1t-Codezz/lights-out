@@ -1,17 +1,19 @@
 # Lights Out
 
-An F1 driving sim with the 2026 cars on the real Yas Marina circuit. It runs in a browser or as a desktop app.
+An F1 driving sim with the 2026 cars on two real circuits: Yas Marina and the Circuit of the Americas. It runs in a browser or as a desktop app.
 
 ### [Play it in your browser](https://4d1t-codezz.github.io/lights-out/)
 
 The first load is about 36 MB (55 MB once you have raced). It's best in Chrome or Edge on a PC with a graphics card. If it's slow, choose a lower Graphics level in Settings.
 
+![Austin, the climb to Turn 1](docs/img/austin.jpg)
 ![Pit stop](docs/img/pit.jpg)
 ![Race start](docs/img/race.jpg)
 ![Driver select](docs/img/drivers.jpg)
 
 ## What you can do
 - **Hot lap:** chase your own ghost with a live gap, or compare with the real 2026 pole lap.
+- **Grand Prix:** three-part knockout qualifying sets the grid, then you race.
 - **Race:** up to 21 AI drivers, five red lights, a standing start, and a penalty for jumping it.
 - **Online:** open a room, send the link, and race up to 8 people with optional AI cars.
 - **Practice:** drive as long as you like, with or without traffic.
@@ -19,7 +21,9 @@ The first load is about 36 MB (55 MB once you have raced). It's best in Chrome o
 - **Pit stops:** drive in and a crew of 19 changes your tyres (and front wing, if it's broken).
 - **Cars that slide and spin.** Three help levels decide how much the car saves you.
 
-Yas Marina is the only circuit so far. The other 2026 tracks and a qualifying mode are planned.
+- **Two circuits:** choose under Circuit in the menu.
+
+The other 2026 tracks are not built yet. [How to add one](scripts/track/README.md).
 
 ## Run it on your own computer
 ```
@@ -49,7 +53,11 @@ Online rooms need a [Supabase](https://supabase.com) project: put `VITE_RT_URL` 
 Plug a controller in and press any button. A steering wheel can be set up under Controls. The controller was tested with a simulated one. Neither has been tried on real hardware yet.
 
 ## How close is it?
-Yas Marina against 2026 Abu Dhabi qualifying: 84.08 s simulated, 83.96 s real pole, top speed 323 against 327 km/h. Grip, downforce and drag were tuned on this same session, so that is a fit, not an independent prediction. All the numbers: [docs/VALIDATION.md](docs/VALIDATION.md). The plan: [docs/PLAN.md](docs/PLAN.md).
+Yas Marina against 2026 Abu Dhabi qualifying: 84.08 s simulated, 83.96 s real pole, top speed 323 against 327 km/h. Grip, downforce and drag were tuned on this same session, so that is a fit, not an independent prediction.
+
+The Circuit of the Americas is the fairer test, because nothing in the car was changed for it: 94.64 s simulated, 94.03 s real pole, top speed 323 against 339 km/h. Corner speeds miss by 6 km/h on average and braking points by 6 m.
+
+All the numbers: [Yas Marina](docs/VALIDATION.md), [Austin](docs/VALIDATION-cota.md). The plan: [docs/PLAN.md](docs/PLAN.md).
 
 ## Credits
 - 2026 car models by [Tyler_Dave](https://sketchfab.com/Tyler_Dave) on Sketchfab, CC BY 4.0. Alpine and Racing Bulls are repainted stand-ins.

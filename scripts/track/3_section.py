@@ -11,6 +11,7 @@ S0 = lambda s: (s - cfg['finishS']) % L  # raw station -> distance from the fini
 # ---- surface classes from colour: 0 asphalt 1 paint 2 grass 3 gravel/sand 4 concrete 5 building/canopy/water
 def classify(p):
     q = cv2.cvtColor(np.clip(p, 0, 255).astype(np.uint8), cv2.COLOR_BGR2HSV).astype(int); H, S, V = q[..., 0], q[..., 1], q[..., 2]
+    if 'classes' in cfg: return c.classes(H, S, V)
     o = np.full(H.shape, 4, np.uint8)
     o[(V < 92) & (S < 95)] = 0; o[V < 36] = 0
     o[(H > 92) & (H < 125) & (S > 70) & (V > 55)] = 1

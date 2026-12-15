@@ -20,9 +20,15 @@ class Circuit:
     def m2px(s, x, y):
         M = s.M; N = 2 ** M['z']; lat = np.asarray(y, float) / s.mlat + s.lat0; lon = np.asarray(x, float) / s.mlon + s.lon0
         return ((lon + 180) / 360 * N - M['x0']) * 256, ((1 - np.arcsinh(np.tan(np.radians(lat))) / math.pi) / 2 * N - M['y0']) * 256
+    def classes(s, H, S, V):
+        """Surface from colour by the circuit's own rules [class, h0, h1, s0, s1, v0, v1], later ones win; None if it has none."""
+        if 'classes' not in s.cfg: return None
+        o = np.zeros(H.shape, np.uint8)
+        for k, h0, h1, s0, s1, v0, v1 in s.cfg['classes']: o[((H >= h0) & (H <= h1) if h0 <= h1 else (H >= h0) | (H <= h1)) & (S >= s0) & (S <= s1) & (V >= v0) & (V <= v1)] = k
+        return o
     def osm_path(s):
-        o = json.load(open(f'{s.raw}/raceway.json', encoding='utf8')); names = s.cfg['osmNames']
-        ways = [[s.ll2m(p['lat'], p['lon']) for p in w['geometry']] for w in o['elements'] if w['tags'].get('name') in names]
+        o = json.load(open(f'{s.raw}/raceway.json', encoding='utf8')); names, ids = s.cfg['osmNames'], s.cfg.get('osmWays')
+        ways = [[s.ll2m(p['lat'], p['lon']) for p in w['geometry']] for w in o['elements'] if (w['id'] in ids if ids else w['tags'].get('name') in names)]
         path = ways.pop(0)
         while ways:
             k = min(range(len(ways)), key=lambda i: math.dist(path[-1], ways[i][0])); w = ways.pop(k)

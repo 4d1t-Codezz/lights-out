@@ -18,7 +18,7 @@ export class Racer extends Driver {
       this.think = 0.05; const i = L.i, line = T.line[i], room = [-L.wr + 1.15, L.wl - 1.15], d = L.d; let lo = room[0], hi = room[1], want = line, cap = 999; const k = Math.abs(T.rl.k[i]); let near = null, ng = 1e9;
       for (const o of cars) {
         if (o === me || o.out || o.car.inPit) continue; const g = o.prog - me.prog - (Math.round((o.prog - me.prog) / T.length) * T.length); if (g < -9 || g > 200) continue; const od = o.car.loc.d;
-        if (Math.abs(g) < 6.3) { if (d > od) lo = Math.max(lo, od + 2.45); else hi = Math.min(hi, od - 2.45); } // side by side: leave room
+        if (Math.abs(g) < 7.5) { if (d > od) lo = Math.max(lo, od + 2.8); else hi = Math.min(hi, od - 2.8); } // side by side: leave room
         else if (g > 0 && g < ng && g < 14 + v * 0.45 + Math.max(0, v - o.car.speed) * 2.2) { ng = g; near = o; }
       }
       if (near) {

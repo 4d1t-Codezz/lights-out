@@ -124,7 +124,7 @@ function outlines(C) {
 const FH = 1.05, TH = 0.4;
 // true where the pit lane passes through the track's barrier
 function cutByLane(L, p) {
-  for (const [a, b] of [[L.enter - 30, L.enter + 22], [L.leave - 30, L.leave + 20]]) for (let i = a; i <= b; i++) { const dx = p.x - L.x[i], dy = p.y - L.y[i], al = dx * L.tx[i] + dy * L.ty[i]; if (Math.abs(al) > 0.8) continue; const d = -dx * L.ty[i] + dy * L.tx[i]; if (d < L.wl[i] - 0.1 && d > -L.wr[i] + 0.1) return true; }
+  for (const [a, b] of L.cover[1] < L.cover[0] ? [[Math.max(0, L.enter - 30), Math.min(L.n - 1, L.leave + 20)]] : [[L.enter - 30, L.enter + 22], [L.leave - 30, L.leave + 20]]) for (let i = a; i <= b; i++) { const dx = p.x - L.x[i], dy = p.y - L.y[i], al = dx * L.tx[i] + dy * L.ty[i]; if (Math.abs(al) > 0.8) continue; const d = -dx * L.ty[i] + dy * L.tx[i]; if (d < L.wl[i] - 0.1 && d > -L.wr[i] + 0.1) return true; }
   return false;
 }
 function barriers(C, lines) {

@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 
-const SUN_AZIMUTH = 243; // degrees clockwise from north, early December late afternoon at Yas
+import { PLACE } from './places.js';
+const SUN_AZIMUTH = PLACE.sun; // degrees clockwise from north, late on race day
 export const TIMES = {
   sunset: { label: 'Sunset', file: 'qwantani_sunset_puresky_4k.hdr', night: 0, sun: 3.6, color: 0xffbd80, elev: 13, hemi: 0.95, hemiColor: 0xffe2c4, env: 0.62, sky: 0.75, exposure: 0.85, bloom: 0.006, fog: 0xc7a68c, fogD: 0.00016 },
   twilight: { label: 'Floodlit dusk', file: 'qwantani_dusk_2_puresky_4k.hdr', night: 0.75, sun: 3.3, second: 2.6, color: 0xfff8ee, elev: 48, hemi: 0.5, env: 0.15, sky: 0.2, exposure: 1.08, bloom: 0.16, fog: 0x2b2b3a, fogD: 0.00022 },

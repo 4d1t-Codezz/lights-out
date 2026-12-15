@@ -1,6 +1,6 @@
 // Runs a whole race without graphics and reports what happened. node scripts/race.mjs [cars] [laps] [skill]
 import { loadTrack, loadPit } from './load-track.mjs'; import { Race } from '../src/sim/race.js';
-const [n = 20, laps = 4, skill = 0.95, seed = 1] = process.argv.slice(2).map(Number), T = loadTrack('yas-marina'), lane = loadPit('yas-marina', T), tm = lane.teams;
+const [n = 20, laps = 4, skill = 0.95, seed = 1] = process.argv.slice(2).map(Number), ID = process.env.TRACK || 'yas-marina', T = loadTrack(ID), lane = loadPit(ID, T), tm = lane.teams;
 const R = new Race(T, lane, Array.from({ length: n }, (_, i) => ({ name: 'D' + (i + 1), team: tm[i % tm.length], skill: skill * (1 - 0.0016 * i) })), { laps, seed }); R.startLights();
 let hits = 0, big = 0, worst = 0, steps = 0, maxStep = 0; const t0 = performance.now(), log = [], pits = {}; const start = [...R.order];
 while (R.t < laps * 130 && R.cars.some((c) => c.finish == null && !c.out)) {

@@ -20,7 +20,7 @@ for i in range(N):
 m = np.maximum(m, gaussian_filter(keep.astype(np.float32), 1.5)); op = (m > .5).astype(np.uint8)
 nc, lab, st, _ = cv2.connectedComponentsWithStats(1 - op);  # islands too small to be real
 for k in range(1, nc):
-    if st[k, 4] < 60 * SS * SS / G / G: m[lab == k] = 1
+    if st[k, 4] < cfg.get('minIsland', 60) * SS * SS / G / G: m[lab == k] = 1
 op = (m > .5).astype(np.uint8); sd = (cv2.distanceTransform(op, cv2.DIST_L2, 5) - cv2.distanceTransform(1 - op, cv2.DIST_L2, 5)) * G / SS
 sdf = sd.reshape(gh, SS, gw, SS).mean((1, 3)); walls = []
 for w in contourpy.contour_generator(z=m).lines(.5):
@@ -32,6 +32,7 @@ gx, gy = np.meshgrid(x0 + (np.arange(gw) + .5) * G, y0 + (np.arange(gh) + .5) * 
 rgb = cv2.remap(cv2.GaussianBlur(im, (0, 0), 1.2), sx.astype(np.float32) - .5, sy.astype(np.float32) - .5, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
 hsv = cv2.cvtColor(np.clip(rgb, 0, 255).astype(np.uint8), cv2.COLOR_BGR2HSV).astype(int); H, S, V = hsv[..., 0], hsv[..., 1], hsv[..., 2]
 K = np.full((gh, gw), 4, np.uint8); K[((V < 92) & (S < 95)) | (V < 36)] = 0; K[(H > 92) & (H < 125) & (S > 70) & (V > 55)] = 1; K[(H > 32) & (H < 92) & (S > 60) & (V < 130) & (V >= 36)] = 2; K[(H > 14) & (H < 36) & (S > 18) & (V > 205)] = 3
+K = c.classes(H, S, V) if 'classes' in cfg else K
 K = np.stack([gaussian_filter((K == v).astype(np.float32), 1.6) for v in range(5)]).argmax(0).astype(np.uint8)
 near = cv2.resize(keep, (gw, gh), interpolation=cv2.INTER_AREA) > 0; K[near & (K > 1)] = 0  # gantry and shadow marks on the track
 # ---- distance from the road edge (negative on the road), so the ground can stop exactly where the road mesh starts

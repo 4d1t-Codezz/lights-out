@@ -24,7 +24,7 @@ export class Car {
   // into the pit lane when the car drives through its entrance, back to the track at its exit
   changeRoad() {
     const p = this.lane; if (!p) return; const L = this.loc;
-    if (this.track === this.main) { const s = L.s; if (L.d > -this.main.wr[L.i] || s < p.ms[p.enter] - 5 || s > p.ms[p.enter] + 60) return; const i = p.nearest(this.x, this.y), q = p.locate(this.x, this.y, i, {}); if (q.s < p.enter || q.s > p.enter + 40 || q.d > q.wl || q.d < -q.wr) return; this.track = p; p.locate(this.x, this.y, i, L); this.pitted = true; }
+    if (this.track === this.main) { const s = L.s; if ((p.right > 0 ? L.d > -this.main.wr[L.i] : L.d < this.main.wl[L.i]) || s < p.ms[p.enter] - 5 || s > p.ms[p.enter] + 60) return; const i = p.nearest(this.x, this.y), q = p.locate(this.x, this.y, i, {}); if (q.s < p.enter || q.s > p.enter + 40 || q.d > q.wl || q.d < -q.wr) return; this.track = p; p.locate(this.x, this.y, i, L); this.pitted = true; }
     else if (L.s > p.leave) { this.track = this.main; this.main.locate(this.x, this.y, -1, L); }
   }
   get inPit() { return this.track !== this.main; }

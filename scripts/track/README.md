@@ -1,0 +1,18 @@
+# Adding a circuit
+
+Each step reads the one before. Raw downloads go to `data-raw/<id>/` (not committed); what the game needs goes to `public/tracks/<id>/`.
+
+1. `python scripts/track/0_laps.py <id> <meeting_key>`: the quickest 2026 qualifying laps from OpenF1.
+2. Write `scripts/track/circuits/<id>.json`. Copy `cota.json` (pits on the left, no tunnel) or `yas-marina.json` (pits on the right, tunnel).
+3. `1_fetch.py`: map data and satellite photo. `2_edges.py`: both painted edges, so the true centreline and width.
+4. `3_section.py`: kerbs, run-off, barriers, height. `4_line.py`: first racing line. `5_build.py`: packs the game files.
+5. `node 6_line.mjs <id>`: shapes the line with the game's own car and patches `track.json`. Run it again after every `5_build.py`.
+6. `7_real.py`: puts the real laps on the track. `8_scenery.py`: stands, buildings, trees. `node 9_pit.mjs <id>`: pit lane.
+7. `node 12_pole.mjs <id>` for the ghost, `node 11_ai.mjs <id>` for AI qualifying times.
+8. Add the circuit to `src/world/places.js` and its corners to `scripts/validate.mjs`, then run `node scripts/validate.mjs <id>`.
+
+Things that go wrong:
+- The colours that mean grass, gravel or run-off in the photo differ per circuit. Set `classes` in the config and look at the check picture.
+- Where the finish line is comes from timing data and the photo together. The position feed runs some metres off.
+- The first gantry in the list carries the start lights, so it must be the one just past the grid.
+- Run `TRACK=<id> node scripts/race.mjs 20 4` to see a whole AI race without graphics. Cars parked in one place mean a fault in the pit entry.

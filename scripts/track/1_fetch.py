@@ -16,6 +16,7 @@ overpass(f'[out:json][timeout:90];way[highway=raceway](around:4000,{c.lat0},{c.l
 P = c.osm_path(); la = lambda y: y / c.mlat + c.lat0; lo = lambda x: x / c.mlon + c.lon0
 x0, y0 = P.min(0) - PAD; x1, y1 = P.max(0) + PAD; bb = f'{la(y0)},{lo(x0)},{la(y1)},{lo(x1)}'
 overpass('[out:json][timeout:180];(' + ''.join(f'{t}[{k}]({bb});' for t, k in [('node', 'natural'), ('way', 'natural'), ('way', 'landuse'), ('way', 'barrier'), ('way', 'building'), ('way', 'leisure'), ('way', 'surface'), ('way', 'highway')]) + ');out tags geom;', f'{c.raw}/surroundings.json')
+overpass(f'[out:json][timeout:180];(way[building]({bb});way["building:part"]({bb}););out tags geom;', f'{c.raw}/buildings.json')
 n = 2 ** Z; X = lambda l: int((l + 180) / 360 * n); Y = lambda l: int((1 - math.asinh(math.tan(math.radians(l))) / math.pi) / 2 * n)
 tx0, tx1, ty0, ty1 = X(lo(x0)), X(lo(x1)), Y(la(y1)), Y(la(y0)); os.makedirs(f'{c.raw}/tiles', exist_ok=True)
 def get(t):

@@ -2,17 +2,20 @@
 import sys
 from geo import *
 from scipy.ndimage import gaussian_filter1d as gf, median_filter
-c = Circuit(sys.argv[1]); lum = c.load_sat().max(2); STEP, DL, W = 2.0, .15, 16; w_ = dict(mode='wrap')
+c = Circuit(sys.argv[1]); im = c.load_sat(); lum = im.max(2); STOP = c.cfg.get('edgeStop', 0); STEP, DL, W = 2.0, .15, 20; w_ = dict(mode='wrap')
 C, L = resample(c.osm_path(), STEP); d = np.arange(-W, W + 1e-6, DL)
 for k in (0, 1): C[:, k] = gf(C[:, k], 1.5, **w_)
+paint = ((im[..., 2] - im[..., 0] > 60) | (im[..., 0] - im[..., 2] > 18) | (im.min(2) > 205)).astype(np.float32) if STOP else None  # for circuits with painted run-off: red, blue or white, so not the road
 def measure(C):
+    PA = gf(strip(c, C, d, paint), 1.2, axis=0, **w_) if STOP else None
     S = gf(strip(c, C, d, lum), 1.2, axis=0, **w_)  # averaged along the track: paint is continuous, noise is not
     cs = np.cumsum(np.pad(S, ((0, 0), (1, 0))), 1); win = int(2 / DL); g = int(.35 / DL); out = []
     for sg in (1, -1):
-        idx = np.where((d * sg > 4.2) & (d * sg < 13))[0]; idx = idx if sg > 0 else idx[::-1]; sc = np.zeros((len(S), len(idx)))
+        idx = np.where((d * sg > 4.2) & (d * sg < c.cfg.get('maxHalf', 13)))[0]; idx = idx if sg > 0 else idx[::-1]; sc = np.zeros((len(S), len(idx)))
         for q, j in enumerate(idx):
             inner = (cs[:, j - g] - cs[:, j - g - win]) / win if sg > 0 else (cs[:, j + g + win + 1] - cs[:, j + g + 1]) / win
             sc[:, q] = np.clip(S[:, j] - inner, 0, 90) - .35 * np.clip(inner - 70, 0, 200)
+        if STOP: sc -= STOP * np.clip(np.cumsum(PA[:, idx], 1) * DL - .5, 0, 4)  # metres of paint already crossed
         p = dp(sc, 2, 6.); w = d[idx][p] * sg; out += [gf(median_filter(w, 9, **w_), 2, **w_), sc[np.arange(len(S)), p]]
     return out
 for it in range(4):

@@ -133,7 +133,7 @@ export class Crew {
     const add = (role, o = {}) => { const p = new Person(P, S, this.people.length * 1.7 + 0.3); Object.assign(p, { role, s: 1, ...o }); this.people.push(p); this.group.add(p.root); p.tool = role === 'gun' ? gunModel(trim) : role.startsWith('jack') ? jackModel(trim) : role === 'guard' ? bottleModel() : null; if (p.tool) this.group.add(p.tool); };
     KEYS.forEach((k, i) => { for (const r of ['gun', 'off', 'on']) add(r, { k, s: i % 2 ? 1 : -1 }); }); add('jackF'); add('jackR'); for (const s of [-1, 1]) add('wing', { s }); for (const s of [-1, 1]) add('steady', { s }); add('guard');
   }
-  garage(i, deep) { return this.world(-8 + ((i * 5.3) % 16), 0, this.box.out + deep + ((i * 1.9) % 2.5)); }
+  garage(i, deep) { return this.world(-8 + ((i * 5.3) % 16), 0, this.box.side * (this.box.out + deep + ((i * 1.9) % 2.5))); }
   // box: where the car should stop { x, y, z, yaw, out: distance to the garage front }
   call(c, box) {
     this.end(); Object.assign(this, { c, box, state: 'out', t: 0, lock: 0, served: false, guns: 0, frame: new THREE.Matrix4().makeRotationY(box.yaw).setPosition(box.x, box.y, box.z) }); this.group.visible = true;
@@ -143,7 +143,7 @@ export class Crew {
       neu.traverse((m) => { if (m.isMesh && m.geometry.type === 'RingGeometry') m.material = new THREE.MeshStandardMaterial({ color: COMPOUNDS[c.visit?.next || 'M'].color, roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); }); old.visible = false; this.group.add(old, neu); this.wheels[k] = { old, neu };
     }
     this.nose = u.box.max.x; this.tail = u.box.min.x;
-    this.people.forEach((p, i) => { const q = this.garage(i, 2.5); p.put(q.x, q.y, q.z, box.yaw + Math.PI); p.wait = 0.15 + ((i * 0.61) % 1) * 1.3; p.leave = 0.5 + ((i * 0.83) % 1) * 1.6; p.handTo = [null, null]; p.wheel = p.jack = null; p.out = 0.4; p.want = { ...STAND }; Object.assign(p.pose, STAND); });
+    this.people.forEach((p, i) => { const q = this.garage(i, 2.5); p.put(q.x, q.y, q.z, box.face); p.wait = 0.15 + ((i * 0.61) % 1) * 1.3; p.leave = 0.5 + ((i * 0.83) % 1) * 1.6; p.handTo = [null, null]; p.wheel = p.jack = null; p.out = 0.4; p.want = { ...STAND }; Object.assign(p.pose, STAND); });
   }
   world(x, y, z, out = V()) { return out.set(x, y, z).applyMatrix4(this.frame); }
   get yaw() { return Math.atan2(this.frame.elements[8], this.frame.elements[10]); }
@@ -162,7 +162,7 @@ export class Crew {
     for (const k of KEYS) { piv[k].visible = !(q >= STOP.gunOff && q < STOP.on); this.wheels[k].old.visible = q >= STOP.gunOff; this.wheels[k].neu.visible = q < STOP.on; }
     this.people.forEach((m, i) => {
       if (this.state === 'out') { if (this.t > m.wait) this.work(m, q, time, lift); }
-      else if (this.t > m.leave) { const g = this.garage(i, 4); m.go(g.x, g.z, this.box.yaw + Math.PI, 1.3 + ((i * 0.37) % 1) * 1.1); m.want = { ...STAND, hold: m.role === 'off' || m.tool ? 1 : 0 }; if (m.there) home++; }
+      else if (this.t > m.leave) { const g = this.garage(i, 4); m.go(g.x, g.z, this.box.face, 1.3 + ((i * 0.37) % 1) * 1.1); m.want = { ...STAND, hold: m.role === 'off' || m.tool ? 1 : 0 }; if (m.there) home++; }
       m.p.y = this.box.y; this.carry(m, q); m.update(dt);
     });
     if (this.state === 'back' && (home === this.people.length || this.t > 25)) this.end();
@@ -189,7 +189,7 @@ export class Crew {
       this.place(m, this.nose - 0.42, s * 1.5, -0.1, -s); const w = p > 0 && p < 1.9 ? Math.sin(time * 14) * 0.03 : 0; this.set(m, p > 2.1 ? { hip: 0.02 } : { hip: 0.45, lean: 0.6, kneel: 1, hold: 1 }); m.handTo = [this.world(this.nose - 0.3, 0.3 + w, s * 1.0), this.world(this.nose - 0.55, 0.28 - w, s * 1.02)]; if (s < 0) m.handTo.reverse();
     } else if (m.role === 'steady') {
       const a = p >= 0 && p < 2.15 ? 1 : 0; this.place(m, -0.35, s * (a ? 0.98 : 1.75), 0.1, -s, 3); this.set(m, { hip: 0.06 * a, lean: 0.5 * a, wide: a, hold: a }); m.handTo = [this.world(-0.1, 0.8, s * 0.42), this.world(-0.6, 0.86, s * 0.34)]; if (s < 0) m.handTo.reverse();
-    } else if (m.role === 'guard') { this.place(m, -2.2, 3.3, 0.4, -1); this.set(m, { hold: 1, lean: 0.05 }); }
+    } else if (m.role === 'guard') { this.place(m, -2.2, 3.3 * this.box.side, 0.4, -this.box.side); this.set(m, { hold: 1, lean: 0.05 }); }
   }
   // tools and wheels follow the person, or the person's hands follow them
   carry(m, p) {

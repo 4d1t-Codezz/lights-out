@@ -1,6 +1,7 @@
 // Online rooms. Everyone simulates their own car and sends its position about 12 times a second; the room's first player is the host,
 // sets the race up, starts it, and also runs the AI cars. Messages go through Supabase Realtime, or between browser tabs when testing.
 import { place } from './ghost.js';
+import { PLACE } from '../world/places.js';
 const URL_ = import.meta.env.VITE_RT_URL, KEY = import.meta.env.VITE_RT_KEY, RATE = 1 / 12, ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const onlineReady = () => !!(URL_ && KEY) || new URLSearchParams(location.search).has('tabs');
 export const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => ALPHA[b % ALPHA.length]).join('');
@@ -8,7 +9,7 @@ export const cleanCode = (s) => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(
 
 // Both transports offer: send(type, data), members (id -> info), setInfo(info), close(), and call onMessage, onMembers and onStatus.
 class Tabs { // same computer only
-  constructor(code, id, info, on) { Object.assign(this, { id, info, on, members: new Map([[id, info]]), seen: new Map() }); this.ch = new BroadcastChannel('lights-out-' + code); this.ch.onmessage = (e) => { const { type, from, data } = e.data; if (type === '~here') { const fresh = !this.members.has(from); this.members.set(from, data); this.seen.set(from, Date.now()); if (fresh) this.hello(); on.members(this.members); } else if (type === '~bye') { this.members.delete(from); on.members(this.members); } else on.message(type, data, from); }; this.timer = setInterval(() => { this.hello(); for (const [k, t] of this.seen) if (Date.now() - t > 8000) { this.seen.delete(k); this.members.delete(k); on.members(this.members); } }, 2000); this.hello(); setTimeout(() => { on.status('open'); on.members(this.members); }, 50); }
+  constructor(code, id, info, on) { Object.assign(this, { id, info, on, members: new Map([[id, info]]), seen: new Map() }); this.ch = new BroadcastChannel(`lights-out-${PLACE.id}-${code}`); this.ch.onmessage = (e) => { const { type, from, data } = e.data; if (type === '~here') { const fresh = !this.members.has(from); this.members.set(from, data); this.seen.set(from, Date.now()); if (fresh) this.hello(); on.members(this.members); } else if (type === '~bye') { this.members.delete(from); on.members(this.members); } else on.message(type, data, from); }; this.timer = setInterval(() => { this.hello(); for (const [k, t] of this.seen) if (Date.now() - t > 8000) { this.seen.delete(k); this.members.delete(k); on.members(this.members); } }, 2000); this.hello(); setTimeout(() => { on.status('open'); on.members(this.members); }, 50); }
   hello() { this.ch.postMessage({ type: '~here', from: this.id, data: this.info }); }
   setInfo(i) { this.info = i; this.members.set(this.id, i); this.hello(); this.on.members(this.members); }
   send(type, data) { this.ch.postMessage({ type, from: this.id, data }); }
@@ -18,7 +19,7 @@ class Cloud {
   constructor(code, id, info, on) { Object.assign(this, { id, info, on, members: new Map(), shut: false }); this.open(code).catch(() => on.status('failed')); }
   async open(code) {
     const { createClient } = await import('@supabase/supabase-js'); if (this.shut) return; this.sb = createClient(URL_, KEY, { auth: { persistSession: false, autoRefreshToken: false }, realtime: { params: { eventsPerSecond: 25 } } });
-    const ch = (this.ch = this.sb.channel('lo-yas-marina-' + code, { config: { broadcast: { self: false, ack: false }, presence: { key: this.id } } }));
+    const ch = (this.ch = this.sb.channel(`lo-${PLACE.id}-${code}`, { config: { broadcast: { self: false, ack: false }, presence: { key: this.id } } }));
     ch.on('broadcast', { event: 'm' }, ({ payload: p }) => this.on.message(p.t, p.d, p.f)); ch.on('presence', { event: 'sync' }, () => { const s = ch.presenceState(); this.members = new Map(Object.entries(s).map(([k, v]) => [k, v.at(-1)])); this.on.members(this.members); });
     ch.subscribe(async (st) => { if (st === 'SUBSCRIBED') { await ch.track(this.info); this.live = true; this.on.status('open'); } else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') { this.live = false; this.on.status('failed'); } else if (st === 'CLOSED' && !this.shut) this.on.status('closed'); });
   }

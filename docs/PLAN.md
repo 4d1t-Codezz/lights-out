@@ -10,14 +10,15 @@ An F1 driving sim: real 2026 cars, real behaviour, real circuits. 60 fps or bett
 5. The rest of the 2026 calendar.
 
 ### Where it stands
-Stages 1 to 4 are playable on Yas Marina: hot laps with a ghost, races against AI, online rooms, practice, pit stops, sound, and any driver or car.
+Stages 1 to 4 are playable on Yas Marina and the Circuit of the Americas: knockout qualifying, hot laps with a ghost, races against AI, online rooms, practice, pit stops, sound, and any driver or car.
 
 Still to do:
-- Qualifying mode.
-- Stage 5, the other 2026 circuits. `scripts/track/1_fetch.py` doesn't fetch the OpenF1 laps or buildings yet.
+- Stage 5, the other 2026 circuits. Steps in `scripts/track/README.md`.
+- AI cars still touch too often on the first lap, most of all in the Austin esses.
+- Austin's top speed is 16 km/h short of the real one (323 against 339).
 - The front wing flap is not hinged on the Haas, Williams and Alpine models.
 - The cockpit camera on those three cars needs another look.
-- Kerb colours at Yas Marina were chosen by eye and not confirmed by a source.
+- Kerb colours were chosen by eye and not confirmed by a source.
 - Controller and wheel support has only been tried with a simulated device.
 
 ## How it fits together

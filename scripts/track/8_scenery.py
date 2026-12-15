@@ -71,6 +71,25 @@ for e in json.load(open(f'{c.raw}/surroundings.json', encoding='utf8'))['element
     elif t.get('natural') == 'tree_row' and 'geometry' in e: tr += list(dens(raw(e['geometry']), 7., False))
 tr = np.array(tr).reshape(-1, 2)
 if len(tr): tr = tr[offs(tr)[0] > 6]
+if c.cfg.get('photoTrees'):  # no mapped trees here: woods are dark, green-brown and rough in the photo, so plant one in each dark rough patch
+    from scipy.ndimage import uniform_filter; im = c.load_sat(); G = T['ground']; X, Y = np.meshgrid(np.arange(G['x0'] + 2, G['x0'] + G['w'] * G['g'] - 2, 1.), np.arange(G['y0'] + 2, G['y0'] + G['h'] * G['g'] - 2, 1.)); u, v = c.m2px(X, Y); q = cv2.remap(cv2.GaussianBlur(im, (0, 0), 1.), u.astype(np.float32), v.astype(np.float32), cv2.INTER_LINEAR).astype(np.float32); V = q.max(2); mu = uniform_filter(V, 9); sd = np.sqrt(np.maximum(uniform_filter(V * V, 9) - mu * mu, 0)); ch = q[..., 1] - q[..., 0]
+    ok = (mu < 100) & (sd > 15) & (V < 88) & (uniform_filter(ch, 9) > 4); of = offs(np.stack([X.ravel(), Y.ravel()], 1))[0].reshape(X.shape); ok &= of > 16
+    for rec, P, _ in big: cv2.fillPoly(o_ := ok.astype(np.uint8), [np.round((P - [X[0, 0], Y[0, 0]])).astype(np.int32)], 0); ok &= o_ > 0
+    for s in S:
+        F = np.array(s['front']).reshape(-1, 2); t_ = F[-1] - F[0]; t_ /= np.hypot(*t_); B_ = F[::-1] + np.array([-t_[1], t_[0]]) * -(s['depth'] + 4); o_ = ok.astype(np.uint8); cv2.fillPoly(o_, [np.round(np.vstack([F, B_]) - [X[0, 0], Y[0, 0]]).astype(np.int32)], 0); ok &= o_ > 0
+    near_ = np.zeros(ok.shape, np.uint8); pp = lambda P: np.round(P - [X[0, 0], Y[0, 0]]).astype(np.int32)  # the shadows beside buildings, stands and bridges are dark too
+    for rec, P, a_ in big:
+        if a_ > 250: cv2.fillPoly(near_, [pp(P)], 1)
+    for s in S: cv2.polylines(near_, [pp(np.array(s['front']).reshape(-1, 2))], False, 1, int(2 * s['depth']))
+    for b_ in BR: cv2.polylines(near_, [pp(np.array(b_['p']).reshape(-1, 2))], False, 1, 8)
+    ok &= cv2.dilate(near_, np.ones((45, 45), np.uint8)) == 0
+    dens_ = uniform_filter(ok.astype(np.float32), 25); ok &= dens_ > .12  # a lone dark spot is a post or a shadow
+    r_ = np.random.default_rng(3); yy, xx = np.nonzero(ok); o_ = r_.permutation(len(xx)); grid = set(); keep_ = []
+    for k in o_:
+        key = (int(xx[k] // 8), int(yy[k] // 8))
+        if key in grid: continue
+        grid.add(key); keep_.append([X[0, 0] + xx[k], Y[0, 0] + yy[k]])
+    tr = np.array(keep_); w_ = 1 / (30 + offs(tr)[0]); n_ = min(len(tr), c.cfg['photoTrees']); tr = tr[r_.choice(len(tr), n_, replace=False, p=w_ / w_.sum())]; print('trees from the photo', len(keep_), 'kept', n_)
 # ---- open water, read from the photo (dark, blue-green, large and flat)
 im = c.load_sat(); G = T['ground']; R0 = 1.; w, h = int(G['w'] * G['g']), int(G['h'] * G['g']); X, Y = np.meshgrid(G['x0'] + np.arange(w) + .5, G['y0'] + h - np.arange(h) - .5); u, v = c.m2px(X, Y)
 a = cv2.remap(cv2.GaussianBlur(im, (0, 0), 1.5), u.astype(np.float32) - .5, v.astype(np.float32) - .5, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE); r, g, b = a[..., 2], a[..., 1], a[..., 0]
@@ -89,5 +108,6 @@ for b in B: cv2.polylines(o, [f(b['p'])], True, {'pit': (0, 255, 0), 'shell': (2
 for s in S:
     F = np.array(s['front']).reshape(-1, 2); cv2.polylines(o, [f(F)], False, (0, 0, 255), 3, cv2.LINE_AA, 3); t = F[1] - F[0]; t /= np.hypot(*t); cv2.line(o, tuple(int(v) for v in f(F[0])[0]), tuple(int(v) for v in f(F[0] + np.array([-t[1], t[0]]) * -s['depth'])[0]), (0, 128, 255), 2, cv2.LINE_AA, 3)
 for b in BR: cv2.polylines(o, [f(b['p'])], False, (255, 255, 0), 2, cv2.LINE_AA, 3)
+for P_ in tr: cv2.circle(o, tuple(int(v_) for v_ in f(P_)[0] // 8), 3, (0, 255, 120), 1)
 for x, y, t, l, w_ in boats: q = np.array([[-l, -w_], [l, -w_], [l, w_], [-l, w_]]) / 2; cs, sn = math.cos(t), math.sin(t); cv2.polylines(o, [f(q @ np.array([[cs, sn], [-sn, cs]]) + [x, y])], True, (0, 255, 0), 1, cv2.LINE_AA, 3)
 cv2.imwrite(f'{c.raw}/check_scenery.png', o)

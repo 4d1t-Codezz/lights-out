@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { W, canvasTexture, geometry, patch, flooded, rng, NOISE } from './util.js';
 import { makeCrowd } from './crowd.js';
+import { oaks } from './oaks.js';
+import { PLACE } from './places.js';
 
 const rand = rng(7), between = (a, b) => a + rand() * (b - a);
 const ROW = 0.9, RISE = 0.48, SEAT = 0.55, BASE = 2.4, BAY = 18;
@@ -275,7 +277,7 @@ function marina(C) {
 }
 
 export function buildSurroundings(C, flood) {
-  const g = new THREE.Group(), st = grandstands(C, flood), bl = buildings(C, flood), ho = hotel(C), ma = marina(C); g.add(st.group, bl.group, bridges(C, flood), palms(C, flood), ma.group); if (ho) g.add(ho.group);
+  const g = new THREE.Group(), st = grandstands(C, flood), bl = buildings(C, flood), ho = hotel(C), ma = marina(C); g.add(st.group, bl.group, bridges(C, flood), PLACE.trees === 'oak' ? oaks(C, flood) : palms(C, flood)); if (PLACE.sea) g.add(ma.group); if (ho) g.add(ho.group);
   return { group: g, update(time, night, cam, car) {
     st.time.value = time; ma.time.value = time; if (st.chunks[0]) st.chunks[0].material.userData.uniforms.uFocus.value.copy(car);
     for (const c of st.chunks) { const d = c.center.distanceTo(cam) - c.radius; c.setDetail(d < 20 ? 0 : d < 110 ? 1 : 2); }
