@@ -66,7 +66,7 @@ export class Race {
     this.cars = entries.map((e, k) => {
       const car = new Car(T, { deployMap: T.plan }); car.lane = lane; car.fuel = this.fuel0; car.wearScale = wear; const s = T.slot.s - GRID_GAP * k; if (start && e.human) car.reset(start.s, start.d, start.v); else car.reset(s, T.slot.side * (k % 2 ? -1 : 1) * 3.3, 0); car.fuel = this.fuel0; fitTyres(car, e.tyre ? e.tyre : e.human ? 'S' : this.rnd() < 0.5 ? 'S' : 'M');
       const c = { ...e, i: k, car, prog: car.loc.s > T.length / 2 ? car.loc.s - T.length : car.loc.s, last: car.lapS, lap: 0, best: null, lapStart: 0, times: [], pos: k + 1, box: boxOf(e.team), stops: 0, penalty: 0, finish: null, out: false, gap: 0 };
-      if (!e.human && !e.remote) { Object.assign(car.assists, { tc: 2, abs: 1, autoGears: true, autoAero: true, steer: 0 }); c.ai = new Racer(T, prof, e.skill ?? 0.96, this.rnd); const b = c.ai; b.off = car.loc.d - T.line[car.loc.i]; b.want = car.loc.d; if (strategy && laps >= 4) c.stopLap = Math.max(1, Math.min(laps - 2, Math.round(laps * (0.35 + this.rnd() * 0.3)))); }
+      if (!e.human && !e.remote) { Object.assign(car.assists, { tc: 2, abs: 1, autoGears: true, autoAero: true, steer: 2 }); c.ai = new Racer(T, prof, e.skill ?? 0.96, this.rnd); const b = c.ai; b.off = car.loc.d - T.line[car.loc.i]; b.want = car.loc.d; if (strategy && laps >= 4) c.stopLap = Math.max(1, Math.min(laps - 2, Math.round(laps * (0.35 + this.rnd() * 0.3)))); }
       return c;
     });
     this.me = this.cars.find((c) => c.human) || null; this.order = [...this.cars]; if (open) this.state = 'race';

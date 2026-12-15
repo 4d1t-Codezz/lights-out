@@ -21,7 +21,7 @@ export const CAR = {
   tyre: {
     mu: 1.95, muLong: 1.71, loadSens: 0.055, refLoad: 4000, // fit
     rearGrip: 1.06,     // wider rears
-    shape: 1.5,         // how quickly grip falls past the peak
+    shape: 1.5, shapeR: 1.58, // how quickly grip falls past the peak: to 71% in front and 62% at the rear when fully sliding
     peakAngleF: 0.118, peakAngleR: 0.104, peakSlip: 0.095, // radians, ratio
     optTemp: 100, tempWidth: 75, rolling: 0.012,
   },

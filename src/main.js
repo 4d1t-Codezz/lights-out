@@ -1,5 +1,5 @@
-// Lights Out, stage 1: one 2026 car on Yas Marina.
-// URL options for testing: ?auto=0.95 lets the test driver drive, ?shot=1 skips the menu, ?car=Ferrari, and any setting (?time=night).
+// Lights Out: loads the circuit and cars, runs sessions (race, hot lap, practice, online), menus, cameras, sound and drawing.
+// URL options for testing: ?go=hot|race|practice, ?auto=0.95 lets the AI drive, ?shot=1, ?room=CODE, ?tabs, and any setting (?time=night&driver=LEC).
 import '@fontsource/titillium-web/400.css';
 import '@fontsource/titillium-web/600.css';
 import '@fontsource/titillium-web/700.css';
@@ -14,12 +14,19 @@ import { buildCircuit, racingLine } from './world/circuit.js';
 import { buildSurroundings } from './world/surroundings.js';
 import { makeSky, TIMES } from './world/sky.js';
 import { loadCar, TEAMS } from './world/car-models.js';
+import { buildPit } from './world/pit.js';
+import { Effects } from './world/effects.js';
 import { Car } from './sim/car.js';
-import { CAR } from './sim/params.js';
-import { Driver } from './sim/driver.js';
-import { speedProfile } from './sim/profile.js';
+import { CAR, COMPOUNDS } from './sim/params.js';
+import { Race } from './sim/race.js';
+import { STOP } from './sim/pit.js';
 import { Input } from './game/input.js';
-import { Cameras } from './game/cameras.js';
+import { Cameras, CAMERAS } from './game/cameras.js';
+import { Sound } from './game/sound.js';
+import { Ghost, poleLap } from './game/ghost.js';
+import { Menu, el } from './game/menu.js';
+import { Room, newCode, cleanCode, onlineReady } from './game/net.js';
+import { DRIVERS, TEAM_COLOR, TEAM_NAME } from './game/drivers.js';
 import { LapTimer } from './game/laps.js';
 import { Hud, clock } from './game/hud.js';
 
@@ -27,14 +34,18 @@ const $ = (id) => document.getElementById(id), BASE = import.meta.env.BASE_URL, 
 const step = (k, msg) => { $('loadbar').style.width = `${k * 100}%`; if (msg) $('loadmsg').textContent = msg; return new Promise((r) => { setTimeout(r); }); };
 
 // ---------- settings
-const YN = [['1', 'On'], ['0', 'Off']];
+const YN = [['1', 'On'], ['0', 'Off']], nice = (t) => TEAM_NAME[t] || t;
 const OPTS = {
-  tc: ['Traction control', [['2', 'High'], ['1', 'Low'], ['0', 'Off']]], abs: ['Anti-lock brakes', YN], autoGears: ['Automatic gears', YN], autoAero: ['Automatic straight mode', YN],
-  steer: ['Steering help', YN], line: ['Racing line', YN], time: ['Time of day', Object.entries(TIMES).map(([k, t]) => [k, t.label])], quality: ['Graphics', [['high', 'High'], ['fast', 'Fast']]],
+  tc: ['Traction control', [['2', 'High'], ['1', 'Low'], ['0', 'Off']]], abs: ['Anti-lock brakes', YN], autoGears: ['Automatic gears', YN], autoAero: ['Automatic straight mode', YN], steer: ['Slide control', [['2', 'High'], ['1', 'Low'], ['0', 'Off']]], help: ['Driving help', [['easy', 'Full'], ['mid', 'Some'], ['real', 'None']]], line: ['Racing line', YN], autoPit: ['Automatic pit lane', YN],
+  time: ['Time of day', Object.entries(TIMES).map(([k, t]) => [k, t.label])], quality: ['Graphics', [['high', 'High'], ['fast', 'Fast']]], vol: ['Sound', [['0', 'Off'], ['0.25', '25%'], ['0.5', '50%'], ['0.8', '80%'], ['1', '100%']]], rumble: ['Controller rumble', YN], view: ['Camera', CAMERAS],
+  driver: ['Driver', DRIVERS.map((d) => [d.code, d.name])], laps: ['Laps', [3, 5, 8, 12, 20].map((n) => [String(n), String(n)])], opp: ['Opponents', [1, 5, 9, 13, 17, 21].map((n) => [String(n), String(n)])], skill: ['Their skill', [['0.88', 'Rookie'], ['0.91', 'Amateur'], ['0.94', 'Pro'], ['0.97', 'Expert'], ['1', 'Champion']]], grid: ['Your grid place', [['last', 'Last'], ['mid', 'Middle'], ['pole', 'Pole']]],
+  tyre: ['Start tyres', Object.entries(COMPOUNDS).map(([k, c]) => [k, c.name])], ghost: ['Race against', [['best', 'My best lap'], ['pole', 'Real 2026 pole'], ['off', 'Nobody']]], traffic: ['Other cars', [['0', 'None'], ['5', '5'], ['11', '11']]],
 };
-const S = { tc: '1', abs: '1', autoGears: '1', autoAero: '1', steer: '1', line: '1', time: 'twilight', quality: 'high' };
-try { Object.assign(S, JSON.parse(localStorage.getItem('lights-out') || '{}')); } catch { /* start fresh */ }
+const S = { tc: '1', abs: '1', autoGears: '1', autoAero: '1', steer: '1', line: '1', autoPit: '1', time: 'twilight', quality: 'high', vol: '0.8', rumble: '1', view: 'chase', help: 'mid', driver: 'NOR', laps: '5', opp: '13', skill: '0.94', grid: 'mid', tyre: 'S', ghost: 'best', traffic: '0', name: '' };
+try { Object.assign(S, JSON.parse(localStorage.getItem('lights-out-2') || '{}')); } catch { /* start fresh */ }
 for (const k of Object.keys(OPTS)) { if (Q.has(k)) S[k] = Q.get(k); if (!OPTS[k][1].some(([v]) => v === S[k])) S[k] = OPTS[k][1][0][0]; }
+
+const seat = () => DRIVERS.find((d) => d.code === S.driver), HELP_SET = { easy: { tc: '2', abs: '1', steer: '2' }, mid: { tc: '1', abs: '1', steer: '1' }, real: { tc: '0', abs: '0', steer: '0' } };
 
 // ---------- renderer
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), powerPreference: 'high-performance' }); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -50,52 +61,183 @@ addEventListener('resize', resize); resize();
 
 // ---------- load the world
 await step(0.08); await document.fonts.load('700 20px "Titillium Web"').catch(() => {});
-const C = await loadCircuit(BASE, 'yas-marina'), T = C.track;
+const C = await loadCircuit(BASE, 'yas-marina'), T = C.track, lane = C.lane, pole = await fetch(`${C.dir}pole.json`).then((r) => r.json()).then((j) => poleLap(j, T.length)).catch(() => null);
 await step(0.3, 'Building the circuit'); const circuit = buildCircuit(C, BASE); scene.add(circuit.group);
-await step(0.5, 'Building the grandstands and marina'); const around = buildSurroundings(C, circuit.flood); scene.add(around.group);
-await step(0.7, 'Loading the car and sky'); const sky = makeSky(scene, renderer, BASE, S.quality === 'high' ? 4096 : 2048);
-const [model] = await Promise.all([loadCar(BASE, TEAMS.includes(Q.get('car')) ? Q.get('car') : 'McLaren', CAR), sky.set(S.time)]), aid = racingLine(T); scene.add(model, aid);
+await step(0.45, 'Building the grandstands and marina'); const around = buildSurroundings(C, circuit.flood); scene.add(around.group);
+await step(0.6, 'Opening the garages'); const pits = await buildPit(C, circuit.flood, BASE); scene.add(pits.group);
+await step(0.75, 'Loading the car and sky'); const sky = makeSky(scene, renderer, BASE, S.quality === 'high' ? 4096 : 2048), aid = racingLine(T), fx = new Effects(scene, T); scene.add(aid);
 
-// ---------- the car and its driver
-const car = new Car(T, { deployMap: T.plan }), input = new Input(), ctl = input.out, cams = new Cameras(camera), hud = new Hud(T), laps = new LapTimer(T);
-const auto = Q.has('auto') ? new Driver(T, speedProfile(T, { plan: T.plan, scale: +Q.get('auto') || 0.95 })) : null;
-function toGrid() { car.damage = 0; car.reset(T.slot.s, T.slot.side * 3.3, 0); for (const w of car.w) Object.assign(w, { temp: 90, core: 88, wear: 0, brakeT: 400 }); car.fuel = CAR.fuel; laps.abort(); cams.yaw = null; }
-function toTrack() { const s = car.loc.s, v = car.wrecked || car.speed < 15 ? 0 : 15, t = car.t; car.reset(s, T.line[Math.round(s / T.step) % T.n], v); car.t = t; laps.prev = null; laps.valid = false; cams.yaw = null; }
-function applyOpts() { Object.assign(car.assists, { tc: +S.tc, abs: +S.abs, autoGears: S.autoGears === '1', autoAero: S.autoAero === '1', steer: +S.steer }); aid.visible = S.line === '1'; }
-toGrid(); applyOpts();
+// ---------- car models: full detail for yours, light versions for everyone else, kept for reuse
+const pool = []; // { key, model, busy }
+async function getModel(team, lod) {
+  const key = team + lod; let p = pool.find((q) => q.key === key && !q.busy);
+  if (!p) { p = { key, busy: true, model: null }; pool.push(p); p.model = await loadCar(BASE, team, CAR, { lod, color: TEAM_COLOR[team] }); p.model.visible = false; scene.add(p.model); }
+  p.busy = true; return p.model;
+}
+function freeModel(m) { const p = pool.find((q) => q.model === m); if (p) { p.busy = false; m.visible = false; } }
+let model = null, myTeam = null, want = null; // your car, also on show behind the menus
+async function setTeam(team) { want = team; if (team === myTeam && model) return; const m = await getModel(team, false); if (want !== team) return freeModel(m); if (model) freeModel(model); model = m; myTeam = team; m.visible = true; }
+await Promise.all([setTeam(seat().team), sky.set(S.time)]);
+
+// ---------- session
+const input = new Input(), ctl = input.out, cams = new Cameras(camera, T, lane), hud = new Hud(T, lane), sound = new Sound(), ghost = new Ghost(T, pole);
+const still = { steer: 0, throttle: 0, brake: 0, up: false, down: false, aero: false, overtake: false };
+const show = new Car(T, {}); show.reset(T.slot.s, T.slot.side * 3.3, 0); // the car on the grid behind the menus
+let ses = null, laps = new LapTimer(T), room = null, paused = false, ghostModel = null, starting = false; const ghostCar = new Car(T, {}); cams.set(S.view);
+const me = () => ses?.race.me, car = () => (ses ? ses.race.me.car : show);
+function applyOpts() {
+  aid.visible = S.line === '1' && !!ses && cams.mode !== 'tv'; sound.vol = +S.vol; input.rumbleOn = S.rumble === '1'; ghost.kind = S.ghost; if (!ses) return; const c = me(); c.auto = S.autoPit === '1';
+  Object.assign(c.car.assists, { tc: +S.tc, abs: +S.abs, autoGears: S.autoGears === '1', autoAero: S.autoAero === '1', steer: +S.steer });
+}
+const myName = () => S.name.trim() || seat().name.split(' ').at(-1), codeOf = (n) => n.normalize('NFD').replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || 'YOU';
+const mine = () => ({ ...seat(), human: true });
+function rivals(n, skill) { // an even spread of the real field, without the driver whose seat you took
+  const list = DRIVERS.filter((d) => d !== seat()), pick = list.filter((_, i) => Math.floor((i * n) / 21) !== Math.floor(((i + 1) * n) / 21));
+  return pick.map((d, i) => ({ ...d, skill: skill * (1 - 0.0011 * i) }));
+}
+const WEAR = (n) => Math.max(1, 14 / n); // short races wear tyres faster, so a stop can pay off
+async function begin(kind, opt = {}) {
+  if (starting) return; starting = true; sound.start(); hud.visible(true); hud.note('Getting the cars ready', 60); end(false);
+  try {
+    let entries, o = {};
+    if (kind === 'hot') { const s = T.length - 620, i = Math.round(s / T.step) % T.n; entries = [mine()]; o = { open: true, fuel: 8, wear: 0.25, start: { s, d: T.line[i], v: T.speed[i] * 0.9 } }; }
+    else if (kind === 'practice') { entries = [mine(), ...rivals(+S.traffic, +S.skill)]; o = { open: true, fuel: 25, strategy: false }; }
+    else if (kind === 'race') { entries = rivals(+S.opp, +S.skill); entries.splice(S.grid === 'pole' ? 0 : S.grid === 'mid' ? entries.length >> 1 : entries.length, 0, { ...mine(), tyre: S.tyre }); o = { laps: +S.laps, seed: 1 + Math.floor(Math.random() * 9999), wear: WEAR(+S.laps) }; }
+    else { const d = opt.start; entries = d.grid.map((g) => ({ name: g.name, code: g.ai ? g.code : codeOf(g.name), team: g.team, owner: g.id, skill: g.skill, human: g.id === room.id && !g.ai, remote: g.id !== room.id, tyre: g.ai ? undefined : 'S' })); o = { laps: d.laps, seed: d.seed, wear: WEAR(d.laps) }; }
+    const mates = entries.filter((e) => !e.human); await setTeam(entries.find((e) => e.human).team); const others = []; for (const e of mates) others.push(await getModel(e.team, true)); if (kind === 'hot' && S.ghost !== 'off') await ghostShape();
+    const race = new Race(T, lane, entries, o); race.cars.forEach((c) => { c.model = c.human ? model : others.shift(); c.model.visible = true; });
+    ses = { kind, race, opt, t: 0, over: 0 }; me().nextTyre = kind === 'race' && S.tyre === 'S' ? 'M' : 'S'; laps = new LapTimer(T); ghost.begin(); fx.clear(); cams.set(S.view); cams.angle = -me().car.hd + 2.3; applyOpts(); if (kind === 'online') room.attach(race);
+    if (Q.has('auto')) race.takeWheel(me(), +Q.get('auto') || 0.95);
+    hud.note({ hot: 'Flying lap starts at the line', practice: 'Practice' }[kind] || '', kind === 'race' ? 0.1 : 2.5); closeMenu();
+  } finally { starting = false; }
+}
+async function ghostShape() {
+  if (ghostModel) return; ghostModel = await loadCar(BASE, 'McLaren', CAR, { lod: true, color: '#8fd3ff' }); const q = new THREE.MeshStandardMaterial({ color: 0x9fdcff, emissive: 0x2a6f9c, emissiveIntensity: 0.5, transparent: true, opacity: 0.3, roughness: 0.4 });
+  ghostModel.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.material = q; m.renderOrder = 3; } }); ghostModel.visible = false; scene.add(ghostModel);
+}
+function end(toMenu = true) { // leave the session
+  if (ses) for (const c of ses.race.cars) if (c.model !== model) freeModel(c.model); room?.attach(null); ses = null; if (ghostModel) ghostModel.visible = false; hud.lights(-1); hud.stop(null); pits.clear(); fx.clear(); aid.visible = false; show.compound = 'S';
+  if (toMenu) openMenu(room ? 'room' : 'home');
+}
 
 // ---------- menu
+const save = () => { try { localStorage.setItem('lights-out-2', JSON.stringify(S)); } catch { /* private mode */ } };
 async function setOpt(k, v, tell) {
-  S[k] = v; try { localStorage.setItem('lights-out', JSON.stringify(S)); } catch { /* private mode */ }
-  selects[k].value = v; if (tell) hud.note(`${OPTS[k][0]}: ${OPTS[k][1].find(([q]) => q === v)[1]}`); applyOpts(); if (k === 'time') await sky.set(v); if (k === 'quality') resize();
+  S[k] = v; save();
+  if (tell) hud.note(`${OPTS[k][0]}: ${OPTS[k][1].find(([q]) => q === v)[1]}`); if (k === 'view') cams.set(v); applyOpts();
+  if (k === 'time') await sky.set(v); if (k === 'quality') resize(); if (k === 'help') Object.assign(S, HELP_SET[v]); if (k === 'tc' || k === 'abs' || k === 'steer') S.help = Object.keys(HELP_SET).find((h) => ['tc', 'abs', 'steer'].every((q) => HELP_SET[h][q] === S[q])) || ''; if (k === 'help' || k === 'tc' || k === 'abs' || k === 'steer') { save(); applyOpts(); }
+  if (k === 'driver') { room?.update({ team: seat().team }); if (!ses) await setTeam(seat().team); }
 }
-const selects = {}; for (const [k, [label, values]] of Object.entries(OPTS)) { const l = document.createElement('label'), s = (selects[k] = document.createElement('select')); l.append(label, s); for (const [v, n] of values) s.add(new Option(n, v)); s.value = S[k]; s.onchange = () => setOpt(k, s.value); $('opts').append(l); }
-const menu = $('menu'); let paused = false;
-const openMenu = () => { paused = input.locked = true; if (!menu.open) menu.showModal(); $('drive').focus(); }, closeMenu = () => { paused = input.locked = false; input.release(); menu.close(); };
-$('drive').onclick = closeMenu; $('restart').onclick = () => { toGrid(); closeMenu(); }; menu.addEventListener('cancel', (e) => { e.preventDefault(); closeMenu(); });
+const row = (k) => ({ label: OPTS[k][0], values: OPTS[k][1], get: () => S[k], set: (v) => setOpt(k, v) }), driverRow = () => ({ label: 'Driver', note: `${seat().name}, ${nice(seat().team)}`, go: () => menu.show('driver') }), page = (label, to, note) => ({ label, note, go: () => menu.show(to) }), main = (label, fn, o = {}) => ({ label, go: fn, main: true, ...o });
+const gapText = (c, lead) => (c.out ? 'Out' : c.finish == null ? 'Running' : c === lead ? clock(c.finish) : c.laps < lead.laps ? `+${lead.laps - c.laps} lap${lead.laps - c.laps > 1 ? 's' : ''}` : `+${(c.finish - lead.finish).toFixed(1)}`);
+function table(rows) { const t = el('table'); rows.forEach(([cls, ...cells], k) => { const r = el('tr', { className: cls }); for (const v of cells) r.append(el(k || cls ? 'td' : 'th', { textContent: v })); t.append(r); }); return t; }
+const results = () => { const R = ses.race; return table([['', '', 'Driver', 'Team', 'Best lap', 'Time'], ...R.order.map((c, i) => [c === R.me ? 'me' : ' ', i + 1, c.name, nice(c.team), clock(c.best), gapText(c, R.order[0])])]); };
+const HELP = [['', '', 'Keyboard', 'Controller'], ['', 'Steer', 'Arrow keys, or A and D', 'Left stick'], ['', 'Throttle and brake', 'Up and down, or W and S', 'Right and left trigger'], ['', 'Change gear', 'E up, Q down', 'Right and left bumper'], ['', 'Overtake boost', 'Hold Shift', 'Hold A'], ['', 'Straight mode', 'Space', 'X'], ['', 'Look back', 'Hold B', 'Hold B'], ['', 'Camera', 'C', 'Y'], ['', 'Pit stop this lap', 'P', 'D-pad down'], ['', 'Next tyres', 'N', 'D-pad right'], ['', 'Back on track', 'R', 'View'], ['', 'Menu', 'Esc', 'Menu']];
+const link = () => { const here = /^http/.test(location.protocol), b = here ? location.origin + location.pathname + location.hash : import.meta.env.VITE_SHARE_URL || '', [a, h] = b.split('#'); return `${a}?${Q.has('tabs') ? 'tabs&' : ''}room=${room.code}${h ? '#' + h : ''}`; };
+let joinCode = cleanCode(Q.get('room') || ''), netMsg = '';
+const pages = {
+  home: () => ({ title: 'Lights Out', sub: 'Yas Marina, Abu Dhabi', rows: [main('Race', () => menu.show('race'), { note: 'Against AI drivers' }), page('Hot lap', 'hot', ghost.best ? `Best ${clock(ghost.best.lap)}` : 'Chase your best lap'), page('Online', 'online', 'Race your friends'), page('Practice', 'practice', 'No lights, no finish'), driverRow(), page('Settings', 'settings'), page('Controls', 'controls')] }),
+  race: () => ({ title: 'Race', sub: 'Five red lights, a standing start, and a pit stop if your tyres need it.', rows: [main('Start race', () => begin('race')), driverRow(), row('help'), row('laps'), row('opp'), row('skill'), row('grid'), row('tyre'), row('time')] }),
+  hot: () => ({ title: 'Hot lap', sub: 'You join at speed, just before the line. Only clean laps count.', rows: [main('Start lap', () => begin('hot')), driverRow(), row('help'), row('ghost'), row('time'), { text: `Your best: ${ghost.best ? clock(ghost.best.lap) : 'not set yet'}.${pole ? ` The real 2026 pole: ${clock(pole.lap)}.` : ''}` }, ghost.best ? { label: 'Clear my best lap', go: () => { ghost.forget(); menu.refresh(); } } : null] }),
+  practice: () => ({ title: 'Practice', sub: 'Drive as long as you like. Pit stops work here too.', rows: [main('Start driving', () => begin('practice')), driverRow(), row('help'), row('traffic'), row('time')] }),
+  driver: () => { // the whole grid along the bottom, the car you're looking at above it
+    const info = el('div', { className: 'who' }), start = S.driver; const paint = (d) => { const q = DRIVERS.indexOf(d) + 1; info.style.setProperty('--team', TEAM_COLOR[d.team]); info.replaceChildren(el('b', { textContent: d.number }), el('div', {}, el('h1', { textContent: d.name }), el('p', { textContent: nice(d.team) }), el('p', { className: 'sub', textContent: `Qualified ${q} of 22 at the real 2026 Abu Dhabi Grand Prix` }))); };
+    paint(seat()); const cells = TEAMS.flatMap((t) => [DRIVERS.filter((d) => d.team === t)[0]]).concat(TEAMS.map((t) => DRIVERS.filter((d) => d.team === t)[1])).map((d) => ({ key: d.code, on: d.code === start, make: () => { const c = el('button', { type: 'button', className: 'seat' }, el('small', { textContent: d.number }), el('b', { textContent: d.code }), el('span', { textContent: nice(d.team) })); c.style.setProperty('--team', TEAM_COLOR[d.team]); return c; }, focus: () => { paint(d); setTeam(d.team); }, pick: () => { setOpt('driver', d.code); menu.back(); } }));
+    return { grid: { cols: TEAMS.length, cells }, top: info, title: 'Choose your driver', hint: 'Move to look at a car. Enter or A picks that driver, Esc or B goes back.' }; },
+  settings: () => ({ title: 'Settings', rows: ['help', 'tc', 'steer', 'abs', 'autoGears', 'autoAero', 'line', 'autoPit', 'time', 'quality', 'vol', 'rumble', 'view'].map(row) }),
+  controls: () => { const pad = [...(navigator.getGamepads?.() || [])].find((p) => p?.connected); return { wide: true, title: 'Controls', sub: pad ? `${input.nameOf(pad)} connected` : 'No controller found. Plug one in and press a button on it.', side: table(HELP), rows: [pad && pad.mapping !== 'standard' ? main('Set up my wheel', () => input.startCalibration((m) => { menu.box.querySelector('.sub').textContent = m; }, () => hud.note('Wheel ready'))) : null, main('Done', () => menu.back())] }; },
+  pause: () => { const net = ses?.kind === 'online'; return { title: net ? 'Race menu' : 'Paused', sub: net ? 'The race carries on while this is open.' : '', rows: [main(net ? 'Back to driving' : 'Resume', closeMenu), net ? null : { label: 'Restart', go: () => begin(ses.kind, ses.opt) }, page('Settings', 'settings'), page('Controls', 'controls'), { label: net ? 'Leave race' : 'Main menu', go: () => end() }] }; },
+  results: () => { const c = me(); return { wide: true, title: c.out ? 'Retired' : `You finished P${c.pos}`, sub: [c.best ? `Best lap ${clock(c.best)}.` : '', c.penalty ? `${c.penalty} seconds of penalties added.` : ''].join(' ').trim(), side: results(), rows: ses.kind === 'online' ? [main('Back to room', () => end())] : [main('Race again', () => begin('race')), { label: 'Main menu', go: () => end() }] }; },
+  online: () => ({ title: 'Online', sub: onlineReady() ? 'Open a room, send the link to your friends, and race.' : 'Online play is not set up in this build.', rows: !onlineReady() ? [main('Back', () => menu.back())] : [{ input: (v) => setOpt('name', v), label: 'Your name', value: S.name, placeholder: 'You', max: 14 }, driverRow(), main('Create a room', () => joinRoom(newCode())), { input: (v, i) => { joinCode = i.value = cleanCode(v); }, enter: () => joinRoom(joinCode), label: 'Room code', value: joinCode, max: 5, placeholder: 'ABCDE' }, { label: 'Join room', go: () => joinRoom(joinCode) }, netMsg ? { text: netMsg } : null] }),
+  room: () => {
+    if (!room) return { title: 'Online', rows: [main('Back', () => menu.back())] }; const P = room.people, host = room.isHost, busy = P.some((p) => p.racing && p.id !== room.id), skill = OPTS.skill[1].map(([v, n]) => [+v, n]), G = room.cfg;
+    const cfg = (label, k, values) => ({ label, values, get: () => G[k], set: (v) => room.setCfg({ [k]: v }) });
+    return { title: `Room ${room.code}`, sub: { open: `${P.length} of 8 here`, connecting: 'Connecting' }[room.status] || 'Connection lost. Go back and join again.', side: table([['', 'Driver', 'Car', ''], ...P.map((p) => [p.id === room.id ? 'me' : ' ', p.name, nice(p.team), p.racing ? 'Racing' : p.id === room.host ? 'Host' : ''])]), rows: [
+      host ? main('Start race', startOnline, { off: room.status !== 'open' || busy, note: busy ? 'Waiting for the last race to end' : '' }) : { text: `The host starts the race. ${G.laps} laps, ${G.ai || 'no'} AI cars.` },
+      { label: 'Copy invite link', go: async () => { try { await navigator.clipboard.writeText(link()); hud.say('Link copied'); } catch { hud.say(link()); } } },
+      host ? cfg('Laps', 'laps', OPTS.laps[1].map(([v, n]) => [+v, n])) : null, host ? cfg('AI cars', 'ai', [[0, 'None'], [3, '3'], [6, '6'], [10, '10']]) : null, host ? cfg('AI skill', 'skill', skill) : null, driverRow(), { label: 'Leave room', go: () => menu.back() }] };
+  },
+};
+const menu = new Menu(Object.fromEntries(Object.entries(pages).map(([k, make]) => [k, { make, leave: k === 'room' ? () => { leaveRoom(); } : k === 'driver' ? () => { setTeam(seat().team); } : null }])));
+menu.onRoot = () => { if (menu.page === 'room') { leaveRoom(); menu.show('home', { root: true }); } else if (ses) { if (menu.page === 'results') end(); else closeMenu(); } }; menu.onMove = () => sound.start();
+function openMenu(to) { paused = input.locked = true; input.release(); hud.visible(to === 'pause'); menu.show(to, { root: true }); }
+function closeMenu() { paused = input.locked = false; input.release(); if (menu.open) menu.close(); hud.visible(true); }
+addEventListener('pointerdown', () => sound.start()); addEventListener('keydown', () => sound.start());
+input.onPad = (on, name, setup) => { hud.say(on ? `${name} connected${setup ? '. Set it up under Controls' : ''}` : `${name} disconnected`); if (!on && ses && !paused && ses.kind !== 'online') openMenu('pause'); if (menu.open && menu.page === 'controls') menu.refresh(); };
+
+// ---------- online
+function joinRoom(code) {
+  if (code.length !== 5) { netMsg = 'A room code has 5 letters or numbers.'; return menu.refresh(); } netMsg = ''; leaveRoom(); sound.start(); const again = () => { if (menu.open && menu.page === 'room') menu.refresh(); };
+  room = new Room(code, { name: myName(), team: seat().team }, { members: again, config: again, status: again, start: (d) => { if (d.grid.some((g) => g.id === room.id && !g.ai)) begin('online', { start: d }); }, left: (c) => hud.note(`${c.name} left`, 2.5) }); menu.show('room');
+}
+function leaveRoom() { room?.close(); room = null; }
+function startOnline() { // the host draws the grid: AI in front, players behind in a random order
+  const P = room.people.slice(0, 8), used = new Set(P.map((p) => p.team)), seats = [...DRIVERS.filter((d) => !used.has(d.team)), ...DRIVERS.filter((d) => used.has(d.team))];
+  const bots = seats.slice(0, room.cfg.ai).map((d, i) => ({ id: room.id, ai: 1, name: d.name, code: d.code, team: d.team, skill: room.cfg.skill * (1 - 0.0015 * i) })), people = P.map((p) => ({ id: p.id, name: p.name, team: p.team, o: Math.random() })).sort((a, b) => a.o - b.o).map(({ o, ...p }) => p);
+  begin('online', { start: room.start([...bots, ...people]) });
+}
+
+// ---------- playing
 function act(a) {
-  if (a === 'menu') return paused ? closeMenu() : openMenu(); if (paused) return;
-  if (a === 'up' || a === 'down') ctl[a] = !car.assists.autoGears; else if (a === 'aero') ctl.aero = !ctl.aero; else if (a === 'reset') toTrack(); else if (a === 'camera') hud.note(cams.next(), 1); else if (a === 'hud') hud.toggle();
-  else { const v = OPTS[a][1].map(([q]) => q); setOpt(a, v[(v.indexOf(S[a]) + 1) % v.length], true); }
+  if (a === 'mute') { sound.muted = !sound.muted; return hud.note(sound.muted ? 'Sound off' : 'Sound on'); } if (a === 'menu') return paused ? closeMenu() : openMenu('pause'); if (paused || !ses) return; const c = me(), k = c.car;
+  if (a === 'up' || a === 'down') ctl[a] = !k.assists.autoGears; else if (a === 'aero') ctl.aero = !ctl.aero; else if (a === 'hud') hud.toggle(); else if (a === 'camera') { const n = cams.next(); setOpt('view', cams.mode); hud.note(n, 1); }
+  else if (a === 'reset') { if (ses.kind === 'hot') begin('hot'); else if (ses.race.state === 'race' && !c.visit?.stationary) { ses.race.recover(c); laps.prev = null; laps.valid = false; cams.yaw = null; } }
+  else if (a === 'tyre') { const l = Object.keys(COMPOUNDS); c.nextTyre = l[(l.indexOf(c.nextTyre) + 1) % l.length]; hud.note(`Next tyres: ${COMPOUNDS[c.nextTyre].name}`); }
+  else if (a === 'pit') { if (c.visit) return; c.wantPit = !c.wantPit; hud.note(!c.wantPit ? 'Pit stop cancelled' : c.auto ? `Pit stop at the end of this lap, ${COMPOUNDS[c.nextTyre].name.toLowerCase()} tyres` : 'Crew ready. The pit entry is on the right', 3); }
+  else if (OPTS[a]) { const v = OPTS[a][1].map(([q]) => q); setOpt(a, v[(v.indexOf(S[a]) + 1) % v.length], true); }
+}
+function heard(e) { // what the race just told us
+  const R = ses.race, c = e.c, my = c && c === R.me;
+  if (e.type === 'light') { if (e.n) { hud.lights(e.n); sound.beep(440, 0.16, 0.14); } }
+  else if (e.type === 'go') { hud.lights(0); sound.beep(880, 0.4, 0.12); ses.goT = 1.2; laps.standing(me().car); }
+  else if (e.type === 'jump' && my) hud.note('Jump start: 5 seconds added', 4); else if (e.type === 'speeding' && my) hud.note('Speeding in the pit lane: 5 seconds added', 4);
+  else if (e.type === 'pitin' && my) { hud.note('Pit lane: 80 km/h', 2.5); c.wantPit = false; } else if (e.type === 'fitted' && my) sound.thud(); else if (e.type === 'pitgo' && my) { hud.note(`Stop: ${e.time.toFixed(1)} seconds`, 3); sound.thud(); laps.valid = false; }
+  else if (e.type === 'retired') hud.note(`${c.name} is out`, 2.5); else if (e.type === 'lap' && my && !R.open && c.finish == null) hud.note(`${R.laps - c.lap === 1 ? 'Last lap. ' : ''}${clock(e.time)}`, 3);
+  else if (e.type === 'finish' && my) { hud.note(`Finished P${c.pos}`, 5); ses.over = 4.5; } else if (e.type === 'flag' && !my) hud.note(`${c.name} wins`, 3);
+}
+function pitInfo(c) { // the panel at the bottom while pitting
+  const v = c.visit, k = c.car; if (!v) return hud.stop(c.wantPit ? 'Pit stop this lap' : null);
+  if (v.stationary) { hud.stop(v.service < v.extra ? 'New front wing' : 'Tyres', v.service); if (!v.rang) { v.rang = true; sound.gun(v.extra + STOP.up * v.slow); sound.gun(v.extra + STOP.on * v.slow); } }
+  else if (k.inPit) hud.stop(v.phase === 'in' ? `Your box: ${Math.max(0, Math.round(v.s - k.loc.s))} m` : 'Pit exit'); else hud.stop('Pit lane');
+}
+function simulate(dt) {
+  input.update(dt, car().kmh); for (const a of input.take()) act(a); for (const n of input.takeNav()) { sound.start(); if (n !== 'start') menu.nav(n); else if (ses && menu.page !== 'results') closeMenu(); }
+  input.rumble(dt, car(), !!ses && !paused); if (!ses || (paused && ses.kind !== 'online')) return; const R = ses.race, c = me(), k = c.car; ses.t += dt; if (ctl.brake > 0.05) ctl.aero = false; // the wings close when you brake
+  if (R.state === 'grid') { if (ses.kind === 'online') { const late = room ? room.now() - ses.opt.start.at : 0; if (late >= 0) { R.startLights(ses.opt.start.hold); R.lightT = Math.min(late, 4.9); } } else if (ses.t > 3.4) R.startLights(); if (R.state === 'lights') { cams.yaw = null; hud.lights(0); } }
+  R.update(dt, paused ? still : ctl); if (room && ses.kind === 'online') room.step(dt); for (const e of R.events.splice(0)) heard(e); if (ses.goT > 0 && (ses.goT -= dt) <= 0) hud.lights(-1);
+  const from = laps.start, done = laps.update(k);
+  if (done) { const best = ghost.finish(laps.last, laps.lastValid); if (R.open) hud.note(`${best ? 'Best lap' : 'Lap'} ${clock(laps.last)}${laps.lastValid ? '' : ', track limits'}`, 4); } if (laps.start !== from) ghost.begin(); ghost.sample(k, laps.time); pitInfo(c);
+  if (k.wrecked && !c.out) hud.note('Car wrecked. Press R', 1); else if (k.hit > 4 && k.damage > 0.02) hud.note(`Damage ${Math.round(k.damage * 100)}%`, 2); else if (R.state === 'race' && R.t > 4 && k.speed < 1 && !k.onTrack && !k.inPit) hud.note('Press R to get back on track', 1);
+  if (ses.over > 0 && (ses.over -= dt) <= 0) openMenu('results'); else if (menu.open && menu.page === 'results' && (ses.redraw = (ses.redraw || 0) + dt) > 1) { ses.redraw = 0; menu.refresh(); }
+}
+const jackOf = (p) => (p > 0.05 && p < STOP.down - 0.08 ? 0.07 : 0), right = new THREE.Vector3(), rel = new THREE.Vector3(), frozen = () => paused && ses?.kind !== 'online';
+function pose(dt) {
+  if (!ses) return model.userData.update(show, dt, time); const R = ses.race, run = frozen() ? 0 : dt;
+  for (const c of R.cars) { if (c.out) c.outT = (c.outT || 0) + run; c.model.visible = !(c.outT > 6) || c === me(); if (c.model.visible) c.model.userData.update(c.car, run, time, jackOf(c.visit ? c.visit.progress : c.progress ?? -1)); }
+  if (ghostModel) { ghostModel.visible = ses.kind === 'hot' && laps.time != null && ghost.pose(ghostCar, laps.time, run); if (ghostModel.visible) ghostModel.userData.update(ghostCar, run, time); }
+}
+function look(dt) {
+  if (!ses) return cams.orbit(dt, model, { wide: menu.page === 'driver' ? 7.4 : 8, high: menu.page === 'driver' ? 1.25 : 1.6, side: menu.page === 'driver' || innerWidth < 900 ? 0 : 1.35, drop: menu.page === 'driver' ? 0.55 : 0 }); if (me().finish != null) return cams.tv(dt, car(), model); if (ses.race.state === 'grid') return cams.orbit(dt, model, { wide: 7.5, high: 2.2, spin: 0.45 });
+  cams.behind = input.lookBack; cams.update(frozen() ? 0 : dt, car(), model);
+}
+function noise(dt) { // the four nearest cars are heard too
+  const k = car(), live = !!ses && !frozen(), list = [], tv = cams.mode === 'tv' ? 0 : 1;
+  if (live) { right.setFromMatrixColumn(camera.matrixWorld, 0); for (const c of ses.race.cars) { if (c === me() || c.out) continue; const q = c.car; rel.set(q.x - camera.position.x, q.z - camera.position.y, -q.y - camera.position.z); const dist = rel.length(); if (dist > 260) continue; rel.divideScalar(dist || 1); const vx = Math.cos(q.hd) * q.u - Math.cos(k.hd) * k.u * tv, vz = Math.sin(k.hd) * k.u * tv - Math.sin(q.hd) * q.u; list.push({ car: q, dist, pan: rel.dot(right), closing: -(rel.x * vx + rel.z * vz) }); } list.sort((a, b) => a.dist - b.dist); }
+  const under = k.inPit && k.loc.i > lane.cover[0] && k.loc.i < lane.cover[1] ? 1 : 0, s = k.lapS; sound.update(dt, k, list, cams.mode, { running: live, tunnel: under, crowd: s < 600 || s > T.length - 500 ? 0.8 : 0.25 });
 }
 
 // ---------- frame loop
 let last = 0, time = 0, frames = 0, since = 0, fps = 0, slow = 0;
-function simulate(dt) {
-  input.update(dt, car.kmh); for (const a of input.take()) act(a); if (paused) return;
-  if (car.brk > 0.05) ctl.aero = false; // the wings close when you brake
-  car.update(dt, auto ? auto.drive(car) : ctl); if (laps.update(car)) hud.note(laps.lastValid ? `Lap ${clock(laps.last)}` : `${clock(laps.last)}, track limits`, 4);
-  if (car.wrecked) hud.note('Car wrecked. Press R', 1); else if (car.hit > 4) hud.note(`Damage ${Math.round(car.damage * 100)}%`, 2); else if (car.speed < 1 && !car.onTrack) hud.note('Press R to get back on track', 1);
-}
 function draw(dt) {
-  model.userData.update(car, dt, time); cams.update(dt, car, model); sky.follow(model.position); circuit.flood.uNight.value = sky.night; circuit.lampGlow.emissiveIntensity = 5 * sky.night; bloom.strength = sky.bloom;
-  around.update(time, sky.night, camera.position, model.position); aid.userData.update(car.loc.s, car.speed); composer.render(dt);
+  pose(dt); look(dt); const p = model.position, lit = ses ? ses.race.lights : 0, cars = ses ? ses.race.cars : [], run = frozen() ? 0 : dt; sky.follow(p); circuit.flood.uNight.value = sky.night; circuit.lampGlow.emissiveIntensity = 5 * sky.night; bloom.strength = sky.bloom; circuit.startLights?.forEach((m, i) => { m.emissiveIntensity = i < lit ? 7 : 0; });
+  fx.update(run, cars, sky.night, camera); pits.update(run, time, sky.night, cars, me(), camera); around.update(time, sky.night, camera.position, p); if (aid.visible) aid.userData.update(car().lapS, car().speed); composer.render(dt);
 }
 function frame(now) {
-  requestAnimationFrame(frame); if (!last) { last = now; return; } const real = (now - last) / 1000, dt = Math.min(0.05, real); last = now; time += dt; simulate(dt); draw(dt); hud.update(dt, car, laps, fps);
+  requestAnimationFrame(frame); if (!last) { last = now; return; } const real = (now - last) / 1000, dt = Math.min(0.05, real); last = now; time += dt; simulate(dt); draw(dt); noise(dt); if (ses) hud.race(ses.race, me()); hud.update(dt, car(), laps, fps, ses?.race.open ? ghost : null);
   frames++; since += real; if (since < 0.5) return; fps = Math.round(frames / since); frames = since = 0;
-  if (document.visibilityState !== 'visible' || Q.has('shot')) return; slow = fps < 57 ? slow + 1 : 0; if (slow > 5 && detail > 0.6) { detail -= 0.1; slow = 0; resize(); }
+  if (document.visibilityState !== 'visible' || Q.has('shot') || starting) return; slow = fps < 57 ? slow + 1 : 0; if (slow > 5 && detail > 0.6) { detail -= 0.1; slow = 0; resize(); }
 }
-await step(0.9, 'Warming up'); $('hud').hidden = false; await renderer.compileAsync(scene, camera); draw(0.016); hud.update(0, car, laps, 0); $('load').remove();
-window.LO = { car, model, cams, camera, scene, renderer, laps, sky, T, C, hud, input, draw, setOpt, toGrid, get fps() { return fps; }, get detail() { return detail; } };
-if (!auto && !Q.has('shot')) openMenu(); requestAnimationFrame(frame);
+window.LO = { T, C, lane, cams, camera, scene, renderer, sky, hud, input, draw, setOpt, begin, end, menu, sound, ghost, pits, fx, act, openMenu, closeMenu, S, get car() { return car(); }, get model() { return model; }, get laps() { return laps; }, get ses() { return ses; }, get room() { return room; }, get paused() { return paused; }, get fps() { return fps; }, get detail() { return detail; } };
+await step(0.9, 'Warming up'); $('hud').hidden = false; applyOpts(); openMenu('home');
+if (Q.get('go') || Q.has('shot')) await begin(Q.get('go') || 'practice'); else if (joinCode && onlineReady()) menu.show('online');
+await renderer.compileAsync(scene, camera); draw(0.016); $('load').remove(); requestAnimationFrame(frame);

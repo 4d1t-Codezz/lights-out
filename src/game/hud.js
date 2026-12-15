@@ -1,26 +1,39 @@
 // On-screen readouts. Only touches the page when a value has changed.
+import { COMPOUNDS } from '../sim/params.js';
+import { TEAM_COLOR } from './drivers.js';
 const $ = (id) => document.getElementById(id), seen = new Map();
 const on = (key, v, fn) => { if (seen.get(key) !== v) { seen.set(key, v); fn(v); } };
-const text = (id, v) => on(id, v, () => { $(id).textContent = v; }), cls = (id, v) => on(id + '.', v, () => { $(id).className = v; }), bar = (id, axis, v) => on(id + '~', Math.round(v * 200) / 200, (q) => { $(id).style.transform = `scale${axis}(${q})`; });
+const text = (id, v) => on(id, v, () => { $(id).textContent = v; }), cls = (id, v) => on(id + '.', v, () => { $(id).className = v; }), show = (id, v) => on(id + '?', !!v, () => { $(id).hidden = !v; }), bar = (id, axis, v) => on(id + '~', Math.round(v * 200) / 200, (q) => { $(id).style.transform = `scale${axis}(${q})`; });
 export const clock = (t) => (t == null ? '-:--.---' : `${Math.floor(t / 60)}:${(t % 60).toFixed(3).padStart(6, '0')}`);
-const LEDS = 15, tyreColor = (t) => (t < 70 ? '#3a8ad8' : t < 85 ? '#37b5a0' : t < 115 ? '#27c46a' : t < 130 ? '#f5b82e' : '#e8202a');
+const LEDS = 15, tyreColor = (t) => (t < 70 ? '#3a8ad8' : t < 85 ? '#37b5a0' : t < 115 ? '#27c46a' : t < 130 ? '#f5b82e' : '#e8202a'), NS = 'http://www.w3.org/2000/svg';
 
 export class Hud {
-  constructor(T) {
-    $('track').textContent = T.name; $('revs').innerHTML = '<i></i>'.repeat(LEDS); this.leds = [...$('revs').children]; this.tyres = [...$('tyres').children]; this.sec = [...$('sectors').children]; this.noteT = 0;
-    const x0 = Math.min(...T.x), x1 = Math.max(...T.x), y0 = Math.min(...T.y), y1 = Math.max(...T.y); let d = ''; for (let i = 0; i < T.n; i += 4) d += `${i ? 'L' : 'M'}${T.x[i].toFixed(0)} ${(-T.y[i]).toFixed(0)}`;
-    $('map').setAttribute('viewBox', `${x0} ${-y1} ${x1 - x0} ${y1 - y0}`); $('mapline').setAttribute('d', d + 'Z'); $('mapcar').setAttribute('r', (y1 - y0) / 45);
+  constructor(T, lane) {
+    $('track').textContent = T.name; $('revs').innerHTML = '<i></i>'.repeat(LEDS); this.leds = [...$('revs').children]; this.tyres = [...$('tyres').querySelectorAll('div')]; this.sec = [...$('sectors').children]; this.bulbs = [...$('lights').children]; this.noteT = 0; this.rows = []; this.dots = []; this.tick = 0;
+    const x0 = Math.min(...T.x), x1 = Math.max(...T.x), y0 = Math.min(...T.y), y1 = Math.max(...T.y), path = (R, n, close) => { let d = ''; for (let i = 0; i < n; i += 4) d += `${i ? 'L' : 'M'}${R.x[i].toFixed(0)} ${(-R.y[i]).toFixed(0)}`; return d + (close ? 'Z' : ''); };
+    $('map').setAttribute('viewBox', `${x0} ${-y1} ${x1 - x0} ${y1 - y0}`); $('mapline').setAttribute('d', path(T, T.n, true)); $('mappit').setAttribute('d', path(lane, lane.n)); this.r = (y1 - y0) / 45;
   }
   toggle() { const s = $('hud').style; s.visibility = s.visibility ? '' : 'hidden'; }
+  visible(v) { $('hud').style.opacity = v ? 1 : 0; }
   note(msg, secs = 1.6) { text('note', msg); $('note').classList.add('show'); this.noteT = secs; }
-  update(dt, car, lap, fps) {
+  lights(n) { show('lights', n >= 0); on('bulbs', n, () => this.bulbs.forEach((b, i) => { b.className = i < n ? 'on' : ''; })); } // -1 hides the panel
+  stop(msg, time) { show('stop', msg != null); if (msg != null) { text('stopmsg', msg); text('stoptime', time != null ? `${time.toFixed(1)} s` : ''); } }
+  race(R, me) { // running order, gaps and the dots on the map
+    const many = R.cars.length > 1, race = many && !R.open; show('tower', many); show('place', race); if (race) { text('pos', `P${me.pos}`); text('laps', R.laps - me.lap === 1 && me.lap >= 0 ? 'Last lap' : `Lap ${Math.min(R.laps, Math.max(1, me.lap + 1))} of ${R.laps}`); }
+    while (this.dots.length < R.cars.length) { const c = document.createElementNS(NS, 'circle'); $('mapcars').append(c); this.dots.push(c); } while (this.dots.length > R.cars.length) this.dots.pop().remove();
+    R.cars.forEach((c, i) => { const d = this.dots[i], mine = c === me; d.setAttribute('cx', c.car.x.toFixed(1)); d.setAttribute('cy', (-c.car.y).toFixed(1)); on('dot' + i, c.team + mine + c.out + R.cars.length, () => { d.setAttribute('r', this.r * (mine ? 1.25 : 0.8)); d.setAttribute('fill', mine ? '#fff' : TEAM_COLOR[c.team] || '#999'); d.style.stroke = mine ? '#e8202a' : '#000'; d.style.display = c.out ? 'none' : ''; }); });
+    if (!many || (this.tick = (this.tick + 1) % 15)) return; const t = $('tower'); while (this.rows.length < R.order.length) { const li = document.createElement('li'); li.innerHTML = '<i></i><b></b><span></span><em></em>'; t.append(li); this.rows.push(li); } while (this.rows.length > R.order.length) this.rows.pop().remove();
+    R.order.forEach((c, i) => { const li = this.rows[i], gap = c.out ? 'Out' : c.car.inPit ? 'Pit' : i === 0 ? (R.state === 'race' ? 'Leader' : '') : R.open ? (c.best ? clock(c.best) : '') : R.t < 3 ? '' : c.lap < R.order[0].lap - 1 ? `+${R.order[0].lap - c.lap} laps` : `+${c.gap.toFixed(1)}`; on('row' + i, [c.code, gap, c.team, c === me, c.car.compound, c.out].join(), () => { li.className = (c === me ? 'me' : '') + (c.out ? ' out' : ''); li.children[0].style.background = TEAM_COLOR[c.team] || '#999'; li.children[1].textContent = c.code; li.children[2].textContent = gap; li.children[3].textContent = c.car.compound; li.children[3].style.color = COMPOUNDS[c.car.compound].color; }); });
+  }
+  update(dt, car, lap, fps, ghost) {
     text('gear', String(car.gear)); on('kmh', Math.round(car.kmh), (v) => { $('speed').firstElementChild.textContent = v; });
     on('revs', car.rpm < 9600 ? 0 : Math.min(LEDS, Math.ceil(((car.rpm - 9600) / 2100) * LEDS)), (n) => this.leds.forEach((l, i) => { l.style.background = i >= n ? '' : i < 5 ? '#27c46a' : i < 10 ? '#e8202a' : '#4d7dff'; }));
     bar('thr', 'Y', car.thr); bar('brk', 'Y', car.brk); bar('soc', 'X', car.soc / 4); const kw = Math.round(car.ersKw / 10) * 10; cls('battery', kw > 0 ? 'use' : kw < 0 ? 'charge' : '');
-    text('ers', `Battery ${Math.round(car.soc * 25)}%${kw > 0 ? `, using ${kw} kW` : kw < 0 ? `, charging ${-kw} kW` : ''}`); cls('aero', car.aeroOpen ? 'on' : car.modeZone ? 'ready' : ''); cls('ot', car.in?.overtake && kw > 0 ? 'on' : '');
-    this.tyres.forEach((e, i) => on('tyre' + i, Math.round(car.w[i].temp), (t) => { e.textContent = t; e.style.borderColor = tyreColor(t); }));
-    text('lap', clock(lap.time)); text('last', clock(lap.last)); text('best', clock(lap.best)); cls('times', lap.valid ? '' : 'bad');
+    text('ers', `Battery ${Math.round(car.soc * 25)}%${kw > 0 ? `, using ${kw} kW` : kw < 0 ? `, charging ${-kw} kW` : ''}`); cls('aero', car.aeroOpen ? 'on' : car.modeZone && !car.inPit ? 'ready' : ''); cls('ot', car.in?.overtake && kw > 0 ? 'on' : ''); show('pit', car.inPit); cls('pit', car.limiter ? 'on' : '');
+    this.tyres.forEach((e, i) => on('tyre' + i, Math.round(car.w[i].temp), (t) => { e.textContent = `${t}°`; e.style.borderColor = tyreColor(t); })); const C = COMPOUNDS[car.compound]; on('comp', car.compound, () => { $('compound').textContent = C.name; $('compound').style.color = C.color; }); text('wear', `${Math.round(100 - 100 * Math.max(...car.w.map((w) => w.wear)))}% left${car.damage > 0.02 ? `, damage ${Math.round(car.damage * 100)}%` : ''}`);
+    text('lap', clock(lap.time)); text('last', clock(lap.last)); text('best', clock(lap.best)); cls('times', lap.valid ? '' : 'bad'); const ref = ghost?.refTime; show('ref', ref); show('refname', ref); if (ref) { text('ref', clock(ref)); text('refname', ghost.kind === 'pole' ? 'Pole' : 'Ghost'); }
+    const d = ghost?.delta(car, lap.time); text('delta', d == null ? '' : `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2)}`); cls('delta', d == null ? '' : d < 0 ? 'up' : 'down');
     this.sec.forEach((e, i) => { const s = lap.shown[i]; on('sec' + i, s ? s.t.toFixed(2) + s.k : '', () => { e.textContent = s ? s.t.toFixed(2) : ''; e.className = s?.k || ''; }); });
-    $('mapcar').setAttribute('cx', car.x.toFixed(1)); $('mapcar').setAttribute('cy', (-car.y).toFixed(1)); text('fps', fps ? `${fps} fps` : ''); if (this.noteT > 0 && (this.noteT -= dt) <= 0) $('note').classList.remove('show');
+    text('fps', fps ? `${fps} fps` : ''); if (this.noteT > 0 && (this.noteT -= dt) <= 0) $('note').classList.remove('show');
   }
 }

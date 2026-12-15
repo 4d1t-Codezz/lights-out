@@ -1,24 +1,41 @@
-// Chase, cockpit and T-cam.
+// Chase, cockpit, T-cam, trackside TV cameras, and the slow circle round the car behind the menus.
 import * as THREE from 'three';
 
-export const CAMERAS = [['chase', 'Chase'], ['tcam', 'T-cam'], ['cockpit', 'Cockpit']];
+export const CAMERAS = [['chase', 'Chase'], ['tcam', 'T-cam'], ['cockpit', 'Cockpit'], ['tv', 'TV cameras']];
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
+// TV cameras: one every 180 m or so, just behind the barrier on the outside of the bend, 5 to 9 m up.
+function trackside(T, lane) {
+  const out = [], o = {}; for (let s = 60; s < T.length - 60; s += 180) {
+    const i = Math.round(s / T.step) % T.n; let k = 0; for (let q = -20; q <= 20; q++) k += T.k[(i + q + T.n) % T.n]; const side = k > 0 ? -1 : 1; let d = (side > 0 ? T.wl : T.wr)[i]; for (; d < 34; d += 0.5) { const p = T.posAt(s, side * d); T.wall(p.x, p.y, o); if (o.d < 0.3) break; }
+    const p = T.posAt(s, side * (d + 0.6)); out.push({ s, p: new THREE.Vector3(p.x, p.z + 4.6 + ((out.length * 7) % 5), -p.y) });
+  } return out;
+}
 export class Cameras {
-  constructor(camera) { this.cam = camera; this.mode = 'chase'; this.yaw = null; this.g = 0; this.lat = 0; this.t = 0; this.look = new THREE.Vector3(); }
+  constructor(camera, T, lane) { this.spots = trackside(T, lane); this.spot = null; this.angle = 0; this.zoom = 30; this.behind = false; this.aim = new THREE.Vector3(); this.cam = camera; this.mode = 'chase'; this.yaw = null; this.g = 0; this.lat = 0; this.t = 0; this.look = new THREE.Vector3(); }
   set(mode) { this.mode = mode; this.yaw = null; }
   next() { const i = (CAMERAS.findIndex(([k]) => k === this.mode) + 1) % CAMERAS.length; this.set(CAMERAS[i][0]); return CAMERAS[i][1]; }
+  // round the car, for the menus. wide: how far back; side: moves the car to the right of the menu
+  orbit(dt, model, { wide = 6.4, high = 1.5, side = 0, spin = 0.12, drop = 0 } = {}) { // drop: moves the car up the screen
+    const c = this.cam, p = model.position; this.angle += dt * spin; this.yaw = null; this.spot = null; const a = this.angle; c.position.set(p.x + Math.cos(a) * wide, p.y + high, p.z + Math.sin(a) * wide); c.up.set(0, 1, 0); c.near = 0.15; c.fov = 38;
+    const rx = Math.sin(a), rz = -Math.cos(a); this.look.set(p.x - rx * side, p.y + 0.5 - drop, p.z - rz * side); c.lookAt(this.look); c.updateProjectionMatrix();
+  }
+  tv(dt, car, model) { // the nearest camera follows the car and zooms; it hands over once the car is past
+    const c = this.cam, p = model.position, s = car.lapS, L = car.main.length, gap = (q) => { let g = q.s - s; if (g < -L / 2) g += L; if (g > L / 2) g -= L; return g; }; let cut = false;
+    if (!this.spot || gap(this.spot) < -75 || gap(this.spot) > 300) { let best = null, bg = 1e9; for (const q of this.spots) { const g = gap(q); if (g > 15 && g < bg) { bg = g; best = q; } } if (best && best !== this.spot) { this.spot = best; cut = true; } }
+    this.aim.set(p.x, p.y + 0.5, p.z); if (cut) this.look.copy(this.aim); else this.look.lerp(this.aim, 1 - Math.exp(-14 * dt)); c.position.copy(this.spot.p); c.up.set(0, 1, 0); const d = c.position.distanceTo(p), f = Math.max(7, Math.min(48, (2 * Math.atan(6.5 / d) * 180) / Math.PI)); c.near = 0.3; c.fov = cut ? f : damp(c.fov, f, 3, dt); c.lookAt(this.look); c.updateProjectionMatrix(); this.yaw = null;
+  }
   update(dt, car, model) {
-    const c = this.cam, v = car.speed, p = model.position, look = this.look, cut = this.yaw == null; this.t += dt; this.g = damp(this.g, car.ax, 5, dt); this.lat = damp(this.lat, car.ay, 5, dt);
+    if (this.mode === 'tv') return this.tv(dt, car, model); const c = this.cam, v = car.speed, p = model.position, look = this.look, cut = this.yaw == null; this.t += dt; this.g = damp(this.g, car.ax, 5, dt); this.lat = damp(this.lat, car.ay, 5, dt);
     const rough = Math.max(...car.w.map((w) => Math.abs(w.bump))), shake = (rough * 0.05 + (v / 90) ** 2 * 0.0035) * (0.6 + 0.4 * Math.sin(this.t * 61)), sx = Math.sin(this.t * 83) * shake, sy = Math.sin(this.t * 97 + 1) * shake;
     const travel = v > 4 ? car.hd + Math.atan2(car.v, Math.max(car.u, 1)) * 0.6 : car.hd; this.yaw = cut ? travel : this.yaw + wrap(travel - this.yaw) * (1 - Math.exp(-9 * dt)); let fov;
     if (this.mode === 'chase') {
-      const back = 5.6 + 0.012 * v - this.g * 0.018, cy = Math.cos(this.yaw), sn = Math.sin(this.yaw), slope = model.userData.pitch || 0;
+      const back = 5.6 + 0.012 * v - this.g * 0.018, q = this.yaw + (this.behind ? Math.PI : 0), cy = Math.cos(q), sn = Math.sin(q), slope = (model.userData.pitch || 0) * (this.behind ? -1 : 1);
       c.position.set(p.x - cy * back, p.y + 1.72 + sy * 0.4 - slope * back, p.z + sn * back); look.set(p.x + cy * 7, p.y + 0.72 + slope * 7, p.z - sn * 7); c.up.set(0, 1, 0); fov = 52 + 13 * Math.min(1, v / 92);
     } else {
       const inside = this.mode === 'cockpit', [ex, ey, ez] = model.userData.eyes[this.mode], body = model.userData.body; body.updateWorldMatrix(true, false);
       body.localToWorld(c.position.set(ex - (inside ? this.g * 0.0006 : 0), ey + sy * (inside ? 1 : 0.5), ez + (inside ? this.lat * 0.0007 : 0)));
-      body.localToWorld(look.set(ex + 10, ey - (inside ? 0.45 : 1.15) + sy * 2, ez - (inside ? car.steer * 7 : 0) + sx)); c.up.set(0, 1, 0).applyQuaternion(model.quaternion); fov = inside ? 66 : 62;
+      if (this.behind) body.localToWorld(c.position.set(ex - (inside ? 1.6 : 0.5), ey + 0.28, ez)); body.localToWorld(look.set(ex + (this.behind ? -10 : 10), ey - (inside ? 0.45 : 1.15) + sy * 2, ez - (inside ? car.steer * 7 : 0) + sx)); c.up.set(0, 1, 0).applyQuaternion(model.quaternion); fov = inside ? 66 : 62;
     }
     c.lookAt(look); c.near = this.mode === 'cockpit' ? 0.05 : 0.15; c.fov = cut ? fov : damp(c.fov, fov, 6, dt); c.updateProjectionMatrix();
   }

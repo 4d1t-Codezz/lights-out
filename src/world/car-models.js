@@ -4,13 +4,23 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { COMPOUNDS } from '../sim/params.js';
+import { patch } from './util.js';
 
 const FILE_FOR_TEAM = {
   McLaren: 'mclaren', 'Red Bull Racing': 'redbull', Audi: 'audi', Mercedes: 'mercedes', Ferrari: 'ferrari',
   Cadillac: 'cadillac', 'Haas F1 Team': 'haas', 'Aston Martin': 'aston', Williams: 'williams',
   Alpine: 'williams', 'Racing Bulls': 'redbull', // no free model yet: repainted relatives (below)
 };
-const REPAINT = { Alpine: { paint: '#1565c8', trim: '#ff6fb5' }, 'Racing Bulls': { paint: '#f3f4f6', trim: '#2246e6' } };
+// Repainted relatives. The colour is worked out from the position on the car, in metres: p.x forward, p.y up, p.z to the side.
+const REPAINT = {
+  Alpine: { match: /paint|chasis|chassis/, trim: '#ff5fb0', art: `vec3 blue = vec3(0.004, 0.10, 0.50), pink = vec3(0.95, 0.12, 0.42), dark = vec3(0.012);
+    float back = smoothstep(-0.012, 0.012, -p.x - 1.0 + 1.15 * (p.y - 0.45)), nose = smoothstep(-0.01, 0.01, p.x - 2.35 - 0.6 * abs(p.z)), line = smoothstep(0.012, 0.0, abs(-p.x - 0.9 + 1.15 * (p.y - 0.45)) - 0.02);
+    vec3 c = mix(blue, pink, max(back, nose)); c = mix(c, vec3(0.9), line); c = mix(dark, c, smoothstep(0.17, 0.19, p.y + 0.02 * p.x));` },
+  'Racing Bulls': { match: /paint/, trim: '#2246e6', art: `vec3 white = vec3(0.86, 0.87, 0.89), blue = vec3(0.01, 0.055, 0.72), red = vec3(0.75, 0.01, 0.02);
+    float back = smoothstep(-0.012, 0.012, -p.x - 1.15 + 1.3 * (p.y - 0.45)), line = smoothstep(0.012, 0.0, abs(-p.x - 1.05 + 1.3 * (p.y - 0.45)) - 0.022), top = smoothstep(0.012, 0.0, abs(p.z) - 0.05) * step(1.0, p.x);
+    vec3 c = mix(white, blue, max(back, top)); c = mix(c, red, line);` },
+};
 const WHEEL = /wheel_hub|sidewall|discs|tyre|tire|rim/i;
 
 // The rain light on the crash structure and the two strips on the rear-wing endplates; they flash while harvesting.
@@ -92,7 +102,7 @@ function repaint(obj, scheme) {
     if (!o.isMesh) return;
     const n = (o.material?.name || '').toLowerCase();
     if (/decal|number|_color/.test(n)) { o.visible = false; return; }
-    if (/paint/.test(n)) { o.material = o.material.clone(); o.material.map = null; o.material.color.set(scheme.paint); }
+    if (scheme.match.test(n)) { const m = (o.material = new THREE.MeshPhysicalMaterial({ name: o.material.name, roughness: 0.34, metalness: 0.1, clearcoat: 0.6, clearcoatRoughness: 0.2, side: o.material.side })); patch(m, 'art' + scheme.trim, { vertHead: 'varying vec3 vCar;', vert: { begin_vertex: '@\nvCar = position;' }, fragHead: 'varying vec3 vCar;', frag: { map_fragment: `vec3 p = vCar; ${scheme.art} diffuseColor.rgb = c;` } }); }
     else if (/detail/.test(n)) { o.material = o.material.clone(); o.material.map = null; o.material.color.set(scheme.trim); }
   });
 }
@@ -109,29 +119,73 @@ const KEY = ['FL', 'FR', 'RL', 'RR'], KERB = 0.055;
 // How far a wheel is lifted by the kerb it is standing on.
 function kerbLift(w, L) { const left = w.d > 0, over = left ? w.d - L.wl : -w.d - L.wr, k = left ? L.kl : L.kr; return over > 0 && over < k ? KERB * Math.min(1, over / k + 0.1) : 0; }
 
-// Loads one team's car and lines its axles up with the physics car. userData.update(car) poses it from the simulation.
-export async function loadCar(base, team, P) {
-  const gltf = await loader.loadAsync(`${base}cars/${FILE_FOR_TEAM[team]}.glb`), root = splitWheels(flatten(gltf.scene)), g = new THREE.Group(), body = new THREE.Group(), pivots = {}, discs = {};
+// Moves the triangles of some separate parts (picked by their size and place) out of the body into their own group, so they can move.
+function cutOut(body, box, pick, mat = null) {
+  const out = new THREE.Group(), c = new THREE.Vector3(), B = new THREE.Box3(...box.map((v) => new THREE.Vector3(...v)));
+  for (const m of [...body.children]) {
+    if (!m.isMesh || (mat && !mat.test(m.material?.name || ''))) continue; const g = m.geometry.index ? m.geometry : null, pos = m.geometry.attributes.position, idx = g ? g.index.array : Uint32Array.from({ length: pos.count }, (_, i) => i), near = [];
+    for (let t = 0; t < idx.length; t += 3) { c.set(0, 0, 0); for (let q = 0; q < 3; q++) c.add(_v.fromBufferAttribute(pos, idx[t + q])); if (B.containsPoint(c.divideScalar(3))) near.push(t); } if (!near.length) continue;
+    const id = new Map(), par = [], find = (a) => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; }, w = (i) => { const k = `${Math.round(pos.getX(i) * 500)},${Math.round(pos.getY(i) * 500)},${Math.round(pos.getZ(i) * 500)}`; let v = id.get(k); if (v === undefined) { v = par.length; id.set(k, v); par.push(v); } return v; };
+    for (const t of near) { const a = find(w(idx[t])); par[find(w(idx[t + 1]))] = a; par[find(w(idx[t + 2]))] = a; }
+    const parts = new Map(); for (const t of near) { const r = find(w(idx[t])); let p = parts.get(r); if (!p) parts.set(r, (p = { t: [], b: new THREE.Box3() })); p.t.push(t); for (let q = 0; q < 3; q++) p.b.expandByPoint(_v.fromBufferAttribute(pos, idx[t + q])); }
+    const take = new Set(); for (const p of parts.values()) if (pick(p.b)) for (const t of p.t) take.add(t); if (!take.size) continue;
+    const a = [], b = []; for (let t = 0; t < idx.length; t += 3) (take.has(t) ? a : b).push(idx[t], idx[t + 1], idx[t + 2]); const part = m.geometry.clone(); part.setIndex(a); out.add(new THREE.Mesh(part, m.material)); m.geometry = m.geometry.clone(); m.geometry.setIndex(b);
+  }
+  return out;
+}
+const _v = new THREE.Vector3(), V3 = THREE.Vector3;
+// puts a cut-out group on a hinge
+function hinge(g, at) { const h = new THREE.Group(); h.position.copy(at); for (const m of g.children) { m.geometry.deleteAttribute('tangent'); m.geometry.translate(-at.x, -at.y, -at.z); m.castShadow = true; } h.add(g); return h; }
+
+// The driver: helmet, visor, shoulders, and hands on the wheel.
+function driver(color) {
+  const g = new THREE.Group(), shell = new THREE.MeshPhysicalMaterial({ color, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.08 }), dark = new THREE.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 0.12, metalness: 0.5 }), suit = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.5), roughness: 0.85 }), white = new THREE.MeshStandardMaterial({ color: 0xe8e8ea, roughness: 0.4 });
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+  const head = add(new THREE.SphereGeometry(0.135, 28, 20), shell, 0, 0, 0); head.scale.set(1.12, 1.06, 0.98); const chin = add(new THREE.SphereGeometry(0.1, 20, 14), shell, 0.055, -0.065, 0); chin.scale.set(1.05, 0.8, 0.98);
+  const visor = add(new THREE.SphereGeometry(0.138, 28, 14, -1.15 + Math.PI, 2.3, 1.22, 0.5), dark, 0.002, 0.004, 0); visor.scale.set(1.13, 1.06, 1); const band = add(new THREE.TorusGeometry(0.1365, 0.006, 8, 40), white, 0, 0.055, 0); band.rotation.x = Math.PI / 2; band.scale.set(1.04, 0.95, 1);
+  const sh = add(new THREE.CapsuleGeometry(0.1, 0.24, 6, 14), suit, -0.03, -0.22, 0); sh.rotation.x = Math.PI / 2; return g;
+}
+
+const templates = new Map(), texOf = {};
+// Loads one team's car once and lines its axles up with the physics car. lod: the light version used for other cars.
+async function template(base, team, P, lod) {
+  const gltf = await loader.loadAsync(`${base}cars/${FILE_FOR_TEAM[team]}${lod ? '-lod' : ''}.glb`), root = splitWheels(flatten(gltf.scene)), body = new THREE.Group(), pivots = {};
   if (REPAINT[team]) repaint(root, REPAINT[team]);
   for (const o of [...root.children]) if (o.name.startsWith('pivot_')) pivots[o.name.slice(6)] = o; else body.add(o);
   const fx = (pivots.FL.position.x + pivots.FR.position.x) / 2, rx = (pivots.RL.position.x + pivots.RR.position.x) / 2, dx = (P.wheelbase * (1 - 2 * P.frontWeight) - fx - rx) / 2; // centre the model's axles on the car's
-  for (const o of body.children) o.geometry.translate(dx, 0, 0);
-  for (const [k, o] of Object.entries(pivots)) {
-    o.position.x += dx; o.userData.y = o.position.y; discs[k] = new THREE.MeshStandardMaterial({ color: 0x2a2220, emissive: 0xff4a10, emissiveIntensity: 0, metalness: 0.6, roughness: 0.4 });
-    o.traverse((q) => { if (q.isMesh && /discs/i.test(q.material?.name || '')) q.material = discs[k]; }); g.add(o);
+  for (const o of body.children) o.geometry.translate(dx, 0, 0); for (const o of Object.values(pivots)) o.position.x += dx;
+  const box = new THREE.Box3().setFromObject(body), eyes = { cockpit: [0.25, 0.84, 0] };
+  let top = -1, tx = 0, n = 0; const each = (fn) => body.traverse((o) => { if (!o.isMesh) return; const q = o.geometry.attributes.position; for (let i = 0; i < q.count; i++) if (q.getX(i) < 0.4 && q.getX(i) > -1.4) fn(q.getX(i), q.getY(i)); }); each((x, y) => { top = Math.max(top, y); }); each((x, y) => { if (y > top - 0.05) { tx += x; n++; } }); eyes.tcam = [tx / n + 0.12, top + 0.02, 0]; // the T-cam pod is the highest thing on the car
+  // parts that move: the rear wing's flap, the front wing's upper flaps and the steering wheel
+  const sz = new V3(), find = (b) => { b.getSize(sz); return sz; }, x0 = box.min.x, x1 = box.max.x;
+  const rear = cutOut(body, [[x0 - 0.1, 0.7, -0.6], [x0 + 0.75, 1.05, 0.6]], (b) => { const s = find(b); return s.z > 0.6 && s.x < 0.34 && b.min.y > 0.79 && s.y < 0.16; });
+  const front = cutOut(body, [[x1 - 0.75, 0.12, -1.0], [x1 + 0.05, 0.36, 1.0]], (b) => { const s = find(b); return s.z > 0.35 && s.x < 0.42 && b.min.y > 0.17 && b.max.x < x1 - 0.12; });
+  const wheel = cutOut(body, [[0.5, 0.42, -0.24], [1.0, 0.78, 0.24]], (b) => { const s = find(b); return s.z < 0.36 && s.x < 0.3 && s.y < 0.32; }, /sw[_ ]|_sw|steeringwheel|lcd|clearled|indicator|kers|^black$/i);
+  const parts = {}; for (const [k, g] of Object.entries({ rear, front, wheel })) { if (!g.children.length) continue; const b = new THREE.Box3().setFromObject(g); parts[k] = hinge(g, k === 'wheel' ? b.getCenter(new V3()) : new V3(b.min.x + 0.02, b.min.y + 0.02, 0)); body.add(parts[k]); } if (parts.wheel) parts.wheel.userData.wheel = true;
+  if (lod) { for (const o of [...body.children]) if (o.isMesh) { if (/lcd|clearled|indicator|sw_|_sw|kers|chrome|cinture|glass|cockpit_metal|mirror_right/i.test(o.material?.name || '')) body.remove(o); else o.castShadow = /paint|carbon|chas|color/i.test(o.material?.name || ''); } if (parts.wheel) body.remove(parts.wheel); }
+  for (const [k, o] of Object.entries(parts)) o.name = 'part_' + k; return { body, pivots, box, eyes, wheelbase: fx - rx, parts: Object.keys(parts) };
+}
+
+export async function loadCar(base, team, P, { lod = false, color = '#ddd' } = {}) {
+  const key = team + lod; if (!templates.has(key)) templates.set(key, template(base, team, P, lod)); const T = await templates.get(key), g = new THREE.Group(), body = T.body.clone(), pivots = {}, discs = {}, bands = {}, part = (k) => body.getObjectByName('part_' + k);
+  for (const [k, src] of Object.entries(T.pivots)) {
+    const o = (pivots[k] = src.clone()); o.userData = { y: src.position.y }; discs[k] = new THREE.MeshStandardMaterial({ color: 0x2a2220, emissive: 0xff4a10, emissiveIntensity: 0, metalness: 0.6, roughness: 0.4 });
+    const b = new THREE.Box3(); o.traverse((q) => { if (!q.isMesh) return; if (/discs/i.test(q.material?.name || '')) q.material = discs[k]; q.geometry.boundingBox || q.geometry.computeBoundingBox(); b.union(q.geometry.boundingBox); q.castShadow = /tyre|tire|sidewall/i.test(q.material?.name || ''); });
+    const side = k[1] === 'L' ? -1 : 1, ring = (bands[k] = new THREE.Mesh(texOf.band ||= new THREE.RingGeometry(0.262, 0.279, 56), new THREE.MeshStandardMaterial({ color: 0xe8202a, roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }))); ring.position.z = side > 0 ? b.max.z + 0.002 : b.min.z - 0.002; o.children[0].add(ring); g.add(o); // the compound's colour on the sidewall
   }
-  const box = new THREE.Box3().setFromObject(body), rain = addRearLights(body, box.min.x + 0.06, 0.95); g.add(body, contactShadow()); g.rotation.order = 'YZX';
-  g.userData = { body, pivots, box, wheelbase: fx - rx, eyes: { cockpit: [-0.02, 0.86, 0], tcam: [-0.62, 1.08, 0] } };
-  let top = -1, tx = 0, n = 0; body.traverse((o) => { if (!o.isMesh) return; const q = o.geometry.attributes.position; for (let i = 0; i < q.count; i++) if (q.getX(i) < 0.4 && q.getX(i) > -1.4) top = Math.max(top, q.getY(i)); }); // the T-cam pod is the highest thing on the car
-  body.traverse((o) => { if (!o.isMesh) return; const q = o.geometry.attributes.position; for (let i = 0; i < q.count; i++) if (q.getY(i) > top - 0.05 && q.getX(i) < 0.4 && q.getX(i) > -1.4) { tx += q.getX(i); n++; } }); g.userData.eyes.tcam = [tx / n + 0.12, top + 0.02, 0]; g.userData.eyes.cockpit = [0.25, 0.84, 0];
-  let heave = 0, pitch = 0, roll = 0;
-  g.userData.update = (car, dt, time) => {
+  const man = driver(color); man.position.set(0.2, 0.74, 0); body.add(man); const rain = addRearLights(body, T.box.min.x + 0.06, 0.95); g.add(body, contactShadow()); g.rotation.order = 'YZX';
+  const rear = part('rear'), front = part('front'), wheel = part('wheel'); if (wheel) { wheel.rotation.order = 'ZXY'; const glove = new THREE.MeshStandardMaterial({ color: 0x16171a, roughness: 0.8 }), sleeve = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.55), roughness: 0.9 }); wheel.userData.hands = [-1, 1].map((s) => { const h = new THREE.Group(), p = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.055, 6, 12), glove); p.rotation.x = 0.25 * s; for (let f = 0; f < 4; f++) { const q = new THREE.Mesh(new THREE.CapsuleGeometry(0.0105, 0.03, 4, 8), glove); q.position.set(0.026, 0.034 - f * 0.022, -s * 0.012); q.rotation.x = Math.PI / 2; h.add(q); } const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.26, 6, 12), sleeve); arm.position.set(-0.16, -0.075, s * 0.03); arm.rotation.z = Math.PI / 2 - 0.42; h.add(p, arm); h.position.set(-0.02, 0, s * 0.128); wheel.add(h); return h; }); }
+  g.userData = { team, body, pivots, bands, rain, discs, driver: man, box: T.box, wheelbase: T.wheelbase, eyes: T.eyes, parts: T.parts };
+  let heave = 0, pitch = 0, roll = 0, lift = 0, comp = null;
+  g.userData.update = (car, dt, time, jack = 0) => {
     const L = car.loc, ex = car.acc || 0, c = Math.cos(car.hd), s = Math.sin(car.hd), along = c * L.tx + s * L.ty, across = -s * L.tx + c * L.ty; // ex carries the pose on to the exact frame time
     g.position.set(car.x + (car.u * c - car.v * s) * ex, car.z + car.u * along * L.slope * ex, -(car.y + (car.u * s + car.v * c) * ex)); g.rotation.set(-Math.atan(L.slope * across), car.hd + car.r * ex, Math.atan(L.slope * along)); g.userData.pitch = L.slope * along;
-    const up = car.w.map((w) => kerbLift(w, L) + Math.abs(w.bump) * 0.04), k = 1 - Math.exp(-18 * dt), low = 0.000002 * car.speed * car.speed; // stiff springs: an F1 car barely leans
-    heave += ((up[0] + up[1] + up[2] + up[3]) / 4 - low - heave) * k; pitch += ((up[0] + up[1] - up[2] - up[3]) / (2 * P.wheelbase) + car.ax * 0.00028 - pitch) * k; roll += ((up[0] + up[2] - up[1] - up[3]) / 3.2 + car.ay * 0.00022 - roll) * k;
-    body.position.y = heave; body.rotation.set(roll, 0, pitch);
-    KEY.forEach((q, i) => { const w = car.w[i], o = pivots[q]; o.position.y = o.userData.y + up[i]; o.rotation.y = w.front ? w.steer : 0; o.children[0].rotation.z = -w.rot; discs[q].emissiveIntensity = Math.max(0, Math.min(5, (w.brakeT - 520) / 110)); });
+    const up = car.w.map((w) => (car.inPit ? 0 : kerbLift(w, L)) + Math.abs(w.bump) * 0.04), k = 1 - Math.exp(-18 * dt), low = 0.000002 * car.speed * car.speed; // stiff springs: an F1 car barely leans
+    heave += ((up[0] + up[1] + up[2] + up[3]) / 4 - low - heave) * k; pitch += ((up[0] + up[1] - up[2] - up[3]) / (2 * P.wheelbase) + car.ax * 0.00028 - pitch) * k; roll += ((up[0] + up[2] - up[1] - up[3]) / 3.2 + car.ay * 0.00022 - roll) * k; lift += (jack - lift) * Math.min(1, dt * 30);
+    body.position.y = heave + lift; body.rotation.set(roll, 0, pitch);
+    KEY.forEach((q, i) => { const w = car.w[i], o = pivots[q]; o.position.y = o.userData.y + up[i] + lift; o.rotation.y = w.front ? w.steer : 0; o.children[0].rotation.z = -w.rot; discs[q].emissiveIntensity = Math.max(0, Math.min(5, (w.brakeT - 520) / 110)); });
+    if (comp !== car.compound) { comp = car.compound; for (const b of Object.values(bands)) b.material.color.set(COMPOUNDS[comp].color); }
+    if (rear) rear.rotation.z = -0.5 * car.aero; if (front) front.rotation.z = -0.26 * car.aero; if (wheel) wheel.rotation.x = -car.steer * 5.5; man.rotation.set(car.ay * 0.004, car.steer * 0.5, -0.05 + car.ax * 0.0016);
     rain.emissiveIntensity = car.ersKw < -20 && (time * 8) % 1 < 0.5 ? 6 : 0;
   };
   return g;

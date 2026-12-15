@@ -16,8 +16,12 @@
   },
   "devDependencies": {
     "@fontsource/titillium-web": "^5.3.1",
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "electron": "^45.2.1",
     "electron-builder": "^26.18.0",
+    "meshoptimizer": "^1.3.0",
     "playwright-core": "^1.50.0",
     "three": "^0.187.0",
     "vite": "^8.4.2"
@@ -51,5 +55,8 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Lights Out"
     }
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.118.0"
   }
 }
