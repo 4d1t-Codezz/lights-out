@@ -34,10 +34,23 @@ hsv = cv2.cvtColor(np.clip(rgb, 0, 255).astype(np.uint8), cv2.COLOR_BGR2HSV).ast
 K = np.full((gh, gw), 4, np.uint8); K[((V < 92) & (S < 95)) | (V < 36)] = 0; K[(H > 92) & (H < 125) & (S > 70) & (V > 55)] = 1; K[(H > 32) & (H < 92) & (S > 60) & (V < 130) & (V >= 36)] = 2; K[(H > 14) & (H < 36) & (S > 18) & (V > 205)] = 3
 K = np.stack([gaussian_filter((K == v).astype(np.float32), 1.6) for v in range(5)]).argmax(0).astype(np.uint8)
 near = cv2.resize(keep, (gw, gh), interpolation=cv2.INTER_AREA) > 0; K[near & (K > 1)] = 0  # gantry and shadow marks on the track
-open(f'{c.out}/ground.bin', 'wb').write(gzip.compress(K[::1].tobytes() + np.clip(np.round(sdf * 8 + 128), 0, 255).astype(np.uint8).tobytes(), 9))
+# ---- distance from the road edge (negative on the road), so the ground can stop exactly where the road mesh starts
+def rail(d, up=8):
+    u = np.arange(N * up) / up; i = u.astype(int); f = (u - i)[:, None]; P = C[:, :2] + n * d[:, None]; return P[i] * (1 - f) + P[(i + 1) % N] * f
+road = np.zeros_like(op); EL, ER = C[:, :2] + n * wl[:, None], C[:, :2] - n * wr[:, None]
+for i in range(N):
+    j = (i + 1) % N; cv2.fillConvexPoly(road, px(np.array([C[i, :2], C[j, :2], EL[j], EL[i]])), 1, cv2.LINE_8, 4); cv2.fillConvexPoly(road, px(np.array([C[i, :2], C[j, :2], ER[j], ER[i]])), 1, cv2.LINE_8, 4)
+E = cKDTree(np.vstack([rail(wl), rail(-wr)])); g2 = np.stack([gx.ravel(), gy.ravel()], 1); de, _ = E.query(g2, k=1, distance_upper_bound=10, workers=-1); de = np.where(np.isfinite(de), de, 10).reshape(gh, gw)
+inside = road.reshape(gh, SS, gw, SS).mean((1, 3)) > .5; rd = np.where(inside, -de, de)
+open(f'{c.out}/ground.bin', 'wb').write(gzip.compress(K[::1].tobytes() + np.clip(np.round(sdf * 8 + 128), 0, 255).astype(np.uint8).tobytes() + np.clip(np.round(rd * 16 + 128), 0, 255).astype(np.uint8).tobytes(), 9))
 # ---- terrain height: follow the track nearby, blend to a smooth base further out
 TG = 4.; ext = 700; tx0, ty0 = x0 - ext, y0 - ext; tw, th = int((x1 - x0 + 2 * ext) / TG) + 1, int((y1 - y0 + 2 * ext) / TG) + 1; X, Y = np.meshgrid(tx0 + np.arange(tw) * TG, ty0 + np.arange(th) * TG)
 tree = cKDTree(C); pts = np.stack([X.ravel(), Y.ravel()], 1); dist, idx = tree.query(pts, k=24); w = 1 / (dist + 1.5) ** 3; T = ((z[idx] * w).sum(1) / w.sum(1)).reshape(th, tw); D = dist[:, 0].reshape(th, tw)
+# close to the road the ground is exactly at road height, so wheels never float or sink
+i0 = idx[:, 0]; best = np.full(len(pts), 1e9); zz = np.zeros(len(pts))
+for a, b_ in ((i0, (i0 + 1) % N), ((i0 - 1) % N, i0)):
+    A, B = C[a, :2], C[b_, :2]; e = B - A; f = np.clip(((pts - A) * e).sum(1) / (e * e).sum(1), 0, 1); q_ = np.hypot(*(pts - A - e * f[:, None]).T); zz = np.where(q_ < best, z[a] * (1 - f) + z[b_] * f, zz); best = np.minimum(best, q_)
+zz = zz.reshape(th, tw); k_ = np.clip((D - 22) / 25, 0, 1); T = zz * (1 - k_) + T * k_
 far = np.median(z) - .6; b = np.clip((D - 45) / 160, 0, 1); b = b * b * (3 - 2 * b); T = T * (1 - b) + far * b
 for s in (2, 4): T = np.where(D > 25, gaussian_filter(T, s) * np.clip((D - 25) / 40, 0, 1) + T * (1 - np.clip((D - 25) / 40, 0, 1)), T)
 np.round(T * 100).astype('<i2').tofile(f'{c.out}/terrain.bin')
@@ -45,7 +58,7 @@ r = lambda a, p=3: [round(float(v), p) for v in a]
 kc = {'L': q['kerbL'], 'R': q['kerbR']}; sec = [(s - cfg['finishS']) % L for s in cfg['sectors']]
 json.dump(dict(id=c.id, name=cfg['name'], event=cfg['event'], officialLength=cfg['officialLength'], length=round(L, 2), n=N, step=h, x=r(C[:, 0]), y=r(C[:, 1]), z=r(z), wl=r(wl), wr=r(wr), kerbL=r(kc['L'], 2), kerbR=r(kc['R'], 2), line=r(line),
     startS=round((cfg['startS'] - cfg['finishS']) % L, 1), slot=dict(s=round((cfg['firstSlot']['s'] - cfg['finishS']) % L, 1), side=cfg['firstSlot']['side']), sectors=r(sec, 1), gantries=cfg.get('gantries', []), modes=cfg.get('straightMode', []),
-    walls=[r(P.ravel(), 2) for P in walls], ground=dict(x0=x0, y0=y0, w=gw, h=gh, g=G), terrain=dict(x0=tx0, y0=ty0, w=tw, h=th, g=TG), lat0=c.lat0, lon0=c.lon0, utc=cfg['utcOffset']), open(f'{c.out}/track.json', 'w'), separators=(',', ':'))
+    farZ=round(float(far), 2), walls=[r(P.ravel(), 2) for P in walls], ground=dict(x0=x0, y0=y0, w=gw, h=gh, g=G), terrain=dict(x0=tx0, y0=ty0, w=tw, h=th, g=TG), lat0=c.lat0, lon0=c.lon0, utc=cfg['utcOffset']), open(f'{c.out}/track.json', 'w'), separators=(',', ':'))
 # ---- satellite, cropped to the ground grid at full resolution, plus a wider low-resolution version
 RES = .3; W_, H_ = int((x1 - x0) / RES), int((y1 - y0) / RES); X, Y = np.meshgrid(x0 + (np.arange(W_) + .5) * RES, y1 - (np.arange(H_) + .5) * RES); sx, sy = c.m2px(X, Y)
 cv2.imwrite(f'{c.out}/sat.jpg', cv2.remap(im, sx.astype(np.float32) - .5, sy.astype(np.float32) - .5, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE), [cv2.IMWRITE_JPEG_QUALITY, 88])

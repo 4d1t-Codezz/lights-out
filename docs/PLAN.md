@@ -9,6 +9,13 @@ An F1 driving sim: real 2026 cars, real behaviour, real circuits. 60 fps or bett
 4. Menu pages and car select with a live 3D preview.
 5. The rest of the 2026 calendar.
 
+### Known gaps after stage 1
+- Williams and Haas: the cockpit camera sits inside part of the car. Alpine's repaint does not show (it looks like a Williams). Fix with car select.
+- The active-aero flaps don't move on the model yet; the physics does change.
+- Kerb colours at Yas Marina were chosen by eye and not confirmed by a source.
+- `scripts/track/1_fetch.py` doesn't fetch the OpenF1 laps or buildings yet; needed before stage 5.
+- The car has no reverse gear. R puts it back on the track.
+
 ## How it fits together
 | Part | Where | Notes |
 |---|---|---|

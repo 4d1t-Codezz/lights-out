@@ -1,0 +1,57 @@
+// Small shared helpers. Ground coordinates (x east, y north, z up, metres) map to three.js as (x, z, -y).
+import * as THREE from 'three';
+
+export const W = (x, y, z = 0) => new THREE.Vector3(x, z, -y);
+export const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const rng = (seed) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+export function canvasTexture(w, h, draw, { repeat, srgb = true, wrap = true } = {}) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; if (repeat) t.repeat.set(...repeat);
+  t.anisotropy = 16; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const loader = new THREE.TextureLoader();
+export function loadTexture(url, { srgb = false, wrap = true } = {}) {
+  const t = loader.load(url); if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+export function geometry(pos, idx, extra = {}) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  for (const [k, [arr, n]] of Object.entries(extra)) g.setAttribute(k, new THREE.Float32BufferAttribute(arr, n));
+  if (idx) g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+// Adds code to a built-in material: declarations, and replacements for named shader chunks.
+export function patch(mat, key, { uniforms = {}, vertHead = '', vert = {}, fragHead = '', frag = {} }) {
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey?.() ?? '';
+  mat.onBeforeCompile = (sh, r) => {
+    prev?.call(mat, sh, r); Object.assign(sh.uniforms, uniforms);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${vertHead}`); for (const [k, v] of Object.entries(vert)) sh.vertexShader = sh.vertexShader.replace(`#include <${k}>`, v.replace('@', `#include <${k}>`));
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${fragHead}`); for (const [k, v] of Object.entries(frag)) sh.fragmentShader = sh.fragmentShader.replace(`#include <${k}>`, v.replace('@', `#include <${k}>`));
+  };
+  mat.customProgramCacheKey = () => prevKey + key; return mat;
+}
+export const NOISE = `
+  float nHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float nNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(nHash(i), nHash(i + vec2(1, 0)), f.x), mix(nHash(i + vec2(0, 1)), nHash(i + vec2(1, 1)), f.x), f.y); }`;
+
+// After dark only the circuit is lit: a mask (bright near the track, pools under the lights, dark further out)
+// scales the light reaching every material that asks for it.
+export function makeFloodMask(track, poles) {
+  const pad = 420, x0 = Math.min(...track.x) - pad, z0 = -Math.max(...track.y) - pad, size = Math.max(Math.max(...track.x) - x0, -Math.min(...track.y) - z0) + pad, S = 2048, k = S / size;
+  const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, S, S); g.globalCompositeOperation = 'lighter';
+  const blob = (x, z, r, a) => { const X = (x - x0) * k, Z = (z - z0) * k, gr = g.createRadialGradient(X, Z, 0, X, Z, r * k); gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(0.5, `rgba(255,255,255,${a * 0.6})`); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(X - r * k, Z - r * k, 2 * r * k, 2 * r * k); };
+  for (let i = 0; i < track.n; i += 6) blob(track.x[i], -track.y[i], 65, 0.1); for (const p of poles) blob(p.x, p.z, 34, 0.16);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.NoColorSpace; tex.flipY = false;
+  return { uFloodMask: { value: tex }, uFloodBox: { value: new THREE.Vector3(x0, z0, size) }, uNight: { value: 0 } };
+}
+export const flooded = (mat, flood, floor = 0.05) => patch(mat, 'flood' + floor, {
+  uniforms: flood, vertHead: 'varying vec2 vFloodXZ;',
+  vert: { project_vertex: `@
+    vec4 floodW = vec4(transformed, 1.0);
+    #ifdef USE_INSTANCING
+      floodW = instanceMatrix * floodW;
+    #endif
+    vFloodXZ = (modelMatrix * floodW).xz;` },
+  fragHead: 'varying vec2 vFloodXZ; uniform sampler2D uFloodMask; uniform vec3 uFloodBox; uniform float uNight;',
+  frag: { opaque_fragment: `outgoingLight *= mix(1.0, clamp(texture2D(uFloodMask, (vFloodXZ - uFloodBox.xy) / uFloodBox.z).r * 1.35, ${floor.toFixed(3)}, 1.0), uNight);\n@` },
+});

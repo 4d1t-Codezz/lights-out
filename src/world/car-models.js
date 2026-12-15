@@ -4,7 +4,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { addRearLights } from './cars.js';
 
 const FILE_FOR_TEAM = {
   McLaren: 'mclaren', 'Red Bull Racing': 'redbull', Audi: 'audi', Mercedes: 'mercedes', Ferrari: 'ferrari',
@@ -13,7 +12,13 @@ const FILE_FOR_TEAM = {
 };
 const REPAINT = { Alpine: { paint: '#1565c8', trim: '#ff6fb5' }, 'Racing Bulls': { paint: '#f3f4f6', trim: '#2246e6' } };
 const WHEEL = /wheel_hub|sidewall|discs|tyre|tire|rim/i;
-const LOD_DISTANCE = 140;
+
+// The rain light on the crash structure and the two strips on the rear-wing endplates; they flash while harvesting.
+function addRearLights(car, rearX, wingTopY) {
+  const mat = new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff1208, emissiveIntensity: 0 });
+  for (const [w, h, d, y, z] of [[0.03, 0.07, 0.16, 0.45, 0], [0.03, 0.22, 0.025, wingTopY - 0.2, 0.53], [0.03, 0.22, 0.025, wingTopY - 0.2, -0.53]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(rearX, y, z); car.add(m); }
+  return mat;
+}
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
@@ -80,17 +85,7 @@ function splitWheels(root) {
   return root;
 }
 
-export async function loadCarModels(base, teams, onProgress) {
-  const files = [...new Set(teams.map((t) => FILE_FOR_TEAM[t]).filter(Boolean))];
-  const templates = {};
-  let done = 0;
-  await Promise.all(files.map(async (f) => {
-    const [hi, lo] = await Promise.all([loader.loadAsync(`${base}cars/${f}.glb`), loader.loadAsync(`${base}cars/${f}-lod.glb`)]);
-    templates[f] = { hi: splitWheels(flatten(hi.scene)), lo: flatten(lo.scene) };
-    onProgress?.(++done / files.length);
-  }));
-  return templates;
-}
+export const TEAMS = Object.keys(FILE_FOR_TEAM);
 
 function repaint(obj, scheme) {
   obj.traverse((o) => {
@@ -102,23 +97,42 @@ function repaint(obj, scheme) {
   });
 }
 
-// Puts the real model for this driver's team into an existing car group (replacing the stand-in).
-export function fitCar(car, driver, templates) {
-  const t = templates[FILE_FOR_TEAM[driver.team]];
-  if (!t) return false;
-  const hi = t.hi.clone(true), lo = t.lo.clone(true);
-  if (REPAINT[driver.team]) { repaint(hi, REPAINT[driver.team]); repaint(lo, REPAINT[driver.team]); }
-  // Each car gets its own brake-disc material so discs can glow independently.
-  const discMat = new THREE.MeshStandardMaterial({ color: 0x2a2220, emissive: 0xff4a10, emissiveIntensity: 0, metalness: 0.6, roughness: 0.4 });
-  const wheels = [], steer = [];
-  hi.traverse((o) => {
-    if (o.name.startsWith('spin_')) wheels.push(o);
-    if (o.name.startsWith('pivot_') && o.userData.front) steer.push(o);
-    if (o.isMesh && /discs/i.test(o.material?.name || '')) o.material = discMat;
-  });
-  const lod = new THREE.LOD(); lod.addLevel(hi, 0); lod.addLevel(lo, LOD_DISTANCE);
-  car.clear(); car.add(lod);
-  const box = new THREE.Box3().setFromObject(hi);
-  car.userData = { wheels, steer, discMat, model: true, rearLight: addRearLights(car, box.min.x + 0.06, 0.95) };
-  return true;
+// Soft darkness under the floor, which the key-light shadow alone doesn't give.
+function contactShadow() {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 64, 2, 32, 64, 31);
+  gr.addColorStop(0, 'rgba(0,0,0,0.85)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.setTransform(1, 0, 0, 2, 0, -64); g.fillStyle = gr; g.fillRect(0, 0, 64, 128);
+  const geo = new THREE.PlaneGeometry(2.5, 6); geo.rotateX(-Math.PI / 2); geo.rotateY(Math.PI / 2); geo.translate(0.2, 0.025, 0);
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -12 })); m.renderOrder = 1; return m;
+}
+
+const KEY = ['FL', 'FR', 'RL', 'RR'], KERB = 0.055;
+// How far a wheel is lifted by the kerb it is standing on.
+function kerbLift(w, L) { const left = w.d > 0, over = left ? w.d - L.wl : -w.d - L.wr, k = left ? L.kl : L.kr; return over > 0 && over < k ? KERB * Math.min(1, over / k + 0.1) : 0; }
+
+// Loads one team's car and lines its axles up with the physics car. userData.update(car) poses it from the simulation.
+export async function loadCar(base, team, P) {
+  const gltf = await loader.loadAsync(`${base}cars/${FILE_FOR_TEAM[team]}.glb`), root = splitWheels(flatten(gltf.scene)), g = new THREE.Group(), body = new THREE.Group(), pivots = {}, discs = {};
+  if (REPAINT[team]) repaint(root, REPAINT[team]);
+  for (const o of [...root.children]) if (o.name.startsWith('pivot_')) pivots[o.name.slice(6)] = o; else body.add(o);
+  const fx = (pivots.FL.position.x + pivots.FR.position.x) / 2, rx = (pivots.RL.position.x + pivots.RR.position.x) / 2, dx = (P.wheelbase * (1 - 2 * P.frontWeight) - fx - rx) / 2; // centre the model's axles on the car's
+  for (const o of body.children) o.geometry.translate(dx, 0, 0);
+  for (const [k, o] of Object.entries(pivots)) {
+    o.position.x += dx; o.userData.y = o.position.y; discs[k] = new THREE.MeshStandardMaterial({ color: 0x2a2220, emissive: 0xff4a10, emissiveIntensity: 0, metalness: 0.6, roughness: 0.4 });
+    o.traverse((q) => { if (q.isMesh && /discs/i.test(q.material?.name || '')) q.material = discs[k]; }); g.add(o);
+  }
+  const box = new THREE.Box3().setFromObject(body), rain = addRearLights(body, box.min.x + 0.06, 0.95); g.add(body, contactShadow()); g.rotation.order = 'YZX';
+  g.userData = { body, pivots, box, wheelbase: fx - rx, eyes: { cockpit: [-0.02, 0.86, 0], tcam: [-0.62, 1.08, 0] } };
+  let top = -1, tx = 0, n = 0; body.traverse((o) => { if (!o.isMesh) return; const q = o.geometry.attributes.position; for (let i = 0; i < q.count; i++) if (q.getX(i) < 0.4 && q.getX(i) > -1.4) top = Math.max(top, q.getY(i)); }); // the T-cam pod is the highest thing on the car
+  body.traverse((o) => { if (!o.isMesh) return; const q = o.geometry.attributes.position; for (let i = 0; i < q.count; i++) if (q.getY(i) > top - 0.05 && q.getX(i) < 0.4 && q.getX(i) > -1.4) { tx += q.getX(i); n++; } }); g.userData.eyes.tcam = [tx / n + 0.12, top + 0.02, 0]; g.userData.eyes.cockpit = [0.25, 0.84, 0];
+  let heave = 0, pitch = 0, roll = 0;
+  g.userData.update = (car, dt, time) => {
+    const L = car.loc, ex = car.acc || 0, c = Math.cos(car.hd), s = Math.sin(car.hd), along = c * L.tx + s * L.ty, across = -s * L.tx + c * L.ty; // ex carries the pose on to the exact frame time
+    g.position.set(car.x + (car.u * c - car.v * s) * ex, car.z + car.u * along * L.slope * ex, -(car.y + (car.u * s + car.v * c) * ex)); g.rotation.set(-Math.atan(L.slope * across), car.hd + car.r * ex, Math.atan(L.slope * along)); g.userData.pitch = L.slope * along;
+    const up = car.w.map((w) => kerbLift(w, L) + Math.abs(w.bump) * 0.04), k = 1 - Math.exp(-18 * dt), low = 0.000002 * car.speed * car.speed; // stiff springs: an F1 car barely leans
+    heave += ((up[0] + up[1] + up[2] + up[3]) / 4 - low - heave) * k; pitch += ((up[0] + up[1] - up[2] - up[3]) / (2 * P.wheelbase) + car.ax * 0.00028 - pitch) * k; roll += ((up[0] + up[2] - up[1] - up[3]) / 3.2 + car.ay * 0.00022 - roll) * k;
+    body.position.y = heave; body.rotation.set(roll, 0, pitch);
+    KEY.forEach((q, i) => { const w = car.w[i], o = pivots[q]; o.position.y = o.userData.y + up[i]; o.rotation.y = w.front ? w.steer : 0; o.children[0].rotation.z = -w.rot; discs[q].emissiveIntensity = Math.max(0, Math.min(5, (w.brakeT - 520) / 110)); });
+    rain.emissiveIntensity = car.ersKw < -20 && (time * 8) % 1 < 0.5 ? 6 : 0;
+  };
+  return g;
 }

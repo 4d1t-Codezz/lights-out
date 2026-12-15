@@ -31,3 +31,12 @@ if not os.path.exists(f'{c.raw}/sat.jpg'):
     im = Image.new('RGB', ((tx1 - tx0 + 1) * 256, (ty1 - ty0 + 1) * 256))
     for t, f in zip(ts, fs): im.paste(Image.open(f), ((t[0] - tx0) * 256, (t[1] - ty0) * 256))
     im.save(f'{c.raw}/sat.jpg', quality=92); json.dump(dict(z=Z, x0=tx0, x1=tx1, y0=ty0, y1=ty1, w=im.width, h=im.height), open(f'{c.raw}/sat.json', 'w'))
+# ---- buildings for the skyline, and a wide low-resolution photo for everything beyond the circuit
+R = c.cfg.get('farRadius', 3600); far = f'{la(-R)},{lo(-R)},{la(R)},{lo(R)}'; mid = (P.min(0) + P.max(0)) / 2
+overpass(f'[out:json][timeout:180];(way[building]({far});way[man_made]({far});way[leisure=stadium]({far}););out tags geom;', f'{c.raw}/buildings_wide.json')
+Z = 16; n = 2 ** Z; cx, cy = mid; a, b = X(lo(cx - R)), X(lo(cx + R)); d, e = Y(la(cy + R)), Y(la(cy - R)); ts = [(x, y) for x in range(a, b + 1) for y in range(d, e + 1)]
+if not os.path.exists(f'{c.raw}/far.jpg'):
+    with cf.ThreadPoolExecutor(8) as ex: fs = list(ex.map(get, ts))
+    im = Image.new('RGB', ((b - a + 1) * 256, (e - d + 1) * 256))
+    for t, f in zip(ts, fs): im.paste(Image.open(f), ((t[0] - a) * 256, (t[1] - d) * 256))
+    im.save(f'{c.raw}/far.jpg', quality=90); json.dump(dict(z=Z, x0=a, y0=d, w=im.width, h=im.height), open(f'{c.raw}/far.json', 'w'))

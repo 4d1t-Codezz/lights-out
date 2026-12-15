@@ -44,7 +44,24 @@ function personGeometry(radial) {
   const nose = new THREE.ConeGeometry(0.018, 0.04, 4); nose.rotateX(Math.PI / 2); nose.translate(0, 0.77, 0.1); parts.push(tag(nose, SKIN, HEAD));
   return mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)));
 }
-let HI = null, LO = null;
+// Seen from across the track a handful of boxes is enough.
+function farGeometry() {
+  const box = (w, h, d, x, y, z, part, rig = 0) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return tag(g, part, rig).toNonIndexed(); };
+  return mergeGeometries([
+    box(0.36, 0.5, 0.2, 0, 0.32, -0.02, SHIRT), box(0.3, 0.14, 0.45, 0, 0.1, 0.2, PANTS), box(0.17, 0.2, 0.19, 0, 0.76, 0, SKIN, HEAD), box(0.19, 0.08, 0.2, 0, 0.87, -0.01, HAIR, HEAD),
+    box(0.08, 0.36, 0.08, 0.23, 0.36, 0.02, SHIRT, LEFT_ARM), box(0.08, 0.36, 0.08, -0.23, 0.36, 0.02, SHIRT, RIGHT_ARM),
+  ]);
+}
+// Across the track: the same person with far fewer faces.
+function midGeometry() {
+  const V3 = (g, x, y, z, part, rig = 0) => { g.translate(x, y, z); const t = tag(g, part, rig); return t.index ? t.toNonIndexed() : t; }, cap = (r, l, sx, sz) => { const g = new THREE.CapsuleGeometry(r, l, 1, 6, 1); g.scale(sx, 1, sz); return g; }, parts = [];
+  parts.push(V3(cap(0.15, 0.36, 1.18, 0.72), 0, 0.33, -0.02, SHIRT), V3(new THREE.IcosahedronGeometry(0.105, 1), 0, 0.77, 0, SKIN, HEAD));
+  const hair = new THREE.SphereGeometry(0.114, 6, 3, 0, Math.PI * 2, 0, Math.PI * 0.5); hair.rotateX(-0.35); parts.push(V3(hair, 0, 0.79, -0.012, HAIR, HEAD));
+  const open = (r, a, b, part, rig) => { const g = new THREE.CylinderGeometry(r, r, a.distanceTo(b), 4, 1, true); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize())); return V3(g, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, part, rig); };
+  for (const s of [1, -1]) { const arm = s > 0 ? LEFT_ARM : RIGHT_ARM; parts.push(open(0.075, V(0.1 * s, 0.09, 0), V(0.11 * s, 0.11, 0.45), PANTS), open(0.06, V(0.11 * s, 0.11, 0.43), V(0.11 * s, -0.36, 0.47), PANTS), open(0.055, V(0.2 * s, 0.52, -0.02), V(0.24 * s, 0.26, 0.06), SHIRT, arm), open(0.045, V(0.24 * s, 0.27, 0.06), V(0.14 * s, 0.19, 0.35), SKIN, arm)); }
+  return mergeGeometries(parts);
+}
+let HI = null, MID = null, LO = null, MAT = null;
 
 const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 const SKINS = ['#f1c7a5', '#e0ac85', '#c68863', '#a86b47', '#8d5524', '#5c3a21', '#f6d3b8', '#d49b74'];
@@ -53,21 +70,8 @@ const CAPS = ['#ff8000', '#1e2a5a', '#dc0000', '#111111', '#ffffff', '#00a19c'];
 const SHIRTS = ['#ff8000', '#ff8000', '#ff8000', '#1e2a5a', '#1e2a5a', '#1e2a5a', '#dc0000', '#dc0000', '#111111', '#111111', '#f4f4f4', '#f4f4f4', '#00a19c', '#5b6770', '#2f4f7f', '#c9b28d', '#7a1f2b', '#2e6b3a', '#e8d84a'];
 const PANTS_C = ['#1e2433', '#2b2f38', '#3b4a63', '#c2b49a', '#111111', '#4a4a4a', '#55606e'];
 
-// Builds the crowd for one stand from seat transforms. Returns an object the stand and the frame loop use.
-export function makeCrowd(seats, timeUniform) {
-  HI ||= personGeometry(8); LO ||= personGeometry(4);
-  const n = seats.length;
-  const attr = (k) => new THREE.InstancedBufferAttribute(new Float32Array(n * k), k);
-  const shirt = attr(3), pants = attr(3), skin = attr(3), hair = attr(3), phase = attr(1);
-  const c = new THREE.Color();
-  for (let i = 0; i < n; i++) {
-    const kandura = Math.random() < 0.08; // local fans in a white kandura and ghutra
-    c.set(kandura ? '#f7f7f2' : pick(SHIRTS)).toArray(shirt.array, i * 3);
-    c.set(kandura ? '#f7f7f2' : pick(PANTS_C)).toArray(pants.array, i * 3);
-    c.set(pick(SKINS)).toArray(skin.array, i * 3);
-    c.set(kandura ? '#f2f2f2' : Math.random() < 0.3 ? pick(CAPS) : pick(HAIRS)).toArray(hair.array, i * 3);
-    phase.array[i] = Math.random();
-  }
+// One material shared by every block of people.
+function crowdMaterial(timeUniform) {
   const uniforms = { uTime: timeUniform, uExcite: { value: 0.1 }, uFocus: { value: new THREE.Vector3() } };
   const material = new THREE.MeshStandardMaterial({ roughness: 0.85 });
   material.onBeforeCompile = (shader) => {
@@ -101,20 +105,35 @@ export function makeCrowd(seats, timeUniform) {
       .replace('#include <common>', '#include <common>\nvarying vec3 vPartColor;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vPartColor;');
   };
+  material.userData.uniforms = uniforms; return material;
+}
+
+// Builds the crowd for one stand from seat transforms. Returns an object the stand and the frame loop use.
+export function makeCrowd(seats, timeUniform) {
+  HI ||= personGeometry(5); MID ||= midGeometry(); LO ||= farGeometry();
+  const n = seats.length;
+  const attr = (k) => new THREE.InstancedBufferAttribute(new Float32Array(n * k), k);
+  const shirt = attr(3), pants = attr(3), skin = attr(3), hair = attr(3), phase = attr(1);
+  const c = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const kandura = Math.random() < 0.08; // local fans in a white kandura and ghutra
+    c.set(kandura ? '#f7f7f2' : pick(SHIRTS)).toArray(shirt.array, i * 3);
+    c.set(kandura ? '#f7f7f2' : pick(PANTS_C)).toArray(pants.array, i * 3);
+    c.set(pick(SKINS)).toArray(skin.array, i * 3);
+    c.set(kandura ? '#f2f2f2' : Math.random() < 0.3 ? pick(CAPS) : pick(HAIRS)).toArray(hair.array, i * 3);
+    phase.array[i] = Math.random();
+  }
+  const material = (MAT ||= crowdMaterial(timeUniform));
   const build = (geo) => {
     const g = geo.clone();
     for (const [k, a] of [['iShirt', shirt], ['iPants', pants], ['iSkin', skin], ['iHair', hair], ['iPhase', phase]]) g.setAttribute(k, a);
     const mesh = new THREE.InstancedMesh(g, material, n);
     seats.forEach((m, i) => mesh.setMatrixAt(i, m));
-    mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = true;
+    mesh.computeBoundingSphere(); mesh.castShadow = mesh.receiveShadow = false;
     return mesh;
   };
-  const hi = build(HI), lo = build(LO);
-  lo.instanceMatrix = hi.instanceMatrix; // both levels of detail share the same transforms
-  const group = new THREE.Group(); group.add(hi, lo);
-  return {
-    group, uniforms, mesh: hi,
-    setDetail(near) { hi.visible = near; lo.visible = !near; },
-    hide(i) { hi.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0)); hi.instanceMatrix.needsUpdate = true; },
-  };
+  const levels = [build(HI), build(MID), build(LO)], hi = levels[0];
+  for (const m of levels) m.instanceMatrix = hi.instanceMatrix; // every level of detail shares the same transforms
+  const group = new THREE.Group(); group.add(...levels);
+  return { group, material, center: hi.boundingSphere.center.clone(), radius: hi.boundingSphere.radius, setDetail(k) { levels.forEach((m, i) => { m.visible = i === k; }); } };
 }

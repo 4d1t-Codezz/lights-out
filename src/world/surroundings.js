@@ -1,0 +1,274 @@
+// Everything round the circuit, from scenery.json: grandstands and crowds, the pit building, every mapped building,
+// the hotel over the track, bridges, trees, the marina and its boats.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { W, canvasTexture, geometry, patch, flooded, rng, NOISE } from './util.js';
+import { makeCrowd } from './crowd.js';
+
+const rand = rng(7), between = (a, b) => a + rand() * (b - a);
+const ROW = 0.9, RISE = 0.48, SEAT = 0.55, BASE = 2.4, BAY = 18;
+const FONT = '"Titillium Web", system-ui';
+
+// Points of a polyline, each with its distance along and its own outward direction (away from the track).
+function polyline(flat) {
+  const P = [];
+  for (let i = 0; i < flat.length; i += 2) P.push({ x: flat[i], y: flat[i + 1], z0: 0 });
+  P.forEach((p, k) => {
+    const a = P[Math.max(0, k - 1)], b = P[Math.min(P.length - 1, k + 1)], l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    p.nx = (b.y - a.y) / l; p.ny = -(b.x - a.x) / l;
+    p.s = k ? P[k - 1].s + Math.hypot(p.x - P[k - 1].x, p.y - P[k - 1].y) : 0;
+  });
+  return P;
+}
+// Sweeps a profile of [outward, height] pairs along the line. Every profile segment is its own strip, so steps keep hard edges.
+function sweep(P, profile, uvScale = 1) {
+  const pos = [], uv = [], idx = [], acc = [0];
+  for (let q = 1; q < profile.length; q++) acc.push(acc[q - 1] + Math.hypot(profile[q][0] - profile[q - 1][0], profile[q][1] - profile[q - 1][1]));
+  for (let q = 0; q + 1 < profile.length; q++) P.forEach((p, k) => {
+    for (const e of [q, q + 1]) { pos.push(p.x + p.nx * profile[e][0], p.z0 + profile[e][1], -(p.y + p.ny * profile[e][0])); uv.push(p.s * uvScale, acc[e] * uvScale); }
+    if (k) { const b = pos.length / 3 - 2; idx.push(b - 2, b, b - 1, b - 1, b, b + 1); }
+  });
+  return geometry(pos, idx, { uv: [uv, 2] });
+}
+function along(P, s) {
+  let k = 1; while (k < P.length - 1 && P[k].s < s) k++;
+  const a = P[k - 1], b = P[k], f = (s - a.s) / (b.s - a.s || 1), o = {};
+  for (const m of ['x', 'y', 'nx', 'ny', 'z0']) o[m] = a[m] + (b[m] - a[m]) * f;
+  return o;
+}
+// Yas-style white sail roof: peaks at the masts every bay, dips between them, scalloped front edge.
+function canopy(P, depth, y, mat) {
+  const pos = [], idx = [], uv = [], J = 9, L = P[P.length - 1].s, sub = 8, N = Math.max(1, Math.round(L / BAY)) * sub;
+  for (let i = 0; i <= N; i++) {
+    const p = along(P, (L * i) / N), u = ((i / sub) % 1) * 2 - 1, mast = u * u;
+    for (let j = 0; j <= J; j++) {
+      const v = j / J, o = -4.5 + 2.6 * (1 - mast) * (1 - v) + v * (depth + 5);
+      const h = y + 5.5 * (1 - v) ** 1.4 * (0.35 + 0.65 * mast) + 1.9 * mast * Math.sin(Math.PI * Math.min(1, v * 1.1)) - 2.2 * v;
+      pos.push(p.x + p.nx * o, p.z0 + h, -(p.y + p.ny * o)); uv.push(i / sub, v);
+      if (i && j) { const b = i * (J + 1) + j, a = b - J - 1; idx.push(a - 1, b - 1, a, a, b - 1, b); }
+    }
+  }
+  const m = new THREE.Mesh(geometry(pos, idx, { uv: [uv, 2] }), mat); m.castShadow = true; m.receiveShadow = true; return m;
+}
+const sailMaterial = () => new THREE.MeshStandardMaterial({ color: 0xf3f0e8, roughness: 0.75, side: THREE.DoubleSide, emissive: 0xfff4e2, emissiveIntensity: 0 });
+
+// ---------- grandstands
+function grandstands(C, flood) {
+  const g = new THREE.Group(), chunks = [], time = { value: 0 }, two = { side: THREE.DoubleSide };
+  const conc = new THREE.MeshStandardMaterial({ color: 0x8f9296, roughness: 0.9, ...two }), clad = new THREE.MeshStandardMaterial({ color: 0xc9ccd2, roughness: 0.6, ...two });
+  const steel = new THREE.MeshStandardMaterial({ color: 0xaeb3b9, metalness: 0.5, roughness: 0.5 }), sail = sailMaterial();
+  const seatMat = new THREE.MeshStandardMaterial({ roughness: 0.5, ...two, map: canvasTexture(64, 64, (c) => { c.fillStyle = '#54585e'; c.fillRect(0, 0, 64, 64); c.fillStyle = '#1f5fae'; c.fillRect(5, 4, 54, 60); c.fillStyle = 'rgba(255,255,255,.12)'; c.fillRect(5, 4, 54, 8); }) });
+  const bannerMat = new THREE.MeshStandardMaterial({ roughness: 0.6, ...two, map: canvasTexture(4096, 160, (c, w, h) => {
+    c.fillStyle = '#0b1220'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = `700 84px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (let k = 0; k < 4; k++) c.fillText(k % 2 ? C.json.name.toUpperCase() : 'FORMULA 1', ((k + 0.5) * w) / 4, h * 0.54);
+  }) });
+  const poles = [];
+  for (const st of C.scenery.stands) {
+    const P = polyline(st.front), z0 = Math.max(...P.map((p) => C.groundZ(p.x, p.y))) - 0.05; for (const p of P) p.z0 = z0;
+    const rows = Math.max(8, Math.min(30, Math.floor((st.depth - 2) / ROW))), top = BASE + rows * RISE, L = P[P.length - 1].s, D = 0.15 + rows * ROW;
+    const prof = [[0, -1.2], [0, BASE + 0.9], [0.15, BASE + 0.9], [0.15, BASE]];
+    for (let r = 0; r < rows; r++) prof.push([0.15 + r * ROW, BASE + (r + 1) * RISE], [0.15 + (r + 1) * ROW, BASE + (r + 1) * RISE]);
+    const tiers = new THREE.Mesh(sweep(P, prof, 0.25), conc); tiers.receiveShadow = tiers.castShadow = true; g.add(tiers);
+    const ban = sweep(P, [[-0.05, 0.8], [-0.05, BASE + 0.8]]), bu = ban.attributes.uv; for (let k = 0; k < bu.count; k++) bu.setXY(k, -bu.getX(k) / 61.4, bu.getY(k) / BASE); g.add(new THREE.Mesh(ban, bannerMat));
+    const back = new THREE.Mesh(sweep(P, [[D + 0.3, -1.2], [D + 0.3, top + 5.2]]), clad); back.castShadow = true; g.add(back);
+    const seats = []; for (let r = 0; r < rows; r++) { const y = BASE + (r + 1) * RISE, o = 0.6 + r * ROW; seats.push(sweep(P, [[o - 0.2, y + 0.42], [o + 0.16, y + 0.4], [o + 0.24, y + 0.82]])); }
+    const sg = mergeGeometries(seats), u = sg.attributes.uv; for (let k = 0; k < u.count; k++) u.setXY(k, u.getX(k) / SEAT, u.getY(k) * 1.3);
+    const sm = new THREE.Mesh(sg, seatMat); sm.receiveShadow = true; g.add(sm);
+    g.add(canopy(P, D, top + 6.2, sail));
+    const bays = Math.max(1, Math.round(L / BAY));
+    for (let b = 0; b <= bays; b++) { const p = along(P, (L * b) / bays); for (const [o, h, y0] of [[D + 0.8, top + 5, 0], [D * 0.62, top + 8, BASE + ((D * 0.62) / ROW) * RISE]]) poles.push([p.x + p.nx * o, z0 + y0, -(p.y + p.ny * o), h - y0]); }
+    for (const p of [P[0], P[P.length - 1]]) { const sh = [[0, -1.2], [0, BASE + 0.9], [D + 0.3, top + 5.2], [D + 0.3, -1.2]].map(([o, h]) => [p.x + p.nx * o, z0 + h, -(p.y + p.ny * o)]); g.add(new THREE.Mesh(geometry(sh.flat(), [0, 1, 2, 0, 2, 3]), clad)); }
+    // people, in blocks about 20 m long so distant and hidden blocks cost little
+    const nb = Math.max(1, Math.round(L / 20)), sets = Array.from({ length: nb }, () => []);
+    for (let r = 0; r < rows; r++) {
+      const o = 0.57 + r * ROW, y = z0 + BASE + (r + 1) * RISE + 0.42; let acc = 0;
+      for (let k = 1; k < P.length; k++) {
+        const a = P[k - 1], b = P[k], ax = a.x + a.nx * o, ay = a.y + a.ny * o, bx = b.x + b.nx * o, by = b.y + b.ny * o, l = Math.hypot(bx - ax, by - ay), yaw = Math.atan2(-(a.nx + b.nx), a.ny + b.ny);
+        for (; acc < l; acc += SEAT) {
+          const f = acc / l, s = a.s + (b.s - a.s) * f; if (s % BAY < 1.2 || rand() > 0.93) continue; // aisles and empty seats
+          sets[Math.min(nb - 1, Math.floor((s / L) * nb))].push(new THREE.Matrix4().makeRotationY(yaw + between(-0.15, 0.15)).setPosition(ax + (bx - ax) * f, y, -(ay + (by - ay) * f)));
+        }
+        acc -= l;
+      }
+    }
+    for (const set of sets) if (set.length) { const c = makeCrowd(set, time); c.setDetail(2); g.add(c.group); chunks.push(c); }
+  }
+  const pg = new THREE.CylinderGeometry(0.16, 0.2, 1, 8); pg.translate(0, 0.5, 0);
+  const pm = new THREE.InstancedMesh(pg, steel, poles.length), M = new THREE.Matrix4();
+  poles.forEach(([x, y, z, h], k) => pm.setMatrixAt(k, M.makeScale(1, h, 1).setPosition(x, y, z))); pm.castShadow = true; g.add(pm);
+  for (const m of [conc, clad, seatMat, bannerMat, steel]) flooded(m, flood, 0.25);
+  if (chunks[0]) flooded(chunks[0].material, flood, 0.3);
+  return { group: g, chunks, time, sail };
+}
+
+// ---------- buildings: three facade styles, windows that light up after dark, roofs textured from the photo
+const CELLS = 8, WIN = 3.6, FLOOR = 3.3, STYLES = ['curtain', 'punched', 'ribbon'];
+const PANES = { curtain: [[0.015, 0.02, 0.493, 0.8], [0.507, 0.02, 0.985, 0.8]], punched: [[0.2, 0.2, 0.8, 0.74]], ribbon: [[0, 0.24, 0.496, 0.76], [0.504, 0.24, 1, 0.76]] };
+function facade(style) {
+  const S = 1024, w = S / CELLS, cells = [];
+  for (let i = 0; i < CELLS; i++) for (let j = 0; j < CELLS; j++) cells.push({ i, j, tone: rand(), lit: rand() < 0.35 ? { rgb: rand() < 0.6 ? [255, 190, 120] : [200, 222, 255], k: between(0.3, 1), blind: rand() < 0.4 ? rand() * 0.6 : 0 } : null });
+  const panes = (fn) => { for (const k of cells) for (const [a, b, d, e] of PANES[style]) fn(k, (k.i + a) * w, (k.j + b) * w, (d - a) * w, (e - b) * w); };
+  const glow = ({ rgb, k }, f) => `rgb(${rgb.map((v) => (v * k * f) | 0).join(',')})`;
+  const map = canvasTexture(S, S, (c) => {
+    c.fillStyle = style === 'curtain' ? '#8f98a2' : '#fff'; c.fillRect(0, 0, S, S);
+    panes((k, x, y, a, b) => { const g = c.createLinearGradient(x, y, x, y + b), v = 84 + k.tone * 40; g.addColorStop(0, `rgb(${v + 14},${v + 24},${v + 32})`); g.addColorStop(1, `rgb(${v * 0.6},${v * 0.75},${v * 0.9})`); c.fillStyle = g; c.fillRect(x, y, a, b); });
+  });
+  const surf = canvasTexture(S, S, (c) => { c.fillStyle = 'rgb(0,192,0)'; c.fillRect(0, 0, S, S); panes((k, x, y, a, b) => { c.fillStyle = 'rgb(0,58,100)'; c.fillRect(x, y, a, b); }); }, { srgb: false });
+  const emissiveMap = canvasTexture(S, S, (c) => {
+    c.fillStyle = '#000'; c.fillRect(0, 0, S, S);
+    panes((k, x, y, a, b) => {
+      if (!k.lit) return; const g = c.createLinearGradient(x, y, x, y + b); g.addColorStop(0, glow(k.lit, 1)); g.addColorStop(1, glow(k.lit, 0.4)); c.fillStyle = g; c.fillRect(x, y, a, b);
+      if (k.lit.blind) { c.fillStyle = glow(k.lit, 0.18); c.fillRect(x, y, a, b * k.lit.blind); }
+    });
+  });
+  return { map, roughnessMap: surf, metalnessMap: surf, emissiveMap };
+}
+const TEAMS = [['#ff8000', 'McLaren'], ['#27f4d2', 'Mercedes'], ['#1b2b5e', 'Red Bull'], ['#e8002d', 'Ferrari'], ['#1868db', 'Williams'], ['#6692ff', 'Racing Bulls'], ['#229971', 'Aston Martin'], ['#dee1e2', 'Haas'], ['#f50537', 'Audi'], ['#00a1e8', 'Alpine'], ['#9c9fa2', 'Cadillac'], ['#15151e', 'FIA']];
+function pitTextures() { // twelve garages: lit openings with team-coloured surrounds, glass hospitality above
+  const Wd = 4096, H = 512, b = Wd / 12;
+  const draw = (em) => (c) => {
+    c.fillStyle = em ? '#000' : '#e9eaec'; c.fillRect(0, 0, Wd, H);
+    TEAMS.forEach(([col, name], k) => {
+      const x = k * b; if (!em) { c.fillStyle = col; c.fillRect(x + 4, H * 0.56, b - 8, H * 0.09); }
+      const g = c.createLinearGradient(0, H * 0.66, 0, H); g.addColorStop(0, em ? '#b9c2cc' : '#cfd5dc'); g.addColorStop(0.5, em ? '#5f666e' : '#8d949c'); g.addColorStop(1, em ? '#22262b' : '#42464c'); c.fillStyle = g; c.fillRect(x + 14, H * 0.66, b - 28, H * 0.34);
+      c.fillStyle = em ? '#101316' : '#1b1e23'; for (const q of [0.14, 0.5, 0.86]) c.fillRect(x + b * q - 9, H * 0.72, 18, H * 0.28);
+      c.fillStyle = col; c.globalAlpha = em ? 0.3 : 0.9; for (const q of [0.2, 0.56]) c.fillRect(x + b * q, H * 0.7, b * 0.24, H * 0.14); c.globalAlpha = 1;
+      c.fillStyle = em ? '#777' : k === 7 ? '#111' : '#fff'; c.font = `700 34px ${FONT}`; c.textAlign = 'center'; c.fillText(name.toUpperCase(), x + b / 2, H * 0.625);
+      for (const y of [0.08, 0.33]) for (let q = 0; q < 4; q++) { c.fillStyle = em ? (rand() < 0.75 ? '#8d8064' : '#14161a') : '#46545f'; c.fillRect(x + (q / 4) * b + 3, H * y, b / 4 - 6, H * 0.17); }
+    });
+  };
+  return { map: canvasTexture(Wd, H, draw(false)), emissiveMap: canvasTexture(Wd, H, draw(true)) };
+}
+const TINT = { wall: ['#e9e2d3', '#f2efe8', '#d8cdb8', '#c9c2b6', '#e4ddd0', '#b9c4cf', '#d6d9de', '#efe6d4'], glass: ['#c4d6e0', '#b5cfc9', '#d9cbb4', '#cfd3d8', '#aebfd0'] };
+// The side of the pit building that faces the track, as a line the sail roof can follow.
+function pitFront(T, R) {
+  const pts = [];
+  for (let s = T.length - 140; s < T.length + 330; s += 4) {
+    const c = T.posAt(s), nx = Math.sin(c.hd), ny = -Math.cos(c.hd); let best = 99; // look right from the track
+    R.forEach(([ax, ay], i) => { const [bx, by] = R[(i + 1) % R.length], ex = bx - ax, ey = by - ay, den = nx * ey - ny * ex; if (Math.abs(den) < 1e-6) return; const t = ((ax - c.x) * ey - (ay - c.y) * ex) / den, k = ((ax - c.x) * ny - (ay - c.y) * nx) / den; if (k >= 0 && k <= 1 && t > 8 && t < best) best = t; });
+    if (best < 70) pts.push([c.x + nx * best, c.y + ny * best]);
+  }
+  return pts.length > 10 ? polyline(pts.flat()) : null; // travelling along the lap, "outward" is to the right, away from the track
+}
+function buildings(C, flood) {
+  const g = new THREE.Group(), B = STYLES.map(() => ({ p: [], uv: [], c: [] })), pit = { p: [], uv: [] }, roof = { near: { p: [], uv: [] }, far: { p: [], uv: [] } };
+  const col = new THREE.Color(), G = C.json.ground, F = C.scenery.far; let front = null;
+  for (const b of C.scenery.buildings) {
+    if (b.k === 'shell') continue;
+    const n = b.p.length / 2, P = []; let a2 = 0; for (let i = 0; i < n; i++) P.push([b.p[2 * i], b.p[2 * i + 1]]);
+    P.forEach(([x, y], i) => { const [u, v] = P[(i + 1) % n]; a2 += x * v - u * y; }); const R = a2 > 0 ? P : P.slice().reverse();
+    const z = C.groundZ(P[0][0], P[0][1]), base = b.b || 0, y0 = z + base - (base ? 0 : 1), y1 = z + Math.max(b.h, base + 2.5), hash = Math.abs(Math.round(P[0][0] * 7 + P[0][1] * 3)), st = b.h > 25 ? (hash % 4 ? 0 : 2) : b.k ? 1 : hash % 3;
+    const isPit = b.k === 'pit', O = isPit ? pit : B[st]; col.set(b.k === 'storage_tank' ? '#dfe2e4' : st === 0 ? TINT.glass[hash % 5] : TINT.wall[hash % 8]);
+    if (b.k !== 'roof' && b.k !== 'carport') {
+      let run = 0;
+      R.forEach(([ax, ay], i) => {
+        const [bx, by] = R[(i + 1) % n], l = Math.hypot(bx - ax, by - ay), su = isPit ? 1 / 144 : 1 / (WIN * CELLS), V = isPit ? [0, 1] : [(y0 - z) / FLOOR / CELLS, (y1 - z) / FLOOR / CELLS], u0 = run * su, u1 = (run + l) * su; run += l;
+        for (const [x, y, h, u, v] of [[ax, ay, y0, u0, V[0]], [bx, by, y0, u1, V[0]], [bx, by, y1, u1, V[1]], [ax, ay, y0, u0, V[0]], [bx, by, y1, u1, V[1]], [ax, ay, y1, u0, V[1]]]) { O.p.push(x, h, -y); O.uv.push(u, v); if (O.c) O.c.push(col.r, col.g, col.b); }
+      });
+    }
+    const near = P[0][0] > G.x0 && P[0][0] < G.x0 + G.w * G.g && P[0][1] > G.y0 && P[0][1] < G.y0 + G.h * G.g, Q = roof[near ? 'near' : 'far'];
+    const uv = near ? (x, y) => [(x - G.x0) / (G.w * G.g), (y - G.y0) / (G.h * G.g)] : (x, y) => [(x - F.x) / (2 * F.r) + 0.5, (y - F.y) / (2 * F.r) + 0.5];
+    for (const t of THREE.ShapeUtils.triangulateShape(R.map(([x, y]) => new THREE.Vector2(x, y)), [])) for (const k of t) { Q.p.push(R[k][0], y1, -R[k][1]); Q.uv.push(...uv(...R[k])); }
+    if (isPit && (front = pitFront(C.track, R))) for (const p of front) p.z0 = y1;
+  }
+  const add = (o, mat, shadow = true) => { if (!o.p.length) return; const m = new THREE.Mesh(geometry(o.p, null, { uv: [o.uv, 2], ...(o.c ? { color: [o.c, 3] } : {}) }), mat); m.castShadow = shadow; m.receiveShadow = true; g.add(m); };
+  const mats = STYLES.map((s) => flooded(new THREE.MeshStandardMaterial({ vertexColors: true, ...facade(s), emissive: 0xffffff, emissiveIntensity: 0, roughness: 1, metalness: 1, side: THREE.DoubleSide }), flood, 0.12)); B.forEach((o, k) => add(o, mats[k]));
+  const pitMat = flooded(new THREE.MeshStandardMaterial({ ...pitTextures(), emissive: 0xffffff, emissiveIntensity: 0.15, roughness: 0.5, side: THREE.DoubleSide }), flood, 0.5); add(pit, pitMat);
+  const sail = sailMaterial(); if (front) g.add(canopy(front, 24, 1.5, sail));
+  const tl = new THREE.TextureLoader();
+  for (const k of ['near', 'far']) { const t = tl.load(C.dir + (k === 'near' ? 'sat.jpg' : 'far.jpg')); t.colorSpace = THREE.SRGBColorSpace; add(roof[k], flooded(new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, side: THREE.DoubleSide }), flood, 0.12), k === 'near'); }
+  return { group: g, mats, pitMat, sail };
+}
+
+// ---------- the hotel: two towers under a steel grid that changes colour at night, joined over the track
+function hotel(C) {
+  const S = C.scenery.buildings.filter((b) => b.k === 'shell'); if (!S.length) return null;
+  const g = new THREE.Group(), f = facade('curtain'), two = { side: THREE.DoubleSide }, body = new THREE.MeshStandardMaterial({ ...f, emissive: 0xffffff, emissiveIntensity: 0, roughness: 1, metalness: 1, ...two });
+  const grid = canvasTexture(128, 128, (c, s) => { c.fillStyle = '#000'; c.fillRect(0, 0, s, s); c.strokeStyle = '#fff'; c.lineWidth = 9; c.beginPath(); c.moveTo(0, s / 2); c.lineTo(s / 2, 0); c.lineTo(s, s / 2); c.lineTo(s / 2, s); c.closePath(); c.stroke(); }, { srgb: false });
+  const shell = new THREE.MeshStandardMaterial({ color: 0xdfe6ea, alphaMap: grid, alphaTest: 0.25, roughness: 0.35, metalness: 0.5, emissive: 0x7a4dff, emissiveIntensity: 0, ...two });
+  const deckMat = new THREE.MeshStandardMaterial({ color: 0xb8b4aa, roughness: 0.9, ...two }), colMat = new THREE.MeshStandardMaterial({ color: 0xc8c8c4, roughness: 0.8 }), centers = [];
+  const put = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; g.add(m); return m; };
+  for (const b of S) {
+    const P = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i], b.p[i + 1]]);
+    // principal axes of the footprint give an oval
+    let cx = P.reduce((a, p) => a + p[0], 0) / P.length, cy = P.reduce((a, p) => a + p[1], 0) / P.length, xx = 0, yy = 0, xy = 0; for (const [x, y] of P) { xx += (x - cx) ** 2; yy += (y - cy) ** 2; xy += (x - cx) * (y - cy); }
+    const a = 0.5 * Math.atan2(2 * xy, xx - yy), ca = Math.cos(a), sa = Math.sin(a), us = P.map(([x, y]) => (x - cx) * ca + (y - cy) * sa), vs = P.map(([x, y]) => -(x - cx) * sa + (y - cy) * ca);
+    const A = (Math.max(...us) - Math.min(...us)) / 2, Bm = (Math.max(...vs) - Math.min(...vs)) / 2, ou = (Math.max(...us) + Math.min(...us)) / 2, ov = (Math.max(...vs) + Math.min(...vs)) / 2; cx += ou * ca - ov * sa; cy += ou * sa + ov * ca;
+    const z = C.groundZ(cx, cy), H = b.h, ring = (k, h, sc, M) => { const t = (k / M) * Math.PI * 2, u = A * sc * Math.cos(t), v = Bm * sc * Math.sin(t); return [cx + u * ca - v * sa, z + h, -(cy + u * sa + v * ca)]; };
+    const tube = (M, J, prof, ru, rv) => { const pos = [], uv = [], idx = []; for (let j = 0; j <= J; j++) { const [h, s] = prof(j / J); for (let k = 0; k <= M; k++) { pos.push(...ring(k, h, s, M)); uv.push((k / M) * ru, (j / J) * rv); if (j && k) { const q = j * (M + 1) + k, r = q - M - 1; idx.push(r - 1, r, q - 1, q - 1, r, q); } } } return geometry(pos, idx, { uv: [uv, 2] }); };
+    const per = Math.PI * (3 * (A + Bm) - Math.sqrt((3 * A + Bm) * (A + 3 * Bm)));
+    put(tube(64, 1, (v) => [9 + v * (H - 20), 0.86], Math.round(per / (WIN * CELLS)), (H - 20) / (FLOOR * CELLS)), body);
+    const oval = new THREE.ShapeGeometry(new THREE.Shape(Array.from({ length: 48 }, (_, k) => { const p = ring(k, 0, 0.86, 48); return new THREE.Vector2(p[0], -p[2]); }))); oval.rotateX(-Math.PI / 2); for (const h of [H - 11, 9]) put(oval, deckMat).position.y = z + h;
+    for (let k = 0; k < 12; k++) { const p = ring(k, 0, 0.78, 12); put(new THREE.CylinderGeometry(0.7, 0.9, 10, 10), colMat).position.set(p[0], z + 4.5, p[2]); }
+    put(tube(96, 20, (v) => [6 + v * (H - 4), 1.04 + 0.1 * Math.sin(Math.PI * Math.min(1, v * 1.25)) - 0.79 * Math.max(0, v - 0.55) ** 1.5], Math.round(per / 2.4), Math.round(H / 2.4)), shell); centers.push({ x: cx, y: cy });
+  }
+  if (centers.length > 1) { // the link bridge across the circuit, with the grid arching over it
+    const [a, b] = centers, dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, z = C.groundZ(mx, my), box = put(new THREE.BoxGeometry(L * 0.8, 7, 9), body); box.position.set(mx, z + 14.5, -my); box.rotation.y = Math.atan2(dy, dx);
+    const pos = [], uv = [], idx = [], M = 28, N = 40;
+    for (let i = 0; i <= N; i++) { const e = i / N - 0.5, u = e * L * 0.86, flare = 1 + 2.2 * Math.abs(e) ** 1.6; for (let k = 0; k <= M; k++) { const t = (k / M) * Math.PI * 1.5 - Math.PI * 0.25, v = Math.cos(t) * 12.5 * flare, h = 15 + Math.sin(t) * 11.5 * flare; pos.push(mx + (u * dx - v * dy) / L, z + Math.max(8, h), -(my + (u * dy + v * dx) / L)); uv.push(((i / N) * L) / 2.4, k); if (i && k) { const q = i * (M + 1) + k, r = q - M - 1; idx.push(r - 1, r, q - 1, q - 1, r, q); } } }
+    put(geometry(pos, idx, { uv: [uv, 2] }), shell);
+  }
+  return { group: g, shell, body };
+}
+
+function bridges(C, flood) {
+  const g = new THREE.Group(), T = C.track, deck = flooded(new THREE.MeshStandardMaterial({ color: 0xa9a9a5, roughness: 0.85, side: THREE.DoubleSide }), flood, 0.35), glass = new THREE.MeshStandardMaterial({ color: 0x9fb4bd, roughness: 0.2, metalness: 0.2, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
+  for (const b of C.scenery.bridges) {
+    const P = polyline(b.p), h = T.z[Math.round(b.s / T.step) % T.n] + (b.w > 5 ? 7.2 : 6.4), w = b.w / 2, o = {}; for (const p of P) p.z0 = h;
+    const m = new THREE.Mesh(sweep(P, [[-w, 1.1], [-w, -1.2], [w, -1.2], [w, 1.1], [w - 0.25, 1.1], [w - 0.25, 0], [-w + 0.25, 0], [-w + 0.25, 1.1], [-w, 1.1]], 0.2), deck); m.castShadow = m.receiveShadow = true; g.add(m);
+    if (b.w < 5) g.add(new THREE.Mesh(sweep(P, [[-w, 1.1], [-w, 2.8], [w, 2.8], [w, 1.1]]), glass));
+    for (let s = 2; s < P[P.length - 1].s; s += 14) { const p = along(P, s); T.wall(p.x, p.y, o); if (o.d > -1.5) continue; const z = C.groundZ(p.x, p.y), c = new THREE.Mesh(new THREE.CylinderGeometry(b.w / 10 + 0.15, b.w / 10 + 0.2, h - z, 10), deck); c.position.set(p.x, (h + z) / 2 - 0.6, -p.y); c.castShadow = true; g.add(c); } // legs, outside the walls only
+  }
+  return g;
+}
+
+function palms(C, flood) {
+  const trunk = new THREE.CylinderGeometry(0.16, 0.27, 8, 7, 5); trunk.translate(0, 4, 0); const p = trunk.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + (p.getY(i) / 8) ** 2 * 0.5); trunk.computeVertexNormals();
+  const fronds = [], N = 44;
+  for (let k = 0; k < N; k++) { // a round crown: young fronds stand up in the middle, old ones arch out and hang
+    const age = k / (N - 1), rise = 1.35 - 1.75 * age + between(-0.1, 0.1), len = 3.1 + 1.1 * Math.sin(Math.PI * Math.min(1, age + 0.2)), f = new THREE.PlaneGeometry(1.05, len, 2, 6), q = f.attributes.position;
+    for (let i = 0; i < q.count; i++) { // bend the flat leaf along an arc that droops under its own weight
+      const t = q.getY(i) / len + 0.5, e = rise - 1.25 * t * t * (0.5 + age * 0.5), side = q.getX(i); q.setXYZ(i, side, len * (Math.sin(rise) * t * (1 - t * 0.5) + Math.sin(e) * t * t * 0.5) - Math.abs(side) * 0.4, -len * t * Math.max(0.12, Math.cos((rise + e) / 2)));
+    }
+    f.computeVertexNormals(); f.rotateY(k * 2.39996 + between(-0.2, 0.2)); f.translate(0.5, 7.9, 0); fronds.push(f);
+  }
+  const leaf = canvasTexture(256, 512, (c, w, h) => {
+    c.strokeStyle = '#6d7a3a'; c.lineWidth = 6; c.beginPath(); c.moveTo(w / 2, 0); c.lineTo(w / 2, h); c.stroke(); c.lineWidth = 3.4;
+    for (let y = 2, k = 0; y < h; y += 6, k++) { const l = (w / 2) * Math.max(0, Math.sin(Math.min(1, ((h - y) / h) * 1.15 + 0.08) * Math.PI)) ** 0.6; c.strokeStyle = ['#4c6f2c', '#5b7f36', '#3d5d25'][k % 3]; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(w / 2, y); c.lineTo(w / 2 + s * l, y - 26); c.stroke(); } }
+  }, { wrap: false });
+  const wood = flooded(new THREE.MeshStandardMaterial({ color: 0x7d6a50, roughness: 1 }), flood, 0.1), green = flooded(new THREE.MeshStandardMaterial({ map: leaf, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.75 }), flood, 0.1), crown = mergeGeometries(fronds), g = new THREE.Group();
+  const t = C.scenery.trees, cells = new Map(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0); // planted in 250 m squares, so the ones out of view cost nothing
+  for (let k = 0; k < t.length; k += 2) { const x = t[k], y = t[k + 1], s = between(0.7, 1.2), key = `${Math.floor(x / 250)},${Math.floor(y / 250)}`; if (!cells.has(key)) cells.set(key, []); cells.get(key).push(new THREE.Matrix4().compose(W(x, y, C.groundZ(x, y) - 0.1), q.setFromAxisAngle(up, rand() * 6.28), new THREE.Vector3(s, s * between(0.85, 1.15), s))); }
+  for (const list of cells.values()) for (const [geo, mat] of [[trunk, wood], [crown, green]]) { const m = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((M, k) => m.setMatrixAt(k, M)); m.computeBoundingSphere(); m.castShadow = true; g.add(m); }
+  return g;
+}
+
+function marina(C) {
+  const g = new THREE.Group(), t = C.json.terrain, y = C.json.farZ - 1.6, time = { value: 0 }, water = new THREE.MeshStandardMaterial({ color: 0x06181c, roughness: 0.08, metalness: 0 });
+  patch(water, 'water', { uniforms: { uTime: time }, vertHead: 'varying vec2 vQ;', vert: { begin_vertex: '@\nvQ = position.xz;' },
+    fragHead: `varying vec2 vQ; uniform float uTime; ${NOISE}
+      float wv(vec2 p) { return nNoise(p * 0.35 + uTime * 0.12) + 0.6 * nNoise(p * 0.9 - uTime * vec2(0.2, 0.1)) + 0.3 * nNoise(p * 2.3 + uTime * vec2(0.1, 0.4)); }`,
+    frag: { normal_fragment_maps: `{ float e = 0.15, h = wv(vQ), k = 0.16 * (1.0 - smoothstep(60.0, 500.0, length(vViewPosition)) * 0.7);
+      vec3 nw = normalize(vec3(-(wv(vQ + vec2(e, 0.0)) - h) / e * k, 1.0, -(wv(vQ + vec2(0.0, e)) - h) / e * k)); normal = normalize((viewMatrix * vec4(nw, 0.0)).xyz); }` } });
+  const x0 = t.x0, x1 = t.x0 + t.w * t.g, z0 = -(t.y0 + t.h * t.g), z1 = -t.y0; g.add(new THREE.Mesh(geometry([x0, y, z1, x1, y, z1, x1, y, z0, x0, y, z0], [0, 1, 2, 0, 2, 3]), water));
+  const hull = new THREE.MeshStandardMaterial({ color: 0xeef0f1, roughness: 0.25, metalness: 0.05 }), glass = new THREE.MeshStandardMaterial({ color: 0x10161c, roughness: 0.1, metalness: 0.4, emissive: 0xffd9a0, emissiveIntensity: 0 });
+  const shape = (l, w) => { const s = new THREE.Shape(); s.moveTo(-l / 2, -w / 2); s.lineTo(l * 0.12, -w / 2); s.quadraticCurveTo(l * 0.38, -w * 0.42, l / 2, 0); s.quadraticCurveTo(l * 0.38, w * 0.42, l * 0.12, w / 2); s.lineTo(-l / 2, w / 2); return s; };
+  for (const [bx, by, a, l, w] of C.scenery.boats) {
+    const b = new THREE.Group(), levels = l > 40 ? 3 : l > 20 ? 2 : 1, hh = 0.6 + l * 0.045;
+    const layer = (L, Wd, h, y0, off, mat) => { const e = new THREE.ExtrudeGeometry(shape(L, Wd), { depth: h, bevelEnabled: false, curveSegments: 6 }); e.rotateX(-Math.PI / 2); const q = new THREE.Mesh(e, mat); q.position.set(off, y0, 0); q.castShadow = true; b.add(q); };
+    layer(l, w, hh, 0, 0, hull); for (let k = 0; k < levels; k++) { const f = 1 - 0.2 * (k + 1), yy = hh + k * 2.1, o = -l * 0.06 * (k + 1); layer(l * 0.62 * f, w * 0.8 * f, 1.5, yy, o, glass); layer(l * 0.66 * f, w * 0.86 * f, 0.6, yy + 1.5, o, hull); }
+    b.position.set(bx, y - 0.2, -by); b.rotation.y = a + (rand() < 0.5 ? Math.PI : 0); g.add(b);
+  }
+  return { group: g, time, glass };
+}
+
+export function buildSurroundings(C, flood) {
+  const g = new THREE.Group(), st = grandstands(C, flood), bl = buildings(C, flood), ho = hotel(C), ma = marina(C); g.add(st.group, bl.group, bridges(C, flood), palms(C, flood), ma.group); if (ho) g.add(ho.group);
+  return { group: g, update(time, night, cam, car) {
+    st.time.value = time; ma.time.value = time; if (st.chunks[0]) st.chunks[0].material.userData.uniforms.uFocus.value.copy(car);
+    for (const c of st.chunks) { const d = c.center.distanceTo(cam) - c.radius; c.setDetail(d < 20 ? 0 : d < 110 ? 1 : 2); }
+    for (const m of bl.mats) { m.emissiveIntensity = 0.75 * night; m.color.setScalar(0.8 - 0.35 * night); }
+    bl.pitMat.emissiveIntensity = 0.25 + 0.5 * night; bl.sail.emissiveIntensity = st.sail.emissiveIntensity = 0.2 * night; ma.glass.emissiveIntensity = 0.6 * night;
+    if (ho) { ho.shell.emissive.setHSL((0.72 + time * 0.012) % 1, 0.85, 0.5); ho.shell.emissiveIntensity = 0.15 + 1.3 * night; ho.body.emissiveIntensity = 0.7 * night; }
+  } };
+}

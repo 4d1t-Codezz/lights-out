@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lights Out</title>
+<link rel="icon" href="data:,">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud" hidden>
+  <section id="times"><h1 id="track"></h1><div class="big" id="lap"></div><dl><dt>Last</dt><dd id="last"></dd><dt>Best</dt><dd id="best"></dd></dl><div id="sectors"><i></i><i></i><i></i></div></section>
+  <svg id="map" aria-hidden="true"><path id="mapline"/><circle id="mapcar"/></svg>
+  <section id="tyres"><div></div><div></div><div></div><div></div></section>
+  <section id="dash">
+    <div id="revs"></div>
+    <div id="row"><div class="pedal brake"><b id="brk"></b></div><div id="gear">1</div><div id="speed"><b>0</b><span>km/h</span></div><div class="pedal"><b id="thr"></b></div></div>
+    <div id="battery"><b id="soc"></b><span id="ers"></span></div>
+    <div id="flags"><span id="aero">Straight mode</span><span id="ot">Overtake</span></div>
+  </section>
+  <div id="note"></div><div id="fps"></div>
+</div>
+<div id="load"><h1>LIGHTS OUT</h1><p id="loadmsg">Loading Yas Marina</p><div><b id="loadbar"></b></div></div>
+<dialog id="menu">
+  <h1>Lights Out</h1><p class="sub">Yas Marina, free practice. Stage 1 test drive, no sound yet.</p>
+  <div class="cols">
+    <div><h2>Settings</h2><div id="opts"></div></div>
+    <div><h2>Controls</h2><table>
+      <tr><th></th><th>Keyboard</th><th>Gamepad</th></tr>
+      <tr><td>Steer</td><td>A D or arrows</td><td>Left stick</td></tr>
+      <tr><td>Throttle, brake</td><td>W S or arrows</td><td>RT, LT</td></tr>
+      <tr><td>Gear up, down</td><td>E, Q</td><td>RB, LB</td></tr>
+      <tr><td>Overtake (hold)</td><td>Shift</td><td>A</td></tr>
+      <tr><td>Straight mode</td><td>Space</td><td>X</td></tr>
+      <tr><td>Camera</td><td>C</td><td>Y</td></tr>
+      <tr><td>Back to track</td><td>R</td><td>Back</td></tr>
+      <tr><td>Time of day</td><td>T</td><td></td></tr>
+      <tr><td>Hide readouts</td><td>H</td><td></td></tr>
+      <tr><td>Menu</td><td>Esc</td><td>Start</td></tr>
+    </table></div>
+  </div>
+  <div class="go"><button id="drive">Drive</button><button id="restart">Restart from the grid</button></div>
+</dialog>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
