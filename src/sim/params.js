@@ -47,3 +47,5 @@ export const SURFACE = {
   grass: { mu: 0.42, drag: 0.07, rough: 0.35 }, gravel: { mu: 0.5, drag: 0.42, rough: 0.7 }, concrete: { mu: 0.88, drag: 0.004, rough: 0.06 },
 };
 export const SURFACE_BY_ID = ['asphalt', 'paint', 'grass', 'gravel', 'concrete'];
+// dry tyres: grip relative to soft and how fast they wear, est
+export const COMPOUNDS = { S: { name: 'Soft', color: '#e8202a', grip: 1.0, wear: 1.7 }, M: { name: 'Medium', color: '#f5c518', grip: 0.988, wear: 1.0 }, H: { name: 'Hard', color: '#f2f2f2', grip: 0.977, wear: 0.62 } };
