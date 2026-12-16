@@ -59,6 +59,7 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.1
 const lens = new Lens(renderer, scene, camera), cockpit = new Cockpit(scene, renderer);
 let detail = 1; // resolution scale, lowered only if the PC can't hold 60 fps
 function resize() {
+  document.documentElement.style.setProperty('--hud', Math.max(0.5, Math.min(1, innerHeight / 890, innerWidth / 1000))); /* the whole display shrinks with the window, so its panels never overlap */
   const r = Math.min(devicePixelRatio, 2) * detail * (S.quality === 'high' ? 1 : 0.75); renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight, false);
   lens.setSize(Math.max(2, Math.floor(innerWidth * r)), Math.max(2, Math.floor(innerHeight * r))); lens.shade = S.quality === 'high'; lens.blur = S.blur === '1'; camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }

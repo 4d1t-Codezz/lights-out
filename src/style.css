@@ -3,7 +3,7 @@
 [hidden] { display: none !important; }
 html, body { height: 100%; overflow: hidden; background: #07080b; color: var(--ink); font: 400 15px/1.35 'Titillium Web', system-ui, sans-serif; user-select: none; font-variant-numeric: tabular-nums; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-#hud { position: fixed; inset: 0; pointer-events: none; }
+#hud { position: fixed; inset: 0; pointer-events: none; zoom: var(--hud, 1); }
 #hud > * { position: absolute; }
 
 #left { left: 24px; top: 22px; width: 206px; display: grid; gap: 10px; }
@@ -93,6 +93,5 @@ table { border-collapse: collapse; width: 100%; margin-top: 16px; } tr.gone { op
 .row.slide { flex-wrap: wrap; gap: 0 14px; padding-bottom: 2px; } .slide .bar { width: calc(100% - 12px); margin: 0 6px; height: 22px; position: relative; cursor: pointer; touch-action: none; } .slide .bar::before { content: ''; position: absolute; inset: 8px 0; background: #0c0e13; border-radius: 3px; } .slide .bar i { position: absolute; left: 0; top: 8px; height: 6px; background: #e8404a; border-radius: 3px; } .slide .bar i::after { content: ''; position: absolute; right: -8px; top: -5px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
 .row:hover { filter: brightness(1.12); }
 :focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
-@media (max-height: 760px) { #tower { font-size: 12px; line-height: 17px; } }
 @media (max-width: 1000px) { .grid { grid-template-columns: repeat(var(--cols), minmax(84px, 1fr)); overflow-x: auto; } .who b { font-size: 64px; min-width: 80px; } .who h1 { font-size: 30px; } }
 @media (max-width: 900px) { #dash { width: 250px; } #map { width: 100px; height: 150px; } }
