@@ -95,7 +95,8 @@ function groundMeshes(C, tex) {
         float hard = det(map, vG / 3.0), gr = det(uGrass, vG / 2.4), gv = det(uGravel, vG / 2.0), other = 1.0 - clamp(cl.r + cl.g, 0.0, 1.0);
         float dt = hard * 0.55 * other + 0.45 * other + cl.r * gr + cl.g * gv;
         vec3 c = photo; c = mix(c, vec3(0.052, 0.084, 0.024) * (0.72 + 0.35 * nNoise(vG * 0.05) + 0.3 * nNoise(vG * 0.7)) * (0.8 + 0.4 * smoothstep(-0.2, 0.2, sin(vG.x * 0.52 + vG.y * 0.31))), cl.r * mix(0.35, 0.8, k)); // watered, mown turf
-        float hardL = lum(c), lift = sqrt(hardL * hardL + 0.0036); float blu = smoothstep(1.18, 1.5, photo.b / max(photo.r, 0.004)) * other * near_ * ${PLACE.bluePaint ? '1.0' : '0.0'}; c = mix(c, (c + 0.35 * (vec3(lum(c)) - c)) * lift / max(hardL, 0.003), other * near_ * (1.0 - blu)); c = mix(c, mix(vec3(0.035, 0.12, 0.30), c, 0.25), blu * 0.8); // the photo's shadows and fresh asphalt come out black; real asphalt never is
+        float hardL = lum(c), lift = sqrt(hardL * hardL + 0.0036); float blu = smoothstep(1.18, 1.5, photo.b / max(photo.r, 0.004)) * other * near_ * ${PLACE.bluePaint ? '1.0' : '0.0'}; c = mix(c, (c + 0.35 * (vec3(lum(c)) - c)) * lift / max(hardL, 0.003), other * near_ * (1.0 - blu)); c = mix(c, mix(vec3(0.035, 0.12, 0.30), c, 0.25), blu * 0.8);
+        ${PLACE.warmPaint ? `vec3 raw = mix(texture2D(uSat, u).rgb, texture2D(uSat, u, 1.5).rgb, close_); float warm = (1.0 - smoothstep(0.42, 0.62, raw.b / max(raw.r, 0.004))) * smoothstep(0.22, 0.4, raw.r) * other * near_; c = mix(c, mix(vec3(0.40, 0.035, 0.028), vec3(0.62, 0.43, 0.045), smoothstep(0.42, 0.62, raw.g / max(raw.r, 0.004))), warm * 0.85);` : ''} // the photo's shadows and fresh asphalt come out black; real asphalt never is
         diffuseColor.rgb = c * mix(1.0, clamp(dt, 0.3, 2.2), k) * (0.9 + 0.2 * nNoise(vG * 0.09));`,
       roughnessmap_fragment: 'float roughnessFactor = mix(roughness, 0.18, gSea);',
     },
