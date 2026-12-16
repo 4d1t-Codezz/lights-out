@@ -51,8 +51,8 @@ function edgeMesh(C, side) {
   const turf = new Uint8Array(T.n); for (const [q, from, to] of paint.turf || []) if (q === side) for (let i = 0; i < T.n; i++) if (((i * T.step - from) % T.length + T.length) % T.length <= to - from) turf[i] = 1;
   const meet = (i, d) => { const p = pt(T, i, d); return Math.max(-0.7, Math.min(0.7, C.groundZ(p[0], -p[2]) - p[1])) - 0.03; }; // the outer lip runs up or down to the ground
   const at = (i) => { // the kerb (nothing where there is none), then the painted or turf strip behind it. aEdge: metres from the line, strip width, 1 kerb / 0 paint / 2 turf
-    const kw = k[i] > 0.5 ? k[i] : 0, a = w[i], h = kw ? 0.055 : 0.012, end = Math.max(V, kw + 0.12), z = turf[i] ? 2 : 0;
-    const c = [[a, 0.002, [0, kw, 1]], [a + kw * 0.25, kw ? h * 0.5 : 0.004, [kw * 0.25, kw, 1]], [a + kw, kw ? h : 0.005, [kw, kw, 1]], [a + kw, kw ? h : 0.005, [kw, end, z]], [a + kw + 0.1, 0.012, [kw + 0.1, end, z]], [a + end, 0.01, [end, end, z]], [a + end + 0.45, meet(i, side * (a + end + 0.45)), [end + 0.1, end, z]]].map(([d, l, v]) => [side * d, l, v]); return side > 0 ? c.reverse() : c;
+    const kw = k[i] > 0.5 ? k[i] : 0, a = w[i], h = kw ? 0.055 : 0.012, end = Math.max(V, kw + 0.12), z = turf[i] ? 2 : 0, K = kw ? 1 : z; // no kerb: no sliver of its colours either
+    const c = [[a, 0.002, [0, kw || end, K]], [a + kw * 0.25, kw ? h * 0.5 : 0.004, [kw * 0.25, kw || end, K]], [a + kw, kw ? h : 0.005, [kw, kw || end, K]], [a + kw, kw ? h : 0.005, [kw, end, z]], [a + kw + 0.1, 0.012, [kw + 0.1, end, z]], [a + end, 0.01, [end, end, z]], [a + end + 0.45, meet(i, side * (a + end + 0.45)), [end + 0.1, end, z]]].map(([d, l, v]) => [side * d, l, v]); return side > 0 ? c.reverse() : c;
   };
   const g = band(T, 0, T.n, at, ['aEdge']), s = new Float32Array(g.attributes.position.count); for (let q = 0; q < s.length; q++) s[q] = Math.floor(q / 7) * T.step; g.setAttribute('aS', new THREE.BufferAttribute(s, 1));
   const c = (h) => new THREE.Color(h), mat = new THREE.MeshStandardMaterial({ map: null, roughness: 0.62, side: THREE.DoubleSide });
