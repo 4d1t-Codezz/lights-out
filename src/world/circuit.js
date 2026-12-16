@@ -46,24 +46,25 @@ function roadMesh(T, tex) {
 // Everything between the white line and the run-off: kerbs where the photo shows them, painted edge strip elsewhere.
 function edgeMesh(T, side, paint) {
   const w = side > 0 ? T.wl : T.wr, k = side > 0 ? T.kerbL : T.kerbR, V = paint.vergeWidth;
-  const at = (i) => {
-    const kw = k[i], a = w[i], on = kw > 0.5, W_ = on ? kw : V, h = on ? 0.055 : 0.012, A = (q) => [q, W_, on ? 1 : 0];
-    const c = [[a, 0.002, A(0)], [a + W_ * 0.25, h * 0.5, A(W_ * 0.25)], [a + W_, h, A(W_)], [a + W_ + 0.1, -0.06, A(W_ + 0.1)]].map(([d, l, v]) => [side * d, l, v]); return side > 0 ? c.reverse() : c;
+  const turf = new Uint8Array(T.n); for (const [q, from, to] of paint.turf || []) if (q === side) for (let i = 0; i < T.n; i++) if (((i * T.step - from) % T.length + T.length) % T.length <= to - from) turf[i] = 1;
+  const at = (i) => { // the kerb (nothing where there is none), then the painted or turf strip behind it. aEdge: metres from the line, strip width, 1 kerb / 0 paint / 2 turf
+    const kw = k[i] > 0.5 ? k[i] : 0, a = w[i], h = kw ? 0.055 : 0.012, end = Math.max(V, kw + 0.12), z = turf[i] ? 2 : 0;
+    const c = [[a, 0.002, [0, kw, 1]], [a + kw * 0.25, kw ? h * 0.5 : 0.004, [kw * 0.25, kw, 1]], [a + kw, kw ? h : 0.005, [kw, kw, 1]], [a + kw, kw ? h : 0.005, [kw, end, z]], [a + kw + 0.1, 0.012, [kw + 0.1, end, z]], [a + end, 0.01, [end, end, z]], [a + end + 0.1, -0.06, [end + 0.1, end, z]]].map(([d, l, v]) => [side * d, l, v]); return side > 0 ? c.reverse() : c;
   };
-  const g = band(T, 0, T.n, at, ['aEdge']), s = new Float32Array(g.attributes.position.count); for (let q = 0; q < s.length; q++) s[q] = Math.floor(q / 4) * T.step; g.setAttribute('aS', new THREE.BufferAttribute(s, 1));
+  const g = band(T, 0, T.n, at, ['aEdge']), s = new Float32Array(g.attributes.position.count); for (let q = 0; q < s.length; q++) s[q] = Math.floor(q / 7) * T.step; g.setAttribute('aS', new THREE.BufferAttribute(s, 1));
   const c = (h) => new THREE.Color(h), mat = new THREE.MeshStandardMaterial({ map: null, roughness: 0.62, side: THREE.DoubleSide });
   patch(mat, 'edge', {
-    uniforms: { uK1: { value: c(paint.kerb[0]) }, uK2: { value: c(paint.kerb[1]) }, uV1: { value: c(paint.verge[0]) }, uV2: { value: c(paint.verge[1]) }, uBlock: { value: paint.block } },
+    uniforms: { uK1: { value: c(paint.kerb[0]) }, uK2: { value: c(paint.kerb[1]) }, uK3: { value: c(paint.kerb[2] || paint.kerb[0]) }, uTurf: { value: c('#2f6b45') }, uV1: { value: c(paint.verge[0]) }, uV2: { value: c(paint.verge[1]) }, uBlock: { value: paint.block } },
     vertHead: 'attribute vec3 aEdge; attribute float aS; varying vec3 vEdge; varying float vS; varying vec2 vP;', vert: { begin_vertex: '@\nvEdge = aEdge; vS = aS; vP = position.xz;' },
-    fragHead: `varying vec3 vEdge; varying float vS; varying vec2 vP; uniform vec3 uK1, uK2, uV1, uV2; uniform float uBlock; float gRidge, gWear; ${NOISE}`,
+    fragHead: `varying vec3 vEdge; varying float vS; varying vec2 vP; uniform vec3 uK1, uK2, uK3, uV1, uV2, uTurf; uniform float uBlock; float gRidge, gWear; ${NOISE}`,
     frag: { map_fragment: `
       float aq = fwidth(vEdge.x) + 0.004, as = fwidth(vS) / uBlock, ph = fract(vS / (2.0 * uBlock)) * 2.0;
       float st = smoothstep(-as, as, ph - 0.0) * (1.0 - smoothstep(1.0 - as, 1.0 + as, ph)) + smoothstep(2.0 - as, 2.0 + as, ph); st = mix(st, 0.5, clamp(as * 1.2 - 0.3, 0.0, 1.0));
-      vec3 kerb = mix(uK2, uK1, st), verge = mix(uV1, uV2, smoothstep(vEdge.y - 0.2 - aq, vEdge.y - 0.2 + aq, vEdge.x));
+      vec3 kerb = mix(uK2, fract(vS / (4.0 * uBlock)) < 0.5 ? uK1 : uK3, st), verge = mix(uV1, uV2, smoothstep(vEdge.y - 0.2 - aq, vEdge.y - 0.2 + aq, vEdge.x));
       float wear = 0.72 + 0.28 * nNoise(vP * 1.7) - 0.22 * smoothstep(0.55, 0.9, nNoise(vec2(vS * 0.11, vEdge.x * 2.2))) ; // tyre marks and dirt
       float fine = 1.0 - smoothstep(0.1, 0.5, fwidth(vS) * 4.0), ridge = fract(vS / 0.35), grit = nNoise(vP * 38.0) * fine;
-      gRidge = step(0.5, vEdge.z) * fine * smoothstep(0.08, 0.3, vEdge.x); wear *= mix(1.0, 0.72 + 0.4 * smoothstep(0.0, 0.22, ridge), gRidge) * (0.93 + 0.14 * grit); gWear = wear;
-      diffuseColor.rgb = mix(verge, kerb, step(0.5, vEdge.z)) * wear * 0.9;`,
+      gRidge = step(0.5, vEdge.z) * step(vEdge.z, 1.5) * fine * smoothstep(0.08, 0.3, vEdge.x); wear *= mix(1.0, 0.72 + 0.4 * smoothstep(0.0, 0.22, ridge), gRidge) * (0.93 + 0.14 * grit); gWear = wear;
+      float isK = step(0.5, vEdge.z) * step(vEdge.z, 1.5), isT = step(1.5, vEdge.z); verge = mix(verge, uTurf * (0.75 + 0.4 * grit), isT); diffuseColor.rgb = mix(verge, kerb, isK) * wear * 0.9;`,
       roughnessmap_fragment: 'float roughnessFactor = clamp(roughness + (0.9 - gWear) * 0.6, 0.35, 0.95);',
       normal_fragment_maps: `@
       { vec3 along_ = normalize(dFdx(vViewPosition) * dFdy(vS) - dFdy(vViewPosition) * dFdx(vS) + 1e-6); normal = normalize(normal + along_ * gRidge * 0.45 * (fract(vS / 0.35) < 0.22 ? 1.0 : -0.25)); } // sawtooth ridges across the kerb` },
