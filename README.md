@@ -4,7 +4,7 @@ An F1 driving sim with the 2026 cars on four real circuits: Yas Marina, the Circ
 
 ### [Play it in your browser](https://4d1t-codezz.github.io/lights-out/)
 
-The menu needs about 36 MB, and a first race brings that to roughly 70 MB. It's best in Chrome or Edge on a PC with a graphics card. If it's slow, choose a lower Graphics level in Settings.
+The menu needs 36 to 39 MB, and a first race brings that to roughly 70 MB. It's best in Chrome or Edge on a PC with a graphics card. If it's slow, choose a lower Graphics level in Settings.
 
 ![Austin, the climb to Turn 1](docs/img/austin.jpg)
 
@@ -19,10 +19,10 @@ The menu needs about 36 MB, and a first race brings that to roughly 70 MB. It's 
 ## What you can do
 - **Hot lap:** chase your own ghost with a live gap, or compare with the real 2026 pole lap.
 - **Grand Prix:** three-part knockout qualifying sets the grid, then you race.
-- **Race:** up to 21 AI drivers, five red lights, a standing start, and a penalty for jumping it.
+- **Race:** up to 21 AI drivers who attack, defend and leave room. You set their pace, aggression and mistakes, or let the pace follow yours. Five red lights, a standing start, and a penalty for jumping it.
 - **Online:** open a room, send the link, and race up to 8 people with optional AI cars.
 - **Practice:** drive as long as you like, with or without traffic.
-- **Four circuits** so far, chosen under Circuit in the menu.
+- **Four circuits** so far, chosen under Circuit in the menu, each with the kerbs and barriers read off satellite photos and lit as at the real race: afternoon sun, or floodlights in Abu Dhabi.
 - **Any of the 22 drivers and 11 teams**, chosen on a live 3D grid.
 - **Pit stops:** drive in and a crew of 19 changes your tyres (and front wing, if it's broken).
 - **Cars that slide and spin.** Three help levels decide how much the car saves you.
@@ -59,13 +59,13 @@ Online rooms need a [Supabase](https://supabase.com) project: put `VITE_RT_URL` 
 Plug a controller in and press any button. A steering wheel can be set up under Controls. Both have only been tested with simulated devices so far, not real hardware.
 
 ## How close is it?
-Yas Marina against 2026 Abu Dhabi qualifying: 83.39 s simulated, 83.96 s real pole, top speed 329 against 327 km/h. Grip, downforce and drag were tuned on this same session, so that is a fit, not an independent prediction.
+Yas Marina against 2026 Abu Dhabi qualifying: 83.20 s simulated, 83.96 s real pole, top speed 329 against 327 km/h. Grip, downforce and drag were tuned on this same session, so that is a fit, not an independent prediction.
 
-The Circuit of the Americas laps in 93.82 s against a real 94.03 s pole, and tops out at 334 against 339 km/h. Corner speeds miss by 7 km/h on average and braking points by 6 m. Two things are now fitted to it: 4% less drag, and where the battery is spent on the back straight, taken from real telemetry. Before that, with nothing changed for the track, it gave 94.64 s and 323 km/h.
+The Circuit of the Americas laps in 93.94 s against a real 94.03 s pole, and tops out at 334 against 339 km/h. Corner speeds miss by 7 km/h on average and braking points by 7 m. Two things are now fitted to it: 4% less drag, and where the battery is spent on the back straight, taken from real telemetry. Before that, with nothing changed for the track, it gave 94.64 s and 323 km/h.
 
-Monza was fitted, not predicted: the cars run a smaller wing there (14% less downforce, 11% less drag), as real teams do, and the target speed through Ascari is set by hand. With that it laps in 81.10 s against a real 81.79 s pole, and tops out at 335 against 337 km/h.
+Monza was fitted, not predicted: the cars run a smaller wing there (14% less downforce, 11% less drag), as real teams do, and the target speed through Ascari is set by hand. With that it laps in 81.42 s against a real 81.79 s pole, and tops out at 335 against 337 km/h.
 
-Spa-Francorchamps laps in 104.63 s against a real 104.36 s pole, and tops out at 329 against 333 km/h. Corner speeds miss by 7 km/h on average and braking points by 9 m. The wing level and the battery use on four stretches were set from real telemetry. The two do not match everywhere: the sim is 1.1 s slower in the first sector and 1.0 s quicker in the second.
+Spa-Francorchamps laps in 104.97 s against a real 104.36 s pole, and tops out at 329 against 333 km/h. Corner speeds miss by 6 km/h on average and braking points by 10 m. The wing level and the battery use on four stretches were set from real telemetry. The two do not match everywhere: the sim is 1.3 s slower in the first sector and 1.0 s quicker in the second.
 
 All the numbers: [Yas Marina](docs/VALIDATION.md), [Austin](docs/VALIDATION-cota.md), [Monza](docs/VALIDATION-monza.md), [Spa](docs/VALIDATION-spa.md). The plan: [docs/PLAN.md](docs/PLAN.md).
 

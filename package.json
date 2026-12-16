@@ -1,7 +1,7 @@
 {
   "name": "lights-out",
   "productName": "Lights Out",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "An F1 driving sim: 2026 cars on the real circuits.",
   "private": true,
   "type": "module",

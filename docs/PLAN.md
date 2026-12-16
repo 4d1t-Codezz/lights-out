@@ -14,12 +14,12 @@ Stages 1 to 4 are playable on Yas Marina, the Circuit of the Americas, Monza and
 
 Still to do:
 - Stage 5, the other 2026 circuits. Steps in `scripts/track/README.md`.
-- AI cars still touch on the first lap, most of all at Austin, though the car behind now backs out of runs of left-right corners. `node scripts/race.mjs` counts it.
-- Monza's kerbs are missing in places and its old banked oval is only in the ground photo.
-- Austin's top speed is 5 km/h short of the real one (334 against 339). Austin, Yas Marina and Monza lap 0.2 to 0.7 s quicker than the real pole; Spa laps 0.3 s slower.
-- Spa is 1.1 s slow in sector 1 and 1.0 s quick in sector 2. The FIA's lower electric power limit in races from Turn 5 to Turn 14 there is not modelled. Its stands and garages are generic, and its forest is thinner than the real one.
+- AI cars still touch now and then: 4 to 14 contacts per circuit over two 4-lap test races of 20 cars, most of them at Spa. They rarely pass each other at Yas Marina. `node scripts/racing.mjs <circuit> 85 0.5 0.5 4` counts it.
+- Monza's old banked oval is only in the ground photo.
+- Austin's top speed is 5 km/h short of the real one (334 against 339). Austin, Yas Marina and Monza lap 0.1 to 0.8 s quicker than the real pole; Spa laps 0.6 s slower.
+- Spa is 1.3 s slow in sector 1 and 1.0 s quick in sector 2. The FIA's lower electric power limit in races from Turn 5 to Turn 14 there is not modelled. Its stands and garages are generic, and its forest is thinner than the real one.
 - The front wing flap is not hinged on the Haas, Williams and Alpine models.
-- Kerb colours were chosen by eye and not confirmed by a source.
+- Kerb colours were measured from the satellite photos. The white and grey at Austin and Yas Marina are not confirmed by another source.
 - Controller and wheel support has only been tried with a simulated device.
 
 ## How it fits together

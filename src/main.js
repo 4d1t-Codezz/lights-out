@@ -93,7 +93,7 @@ let ses = null, laps = new LapTimer(T), room = null, paused = false, ghostModel 
 const me = () => ses?.race.me, car = () => (ses ? ses.race.me.car : show);
 function applyOpts() {
   aid.visible = S.line === '1' && !!ses && cams.mode !== 'tv'; sound.vol = +S.vol; input.rumbleOn = S.rumble === '1'; ghost.kind = S.ghost; if (!ses) return; const c = me(); c.auto = S.autoPit === '1';
-  Object.assign(c.car.assists, { tc: +S.tc, abs: +S.abs, autoGears: S.autoGears === '1', autoAero: S.autoAero === '1', steer: +S.steer });
+  if (!c.pilot) Object.assign(c.car.assists, { tc: +S.tc, abs: +S.abs, autoGears: S.autoGears === '1', autoAero: S.autoAero === '1', steer: +S.steer });
 }
 for (const k of ['level', 'aggr', 'slips']) { if (Q.has(k)) S[k] = Q.get(k); S[k] = String(Math.round(Math.min(100, Math.max(0, +S[k] || 0)))); }
 const myName = () => S.name.trim() || seat().name.split(' ').at(-1), codeOf = (n) => n.normalize('NFD').replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || 'YOU';
