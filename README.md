@@ -32,6 +32,7 @@ The other 2026 tracks are not built yet. [How to add one](scripts/track/README.m
 ```
 npm install
 npm start          # desktop app (F11 for full screen)
+npm run dist:win   # Windows installer, in release/
 npm run dev        # or in a browser: http://localhost:5190
 npm test           # physics tests
 npm run validate   # headless laps compared with real telemetry
