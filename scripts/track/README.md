@@ -11,15 +11,18 @@ Each step reads the one before. Raw downloads go to `data-raw/<id>/` (not commit
 7. `node 12_pole.mjs <id>` for the ghost, `node 11_ai.mjs <id>` for AI qualifying times.
 8. Add the circuit to `src/world/places.js` and its corners to `scripts/validate.mjs`, then run `node scripts/validate.mjs <id>`.
 
+Once steps 1 to 3 look right, `bash scripts/track/build.sh <id>` runs everything from step 4 on.
+
 Things that go wrong:
 - The colours that mean grass, gravel or run-off in the photo differ per circuit. Set `classes` in the config and look at the check picture.
 - Where the finish line is comes from timing data and the photo together. The position feed runs some metres off.
 - The first gantry in the list carries the start lights, so it must be the one just past the grid.
-- Run `TRACK=<id> node scripts/race.mjs 20 4` to see a whole AI race without graphics. Cars parked in one place mean a fault in the pit entry.
+- Run `node scripts/contacts.mjs <id>` to count AI contact, and `TRACK=<id> node scripts/race.mjs 20 4` to see a whole AI race without graphics. Cars parked in one place mean a fault in the pit entry.
 
 Options added for Monza, in the circuit's json:
 
 - `narrow`: `[side, from, to, full width]` where the edge trace jumped to an outer line on the grass. Always draw the traced edges over the straightened photo before trusting a lap time: a road 5 m too wide gives the racing line a shortcut.
 - `wing`: `[downforce, drag]` relative to the normal wing, for low-downforce circuits.
+- `hold`: `[[from, to, level], ...]` fixes the battery use on a stretch where real telemetry shows it: 1 is full power, 0 is none, negative is charging.
 - `careful`: `[from, to, factor]` lowers the target speed through a corner. Use it last, once the widths are right.
 - In `src/world/places.js`: `roofs` (a pattern of the stands that have a roof, drawn flat), `masts` (floodlights stay up in daylight), `bluePaint` (bluish run-off is paint, not shadow).

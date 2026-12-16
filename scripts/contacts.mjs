@@ -1,0 +1,9 @@
+// node scripts/contacts.mjs <id> [v]: how often AI cars touch, over four 2-lap races. v prints each hard hit
+import { loadTrack, loadPit } from './load-track.mjs'; import { Race } from '../src/sim/race.js';
+const id = process.argv[2] || 'cota', V = process.argv[3] === 'v', T = loadTrack(id), lane = loadPit(id, T), tm = lane.teams, sum = {}; let tot = 0, hard = 0, out = 0;
+for (const seed of [1, 2, 3, 4]) { const R = new Race(T, lane, Array.from({ length: 20 }, (_, i) => ({ name: 'D' + (i + 1), team: tm[i % 11], skill: 0.95 * (1 - 0.0016 * i) })), { laps: 2, seed }); R.startLights(); const H = [];
+ while (R.t < 260 && R.cars.some((c) => c.finish == null && !c.out)) { R.update(1 / 60, null); H.push(new Map(R.cars.map((c) => [c, [c.prog, c.car.loc.d, c.car.speed, c.ai.side, c.ai.want, c.ai.dT, c.ai.target?.name, c.ai.cap, c.car.brk, Math.abs(c.car.v / Math.max(5, c.car.u))]]))); if (H.length > 70) H.shift();
+  for (const e of R.events) if (e.type === 'contact') { tot++; if (e.v < 4) continue; hard++; const p = H[0], A = p.get(e.a), B = p.get(e.b), q = H[H.length - 2], a = q.get(e.a), b = q.get(e.b); if (!A || !a) continue; const g0 = Math.abs(A[0] - B[0]), g = Math.abs(a[0] - b[0]), slide = Math.max(a[9], b[9]) > 0.12, slow = Math.min(a[2], b[2]) < 8;
+    const k = (slow ? 'stopped car' : slide ? 'one sliding' : g > 4 ? 'rear-end' : 'side') + (g0 > 6.5 ? ', 1 s before: behind' : ', 1 s before: alongside'); sum[k] = (sum[k] || 0) + 1; if (V && seed === 1) { const f = (x) => x.slice(0, 6).map((z) => z.toFixed(1)).join(' ') + ' t:' + x[6] + ' cap' + x[7].toFixed(0) + ' sl' + x[9].toFixed(2); console.log(R.t.toFixed(1), 's' + e.a.car.lapS.toFixed(0), e.v.toFixed(1), k, '\n  -1s', f(A), '|', f(B), '\n  now', f(a), '|', f(b)); } } R.events.length = 0; }
+ out += R.cars.filter((c) => c.car.damage > 0.5).length; }
+console.log(id, 'contacts', tot, 'hard', hard, 'badly damaged', out, sum);

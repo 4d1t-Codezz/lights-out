@@ -4,7 +4,7 @@ An F1 driving sim with the 2026 cars on three real circuits: Yas Marina, the Cir
 
 ### [Play it in your browser](https://4d1t-codezz.github.io/lights-out/)
 
-The first load is about 36 MB (55 MB once you have raced). It's best in Chrome or Edge on a PC with a graphics card. If it's slow, choose a lower Graphics level in Settings.
+The menu needs about 36 MB, and a first race brings that to roughly 70 MB. It's best in Chrome or Edge on a PC with a graphics card. If it's slow, choose a lower Graphics level in Settings.
 
 ![Austin, the climb to Turn 1](docs/img/austin.jpg)
 
@@ -19,11 +19,10 @@ The first load is about 36 MB (55 MB once you have raced). It's best in Chrome o
 - **Race:** up to 21 AI drivers, five red lights, a standing start, and a penalty for jumping it.
 - **Online:** open a room, send the link, and race up to 8 people with optional AI cars.
 - **Practice:** drive as long as you like, with or without traffic.
+- **Three circuits** so far, chosen under Circuit in the menu.
 - **Any of the 22 drivers and 11 teams**, chosen on a live 3D grid.
 - **Pit stops:** drive in and a crew of 19 changes your tyres (and front wing, if it's broken).
 - **Cars that slide and spin.** Three help levels decide how much the car saves you.
-
-- **Three circuits:** choose under Circuit in the menu.
 
 The other 2026 tracks are not built yet. [How to add one](scripts/track/README.md).
 
@@ -34,6 +33,7 @@ npm start          # desktop app (F11 for full screen)
 npm run dev        # or in a browser: http://localhost:5190
 npm test           # physics tests
 npm run validate   # headless laps compared with real telemetry
+node scripts/contacts.mjs monza    # how often AI cars touch in a race
 ```
 Online rooms need a [Supabase](https://supabase.com) project: put `VITE_RT_URL` and `VITE_RT_KEY` (the publishable key) in `.env.local`. Everything else works without it.
 
@@ -52,7 +52,7 @@ Online rooms need a [Supabase](https://supabase.com) project: put `VITE_RT_URL` 
 | Back on track | R | View |
 | Menu | Esc | Menu |
 
-Plug a controller in and press any button. A steering wheel can be set up under Controls. The controller was tested with a simulated one. Neither has been tried on real hardware yet.
+Plug a controller in and press any button. A steering wheel can be set up under Controls. Both have only been tested with simulated devices so far, not real hardware.
 
 ## How close is it?
 Yas Marina against 2026 Abu Dhabi qualifying: 83.39 s simulated, 83.96 s real pole, top speed 329 against 327 km/h. Grip, downforce and drag were tuned on this same session, so that is a fit, not an independent prediction.
