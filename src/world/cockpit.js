@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CAR } from '../sim/params.js';
 
 const VERT = 'uniform vec4 uBox; varying vec3 vQ; void main() { vQ = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+const SCREEN = 'uniform vec4 uBox; varying vec3 vQ; void main() { vQ = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); vec4 near = projectionMatrix * modelViewMatrix * vec4(position - vec3(0.035, 0.0, 0.0), 1.0); gl_Position.z = near.z / near.w * gl_Position.w; }'; // in front of the light strips and the steering column's end, which some models leave in the way
 const HFOV = 62, ASPECT = 4.6; // of the one rearward picture both mirrors share
 
 // Bounds of the triangles a mesh really draws (its attributes may hold more).
@@ -38,7 +39,7 @@ export class Cockpit {
     const body = model.userData.body, wheel = body.getObjectByName('part_wheel'), list = []; body.traverse((o) => { if (!o.isMesh || o.material.isShaderMaterial || !o.geometry.attributes.position) return; for (let q = o; q && q !== body; q = q.parent) if (q === wheel) return; list.push(o); }); this.halo = list.map(split).filter(Boolean);
     model.traverse((o) => {
       if (!o.isMesh || o.material.isShaderMaterial) return; const n = o.material.name || '', mirror = /mirror(?!light)/i.test(n), lcd = /lcd/i.test(n); if (!mirror && !lcd) return; this.was.push([o, o.material]);
-      o.material = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uBox: { value: bounds(o, mirror) }, tPic: { value: mirror ? this.rear.texture : this.lcd } }, vertexShader: VERT, fragmentShader: mirror
+      o.material = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uBox: { value: bounds(o, mirror) }, tPic: { value: mirror ? this.rear.texture : this.lcd } }, vertexShader: mirror ? VERT : SCREEN, fragmentShader: mirror
         ? `varying vec3 vQ; uniform vec4 uBox; uniform sampler2D tPic; void main() { // each mirror looks a little outward: its inner edge along the side of the car, its outer edge across the track
             float t = clamp((abs(vQ.z) - uBox.x) / (uBox.y - uBox.x), 0.0, 1.0), h = clamp((vQ.y - uBox.z) / (uBox.w - uBox.z), 0.0, 1.0); vec2 u = vec2(0.5 - sign(vQ.z) * mix(0.13, 0.49, t), mix(0.04, 0.96, h)); gl_FragColor = vec4(texture2D(tPic, u).rgb * vec3(0.78, 0.82, 0.84), 0.0); }`
         : `varying vec3 vQ; uniform vec4 uBox; uniform sampler2D tPic; void main() { vec2 u = vec2((vQ.z - uBox.x) / (uBox.y - uBox.x), (vQ.y - uBox.z) / (uBox.w - uBox.z)); gl_FragColor = vec4(texture2D(tPic, u).rgb * 1.5, 0.0); }` });

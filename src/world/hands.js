@@ -49,11 +49,12 @@ function glove(side) {
   if (side < 0) { for (let i = 2; i < pos.length; i += 3) { pos[i] = -pos[i]; nor[i] = -nor[i]; } for (let i = 0; i < ix.length; i += 3) [ix[i + 1], ix[i + 2]] = [ix[i + 2], ix[i + 1]]; }
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aSide', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3).fill(side), 1)); g.setIndex(ix); gloves.set(key, g); return g;
 }
-// A sleeve along y from 0 to 1, with the creases of a race suit
-function sleeve(r0, r1, folds, seed) {
-  const g = new THREE.CylinderGeometry(1, 1, 1, 22, 40, true); g.translate(0, 0.5, 0); const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const y = p.getY(i), a = Math.atan2(p.getZ(i), p.getX(i)), r = (r0 + (r1 - r0) * y) * (1 + 0.1 * Math.sin(Math.PI * y)) + 0.0013 * folds * Math.sin(y * 27 + 1.6 * Math.sin(a + seed) + seed * 3) * (0.5 + 0.5 * Math.sin(a * 2 + y * 7 + seed)) + 0.0016 * Math.sin(y * 61 + a * 3 + seed); p.setXYZ(i, Math.cos(a) * r, y, Math.sin(a) * r); }
-  g.computeVertexNormals(); return g;
+// A sleeve along y from 0 to 1: smooth cloth with a few irregular creases, most of them where the arm bends
+function sleeve(r0, r1, folds, seed, bend = 0) {
+  const g = new THREE.CylinderGeometry(1, 1, 1, 28, 48, true); g.translate(0, 0.5, 0); const p = g.attributes.position, rnd = (k) => { const v = Math.sin(k * 127.1 + seed * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const C = Array.from({ length: 13 }, (_, k) => { const near = rnd(k) ** 1.8; return { y: bend ? 1 - near : near, a: rnd(k + 40) * 6.28, t: (rnd(k + 80) - 0.5) * 0.22, w: 0.02 + 0.025 * rnd(k + 120), h: (0.0012 + 0.0022 * rnd(k + 160)) * folds }; }); // height, angle, tilt, width, depth
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i), a = Math.atan2(p.getZ(i), p.getX(i)); let r = (r0 + (r1 - r0) * y) * (1 + 0.06 * Math.sin(Math.PI * y)); for (const c of C) { const d = Math.cos(a - c.a), e = (y - c.y - c.t * Math.sin(a - c.a)) / c.w; if (d > -0.2) r -= c.h * Math.exp(-e * e) * (d + 0.2) / 1.2; } if (!bend) r += Math.max(0, r0 + (r1 - r0) * y - r) * Math.max(0, Math.min(1, (y - 0.72) / 0.12)); p.setXYZ(i, Math.cos(a) * r, y, Math.sin(a) * r); } // smooth at the wrist, where the glove's cuff is inside
+  g.computeVertexNormals(); const n = g.attributes.normal; for (let j = 0; j <= 48; j++) { const u = j * 29, v = u + 28, m = V(n.getX(u) + n.getX(v), n.getY(u) + n.getY(v), n.getZ(u) + n.getZ(v)).normalize(); n.setXYZ(u, m.x, m.y, m.z); n.setXYZ(v, m.x, m.y, m.z); } return g; // no seam
 }
 const geo = {}, Y = V(0, 1, 0);
 // where the wheel's two grips are, from its own shape
@@ -65,15 +66,15 @@ function grip(wheel) {
 
 // Adds hands to the wheel, and arms and legs to the car. Returns a function that bends the arms each frame.
 export function addLimbs(body, wheel, seat, color) {
-  geo.fore ||= sleeve(0.044, 0.0365, 1, 0.4); geo.upper ||= sleeve(0.054, 0.045, 0.8, 2.1); geo.leg ||= sleeve(0.082, 0.062, 1, 1.2); geo.joint ||= new THREE.SphereGeometry(0.0455, 18, 12);
+  geo.fore ||= sleeve(0.041, 0.0362, 1, 0.4); geo.upper ||= sleeve(0.052, 0.042, 1, 2.1, 1); geo.leg ||= sleeve(0.082, 0.062, 1, 1.2); geo.joint ||= new THREE.SphereGeometry(0.0425, 20, 14);
   const suit = new THREE.MeshStandardMaterial({ name: 'suit', color: new THREE.Color(color).lerp(new THREE.Color(0x15161a), 0.4).multiplyScalar(0.36), roughness: 0.95 }), trousers = new THREE.MeshStandardMaterial({ name: 'suit', color: 0x1b1c20, roughness: 0.95 }), cloth = gloveMaterial(color), at = grip(wheel), mesh = (g, m = suit) => { const o = new THREE.Mesh(g, m); o.castShadow = true; body.add(o); return o; };
   const lay = (o, a, b) => { o.position.copy(a); d.subVectors(b, a); o.scale.set(1, d.length(), 1); o.quaternion.setFromUnitVectors(Y, d.normalize()); }, d = V(0, 0, 0), w = V(0, 0, 0), e = V(0, 0, 0), bend = V(0, 0, 0);
-  const arms = [-1, 1].map((s) => { const h = new THREE.Mesh(glove(s), cloth); h.position.set(at.x, at.y, s * at.z); h.castShadow = true; wheel.add(h); return { s, cuff: V(at.x + CUFF.x, at.y + CUFF.y, s * (at.z + CUFF.z)), shoulder: V(seat - 0.02, 0.535, s * 0.185), fore: mesh(geo.fore), upper: mesh(geo.upper), joint: mesh(geo.joint) }; });
+  const arms = [-1, 1].map((s) => { const h = new THREE.Mesh(glove(s), cloth); h.position.set(at.x, at.y, s * at.z); h.castShadow = true; wheel.add(h); return { s, cuff: V(at.x + CUFF.x, at.y + CUFF.y, s * (at.z + CUFF.z)), shoulder: V(seat - 0.02, 0.5, s * 0.195), fore: mesh(geo.fore), upper: mesh(geo.upper), joint: mesh(geo.joint) }; });
   for (const s of [-1, 1]) { const hip = V(seat + 0.14, 0.27, s * 0.085), knee = V(wheel.position.x + 0.02, 0.43, s * 0.115); lay(mesh(geo.leg, trousers), hip, knee); lay(mesh(geo.leg, trousers), V(knee.x + 0.42, 0.3, s * 0.1), knee); }
   return () => {
     wheel.updateMatrix(); for (const a of arms) {
       w.copy(a.cuff).applyMatrix4(wheel.matrix); d.subVectors(w, a.shoulder); const L = Math.min(d.length(), UPPER + FORE - 0.004), k = (UPPER * UPPER - FORE * FORE + L * L) / (2 * L), out = Math.sqrt(Math.max(0, UPPER * UPPER - k * k)); d.normalize();
-      bend.set(0, -1, a.s * 0.42).addScaledVector(d, -bend.dot(d)).normalize(); e.copy(a.shoulder).addScaledVector(d, k).addScaledVector(bend, out); e.z = a.s * Math.min(0.235, Math.abs(e.z)); lay(a.upper, a.shoulder, e); lay(a.fore, e, w); a.joint.position.copy(e);
+      bend.set(0, -1, a.s * 0.55).addScaledVector(d, -bend.dot(d)).normalize(); e.copy(a.shoulder).addScaledVector(d, k).addScaledVector(bend, out); e.z = a.s * Math.min(0.25, Math.abs(e.z)); lay(a.upper, a.shoulder, e); lay(a.fore, e, w); a.joint.position.copy(e);
     }
   };
 }

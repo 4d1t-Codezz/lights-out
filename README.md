@@ -11,6 +11,7 @@ The menu needs about 36 MB, and a first race brings that to roughly 70 MB. It's 
 ![Monza, the start](docs/img/monza.jpg)
 
 ![Spa, the climb through Raidillon](docs/img/spa.jpg)
+![From the cockpit](docs/img/cockpit.jpg)
 ![Pit stop](docs/img/pit.jpg)
 ![Race start](docs/img/race.jpg)
 ![Driver select](docs/img/drivers.jpg)
@@ -49,7 +50,7 @@ Online rooms need a [Supabase](https://supabase.com) project: put `VITE_RT_URL` 
 | Overtake (hold) | Shift | A |
 | Straight mode | Space | X |
 | Look back (hold) | B | B |
-| Camera | C | Y |
+| Camera (chase, T-cam, cockpit, helmet, TV) | C | Y |
 | Pit stop this lap | P | D-pad down |
 | Next tyres | N | D-pad right |
 | Back on track | R | View |

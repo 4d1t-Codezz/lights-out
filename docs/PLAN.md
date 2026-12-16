@@ -19,7 +19,6 @@ Still to do:
 - Austin's top speed is 5 km/h short of the real one (334 against 339). Austin, Yas Marina and Monza lap 0.2 to 0.7 s quicker than the real pole; Spa laps 0.3 s slower.
 - Spa is 1.1 s slow in sector 1 and 1.0 s quick in sector 2. The FIA's lower electric power limit in races from Turn 5 to Turn 14 there is not modelled. Its stands and garages are generic, and its forest is thinner than the real one.
 - The front wing flap is not hinged on the Haas, Williams and Alpine models.
-- The cockpit camera on those three cars needs another look.
 - Kerb colours were chosen by eye and not confirmed by a source.
 - Controller and wheel support has only been tried with a simulated device.
 
