@@ -5,17 +5,18 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { PLACE } from './places.js';
 const SUN_AZIMUTH = PLACE.sun; // degrees clockwise from north, late on race day
 export const TIMES = {
+  day: { label: 'Daylight', file: 'kloofendal_48d_partly_cloudy_puresky_4k.hdr', night: 0, sun: 4.4, color: 0xfff3e2, at: PLACE.day, hemi: 0.35, hemiColor: 0xd6e4f5, env: 1, sky: 0.95, exposure: 0.84, bloom: 0.004, fog: 0xb9c7d6, fogD: 0.00013 },
   sunset: { label: 'Sunset', file: 'qwantani_sunset_puresky_4k.hdr', night: 0, sun: 3.6, color: 0xffbd80, elev: 13, hemi: 0.95, hemiColor: 0xffe2c4, env: 0.62, sky: 0.75, exposure: 0.85, bloom: 0.006, fog: 0xc7a68c, fogD: 0.00016 },
   twilight: { label: 'Floodlit dusk', file: 'qwantani_dusk_2_puresky_4k.hdr', night: 0.75, sun: 3.3, second: 2.6, color: 0xfff8ee, elev: 48, hemi: 0.5, env: 0.15, sky: 0.2, exposure: 1.08, bloom: 0.16, fog: 0x2b2b3a, fogD: 0.00022 },
   night: { label: 'Night', file: null, night: 1, sun: 3.2, second: 2.7, color: 0xf3f5ff, elev: 48, hemi: 0.55, env: 0.75, sky: 1, exposure: 1.22, bloom: 0.26, fog: 0x15131c, fogD: 0.0002 },
 };
 
 // Turns the photo so its brightest point sits at the circuit's real sun bearing.
-function alignSun(hdr) {
+function alignSun(hdr, azimuth) {
   const { data, width: w, height: h } = hdr.image, half = data instanceof Uint16Array, v = (k) => (half ? THREE.DataUtils.fromHalfFloat(data[k]) : data[k]);
   let best = -1, bx = 0;
   for (let y = 0; y < h; y += 4) for (let x = 0; x < w; x += 4) { const k = (y * w + x) * 4, l = v(k) + v(k + 1) + v(k + 2); if (l > best) { best = l; bx = x; } }
-  const a = THREE.MathUtils.degToRad(SUN_AZIMUTH), want = (Math.atan2(-Math.cos(a), Math.sin(a)) / (2 * Math.PI) + 0.5) * w, shift = ((Math.round(want - bx) % w) + w) % w, row = new data.constructor(w * 4);
+  const a = THREE.MathUtils.degToRad(azimuth), want = (Math.atan2(-Math.cos(a), Math.sin(a)) / (2 * Math.PI) + 0.5) * w, shift = ((Math.round(want - bx) % w) + w) % w, row = new data.constructor(w * 4);
   for (let y = 0; y < h; y++) { const o = y * w * 4; row.set(data.subarray(o + (w - shift) * 4, o + w * 4), 0); row.set(data.subarray(o, o + (w - shift) * 4), shift * 4); data.set(row, o); }
 }
 // After dark: near-black overhead, a hazy glow of city and track light low down, and a few stars.
@@ -49,14 +50,14 @@ export function makeSky(scene, renderer, base, shadowSize) {
   return {
     night: 0, bloom: 0.1, name: null,
     async set(name) {
-      const t = TIMES[name]; this.name = name;
+      if (name === 'race') name = PLACE.time; const t = TIMES[name]; this.name = name;
       if (!cache[name]) {
-        let bg; if (t.file) { bg = await new HDRLoader().loadAsync(`${base}tex/${t.file}`); alignSun(bg); bg.mapping = THREE.EquirectangularReflectionMapping; bg.needsUpdate = true; } else bg = nightSky();
+        let bg; if (t.file) { bg = await new HDRLoader().loadAsync(`${base}tex/${t.file}`); alignSun(bg, t.at?.[0] ?? SUN_AZIMUTH); bg.mapping = THREE.EquirectangularReflectionMapping; bg.needsUpdate = true; } else bg = nightSky();
         cache[name] = { bg, env: pmrem.fromEquirectangular(t.night > 0.9 ? lampSky() : bg).texture };
       }
       if (this.name !== name) return; // another choice was made while this one loaded
       scene.background = cache[name].bg; scene.environment = cache[name].env; scene.backgroundIntensity = t.sky; scene.environmentIntensity = t.env;
-      const a = THREE.MathUtils.degToRad(SUN_AZIMUTH), e = THREE.MathUtils.degToRad(t.elev); dir.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); snap.lookAt(dir, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)); inv.copy(snap).invert();
+      const a = THREE.MathUtils.degToRad(t.at?.[0] ?? SUN_AZIMUTH), e = THREE.MathUtils.degToRad(t.at?.[1] ?? t.elev); dir.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); snap.lookAt(dir, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)); inv.copy(snap).invert();
       lamp.visible = !!t.second; lamp.intensity = t.second || 0; const b = a + 2.3; side.set(Math.sin(b) * Math.cos(e), Math.sin(e), -Math.cos(b) * Math.cos(e)); lamp.shadow.intensity = 0.8;
       sun.intensity = t.sun; sun.shadow.intensity = 1 - 0.2 * t.night; sun.color.set(t.color); hemi.intensity = t.hemi; hemi.color.set(t.hemiColor ?? 0xc8d4ea); scene.fog.color.set(t.fog); scene.fog.density = t.fogD; renderer.toneMappingExposure = t.exposure; this.night = t.night; this.bloom = t.bloom;
     },

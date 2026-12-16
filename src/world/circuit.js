@@ -96,7 +96,7 @@ function groundMeshes(C, tex) {
         vec3 photo = mix(fp, texture2D(uSat, u).rgb, near_); gSea = smoothstep(0.02, 0.006, photo.r) * step(photo.r * 1.4, photo.g) * (1.0 - near_);
         float dist = length(vViewPosition), k = 1.0 - smoothstep(40.0, 220.0, dist), close_ = (1.0 - smoothstep(12.0, 75.0, dist)) * near_; cl *= near_;
         vec3 broad = texture2D(uSat, u, 4.5).rgb; photo = mix(photo, broad, 0.72 * close_); // a satellite pixel is a blur from the driver's seat: up close keep only its broad colour and let the scans do the detail
-        photo = mix(photo, vec3(lum(photo)), 0.18) * 0.72 + 0.006; // the photo is punchier than real ground
+        photo = mix(photo, vec3(lum(photo)), 0.18) * 0.72 + 0.006; float pl = lum(photo), po = max(0.0, pl - 0.14); photo *= (min(pl, 0.14) + po / (1.0 + 3.5 * po)) / max(pl, 0.003) * mix(vec3(1.0), vec3(1.06, 1.0, 0.86), cl.g); /* bright ground in the photo has sunlight in it already: gravel and concrete reflect about 30% */ // the photo is punchier than real ground
         float hard = det(map, vG / 3.0), gr = det(uGrass, vG / 2.4), gv = det(uGravel, vG / 2.0), other = 1.0 - clamp(cl.r + cl.g, 0.0, 1.0);
         float dt = hard * 0.55 * other + 0.45 * other + cl.r * gr + cl.g * gv;
         vec3 c = photo; c = mix(c, vec3(0.052, 0.084, 0.024) * (0.72 + 0.35 * nNoise(vG * 0.05) + 0.3 * nNoise(vG * 0.7)) * (0.8 + 0.4 * smoothstep(-0.2, 0.2, sin(vG.x * 0.52 + vG.y * 0.31))), cl.r * mix(0.35, 0.8, k)); // watered, mown turf
