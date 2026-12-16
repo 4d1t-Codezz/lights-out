@@ -52,7 +52,7 @@ function glove(side) {
 // A sleeve along y from 0 to 1, with the creases of a race suit
 function sleeve(r0, r1, folds, seed) {
   const g = new THREE.CylinderGeometry(1, 1, 1, 22, 40, true); g.translate(0, 0.5, 0); const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const y = p.getY(i), a = Math.atan2(p.getZ(i), p.getX(i)), r = (r0 + (r1 - r0) * y) * (1 + 0.1 * Math.sin(Math.PI * y)) + 0.0022 * folds * Math.sin(y * 34 + 1.6 * Math.sin(a + seed) + seed * 3) * (0.5 + 0.5 * Math.sin(a * 2 + y * 7 + seed)) + 0.0016 * Math.sin(y * 61 + a * 3 + seed); p.setXYZ(i, Math.cos(a) * r, y, Math.sin(a) * r); }
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i), a = Math.atan2(p.getZ(i), p.getX(i)), r = (r0 + (r1 - r0) * y) * (1 + 0.1 * Math.sin(Math.PI * y)) + 0.0013 * folds * Math.sin(y * 27 + 1.6 * Math.sin(a + seed) + seed * 3) * (0.5 + 0.5 * Math.sin(a * 2 + y * 7 + seed)) + 0.0016 * Math.sin(y * 61 + a * 3 + seed); p.setXYZ(i, Math.cos(a) * r, y, Math.sin(a) * r); }
   g.computeVertexNormals(); return g;
 }
 const geo = {}, Y = V(0, 1, 0);

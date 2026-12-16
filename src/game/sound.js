@@ -54,7 +54,7 @@ export class Sound {
   // car: the player's; others: [{ car, dist, pan, speed towards us }], near to far; view: 'cockpit' | 'tcam' | 'chase' | 'tv'
   update(dt, car, others, view, { running, tunnel = 0, crowd = 0.3 } = {}) {
     const c = this.ctx; if (!c) return; this.quiet = !running || this.muted; const t = c.currentTime, set = (p, v, k = 0.04) => p.setTargetAtTime(v, t, k); set(this.master.gain, this.quiet ? 0 : this.vol, 0.06); if (!this.me) return;
-    const v = car.speed, in_ = view === 'cockpit', W = car.w, roadside = view === 'tv';
+    const v = car.speed, in_ = view === 'cockpit' || view === 'helmet', W = car.w, roadside = view === 'tv';
     this.me.postMessage({ rpm: car.rpm, load: car.shiftT > 0 ? 0 : car.thr, cut: car.shiftT > 0 ? 1 : 0, vol: roadside ? 0.6 : 0.95, ers: car.ersKw, near: in_ ? 1 : view === 'tcam' ? 0.8 : 0.35 }); set(this.lp.frequency, in_ ? 6200 : view === 'tcam' ? 8200 : 10500, 0.1); set(this.eq.gain, in_ ? 2 : 5, 0.1);
     const air = (v / 90) ** 2; set(this.wind.g, air * (in_ ? 0.34 : 0.2)); set(this.wind.f.frequency, 260 + v * 9); set(this.hiss.g, air * (in_ ? 0.05 : 0.03)); set(this.roll.g, Math.min(1, v / 50) * 0.2);
     const slide = (w) => Math.max(0, w.slip - 0.92) * Math.min(1, v / 12) * (w.surf.drag > 0.02 ? 0 : 1), sl = Math.min(1, Math.max(...W.map(slide)) * 1.2), lock = W.some((w) => w.kappa < -0.25); set(this.sq.g, sl * 0.2); set(this.sq2.g, sl * (lock ? 0.2 : 0.07)); set(this.sq.f.frequency, 950 + sl * 420 + v * 3); set(this.sq2.f.frequency, 2000 + sl * 600);

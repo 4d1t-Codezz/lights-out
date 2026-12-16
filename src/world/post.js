@@ -40,13 +40,18 @@ const lensMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWri
       gl_FragColor = vec4(col * mix(1.0, texture2D(tAo, vUv).r, uAo), 1.0);
     }` });
 
-const filmMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tColor: { value: null }, uTime: { value: 0 }, uPx: { value: new THREE.Vector2() }, uGrain: { value: 0.012 }, uSat: { value: 1.06 } }, vertexShader: VERT,
-  fragmentShader: `varying vec2 vUv; uniform sampler2D tColor; uniform float uTime, uGrain, uSat; uniform vec2 uPx;
+const filmMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tColor: { value: null }, uTime: { value: 0 }, uPx: { value: new THREE.Vector2() }, uGrain: { value: 0.012 }, uSat: { value: 1.06 }, uVisor: { value: 0 } }, vertexShader: VERT,
+  fragmentShader: `varying vec2 vUv; uniform sampler2D tColor; uniform float uTime, uGrain, uSat, uVisor; uniform vec2 uPx;
     void main() {
       vec2 q = vUv - 0.5; float r2 = dot(q, q); vec3 c = texture2D(tColor, vUv).rgb, around = (texture2D(tColor, vUv + vec2(uPx.x, 0.0)).rgb + texture2D(tColor, vUv - vec2(uPx.x, 0.0)).rgb + texture2D(tColor, vUv + vec2(0.0, uPx.y)).rgb + texture2D(tColor, vUv - vec2(0.0, uPx.y)).rgb) * 0.25;
       c = max(vec3(0.0), c + clamp(c - around, -0.06, 0.06) * 0.35); // a touch of lens sharpness
       c.r = mix(c.r, texture2D(tColor, vUv - q * r2 * 0.006).r, 0.8); c.b = mix(c.b, texture2D(tColor, vUv + q * r2 * 0.006).b, 0.8); // and of colour fringing in the corners
-      c *= 1.0 - 0.75 * r2 * r2 - 0.28 * r2; gl_FragColor = vec4(c, 1.0);
+      c *= 1.0 - 0.75 * r2 * r2 - 0.28 * r2;
+      if (uVisor > 0.0) { // looking out of a helmet: the visor's opening, out of focus, and the sun strip along its top
+        vec2 p = vec2(q.x * 2.0, q.y * 2.0 + 0.02); float top = 1.0 - 0.10 * p.x * p.x, bot = 1.02 - 0.16 * p.x * p.x, e = p.y > 0.0 ? p.y / top : -p.y / bot, d = pow(pow(abs(p.x) / 1.03, 7.0) + pow(e, 7.0), 1.0 / 7.0);
+        c *= mix(vec3(1.0), vec3(0.30, 0.33, 0.40), smoothstep(0.70, 0.80, p.y / top)); c *= vec3(0.97, 0.975, 0.95); float rim = smoothstep(0.86, 0.985, d); c = mix(c, vec3(0.0035, 0.0037, 0.0042), rim); c += vec3(0.010, 0.011, 0.013) * smoothstep(0.94, 0.975, d) * smoothstep(1.02, 0.985, d) * smoothstep(0.2, -0.9, p.y);
+      }
+      gl_FragColor = vec4(c, 1.0);
       #include <tonemapping_fragment>
       float l = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor.rgb = max(vec3(0.0), mix(vec3(l), gl_FragColor.rgb, uSat));
       #include <colorspace_fragment>
@@ -79,6 +84,6 @@ export class Lens {
     l.uBlur.value = this.blur && !cut && dt > 0 ? Math.min(3, SHUTTER / dt) : 0; l.tColor.value = this.main.texture; l.tDepth.value = this.main.depthTexture; l.tAo.value = ao; l.uTime.value = this.time; l.uAspect.value = c.aspect; this.was.copy(this.vp); this.eye.copy(c.position); this.fresh = false;
     for (let i = 0; i < 4; i++) { const h = this.heat[i], o = l.uHeat.value[i]; o.w = 0; if (!h) continue; this.v.copy(h.p).applyMatrix4(c.matrixWorldInverse); const z = -this.v.z; if (z < 1 || z > 90) continue; this.v.applyMatrix4(c.projectionMatrix); o.set(this.v.x / 2 + 0.5, this.v.y / 2 + 0.5, this.v.z / 2 + 0.5, (h.size * c.projectionMatrix.elements[5]) / 2 / z); }
     this.pass(q.lens, this.mid); this.bloom.strength = this.strength; if (this.strength > 0) this.bloom.render(r, null, this.mid, dt, false);
-    r.toneMapping = tone; const f = q.film.material.uniforms; f.tColor.value = this.mid.texture; f.uTime.value = this.time; f.uPx.value.set(1 / this.w, 1 / this.h); this.pass(q.film, null);
+    r.toneMapping = tone; const f = q.film.material.uniforms; f.tColor.value = this.mid.texture; f.uTime.value = this.time; f.uVisor.value = this.visor ? 1 : 0; f.uPx.value.set(1 / this.w, 1 / this.h); this.pass(q.film, null);
   }
 }

@@ -11,14 +11,31 @@ function bounds(m, side = 0) {
   for (let k = 0; k < n; k++) { const i = ix ? ix.getX(k) : k, z = side ? Math.abs(p.getZ(i)) : p.getZ(i), y = p.getY(i); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z); b.y0 = Math.min(b.y0, y); b.y1 = Math.max(b.y1, y); } return new THREE.Vector4(b.z0, b.z1, b.y0, b.y1);
 }
 
+// The halo's centre pillar stands right on the racing line. A driver's two eyes see round it, so here its middle part is drawn as a faint copy.
+const FADE = 'float pillar(vec3 p) { return 1.0 - 0.8 * smoothstep(0.735, 0.765, p.y) * (1.0 - smoothstep(0.855, 0.895, p.y)) * (1.0 - smoothstep(0.034, 0.055, abs(p.z))); }';
+function ghost(m, lid) {
+  const g = m.clone(); g.transparent = true; g.depthWrite = false; Object.assign(g, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: lid ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor });
+  g.onBeforeCompile = (s, r) => {
+    m.onBeforeCompile?.call(m, s, r); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPil;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPil = position;');
+    s.fragmentShader = s.fragmentShader.replace('gl_FragColor.a = 0.0;', '').replace('#include <common>', `#include <common>\nvarying vec3 vPil; ${FADE}`).replace('#include <dithering_fragment>', `#include <dithering_fragment>\ngl_FragColor.a = ${lid ? 'gl_FragColor.a *' : ''} pillar(vPil);`);
+  }; g.customProgramCacheKey = () => `${m.customProgramCacheKey()}pillar${+lid}`; return g;
+}
+// splits a mesh in two: the pillar's triangles, and the rest
+function split(o) {
+  const p = o.geometry.attributes.position, ix = o.geometry.index; if (!ix) return null; const a = [], b = [], hit = (i) => Math.abs(p.getZ(i)) < 0.04 && p.getY(i) > 0.74 && p.getY(i) < 0.885 && p.getX(i) > 0.84 && p.getX(i) < 1.3;
+  for (let k = 0; k < ix.count; k += 3) { const t = [ix.getX(k), ix.getX(k + 1), ix.getX(k + 2)]; (t.some(hit) ? b : a).push(...t); } if (!b.length) return null;
+  const part = (list) => { const g = new THREE.BufferGeometry(); for (const [k, v] of Object.entries(o.geometry.attributes)) g.setAttribute(k, v); g.setIndex(list); return g; }, lid = !!o.material.transparent, m = new THREE.Mesh(part(b), ghost(o.material, lid)); m.renderOrder = lid ? 9 : 8; m.visible = false; m.receiveShadow = o.receiveShadow; o.parent.add(m); return { o, m, full: o.geometry, rest: part(a) };
+}
+
 export class Cockpit {
   constructor(scene, renderer) {
-    this.scene = scene; this.renderer = renderer; this.car = null; this.was = []; this.tick = 0; this.lcdT = 1;
+    this.scene = scene; this.renderer = renderer; this.car = null; this.was = []; this.halo = []; this.tick = 0; this.lcdT = 1;
     this.rear = new THREE.WebGLRenderTarget(920, 200, { type: THREE.HalfFloatType, samples: 4 }); this.cam = new THREE.PerspectiveCamera((2 * Math.atan(Math.tan((HFOV * Math.PI) / 360) / ASPECT) * 180) / Math.PI, ASPECT, 0.25, 900);
     const c = document.createElement('canvas'); c.width = 512; c.height = 288; this.g = c.getContext('2d'); this.lcd = new THREE.CanvasTexture(c); this.lcd.colorSpace = THREE.SRGBColorSpace; this.lcd.anisotropy = 8;
   }
   attach(model) {
-    if (model === this.car) return; for (const [o, m] of this.was) o.material = m; this.was = []; this.car = model; if (!model) return;
+    if (model === this.car) return; for (const [o, m] of this.was) o.material = m; this.was = []; this.clear(false); for (const h of this.halo) { h.m.removeFromParent(); h.rest.dispose(); h.m.geometry.dispose(); h.m.material.dispose(); } this.halo = []; this.car = model; if (!model) return;
+    const body = model.userData.body, wheel = body.getObjectByName('part_wheel'), list = []; body.traverse((o) => { if (!o.isMesh || o.material.isShaderMaterial || !o.geometry.attributes.position) return; for (let q = o; q && q !== body; q = q.parent) if (q === wheel) return; list.push(o); }); this.halo = list.map(split).filter(Boolean);
     model.traverse((o) => {
       if (!o.isMesh || o.material.isShaderMaterial) return; const n = o.material.name || '', mirror = /mirror(?!light)/i.test(n), lcd = /lcd/i.test(n); if (!mirror && !lcd) return; this.was.push([o, o.material]);
       o.material = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uBox: { value: bounds(o, mirror) }, tPic: { value: mirror ? this.rear.texture : this.lcd } }, vertexShader: VERT, fragmentShader: mirror
@@ -27,12 +44,14 @@ export class Cockpit {
         : `varying vec3 vQ; uniform vec4 uBox; uniform sampler2D tPic; void main() { vec2 u = vec2((vQ.z - uBox.x) / (uBox.y - uBox.x), (vQ.y - uBox.z) / (uBox.w - uBox.z)); gl_FragColor = vec4(texture2D(tPic, u).rgb * 1.5, 0.0); }` });
     });
   }
+  // see-through pillar on or off
+  clear(on) { if (on === this.open) return; this.open = on; for (const h of this.halo) { h.o.geometry = on ? h.rest : h.full; h.m.visible = on; } }
   // what a 2026 wheel shows: gear in the middle, speed, battery, lap time against the best
   draw(car, laps, delta) {
     const g = this.g, W = 512, H = 288, box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); }, text = (s, x, y, size, c = '#fff', al = 'center') => { g.fillStyle = c; g.font = `700 ${size}px "Titillium Web", system-ui`; g.textAlign = al; g.fillText(s, x, y); };
     box(0, 0, W, H, '#020304'); const rev = Math.min(1, Math.max(0, (car.rpm - 8500) / 3700)), late = car.rpm > 11900; for (let k = 0; k < 15; k++) box(16 + k * 32.3, 8, 27, 16, k / 15 < rev ? (late ? '#4f7cff' : k < 5 ? '#28d060' : k < 10 ? '#ff2a2a' : '#4f7cff') : '#15181c');
-    text(car.gear > 0 ? car.gear : 'N', W / 2, 196, 168); text(Math.round(car.kmh), 84, 96, 58); text('km/h', 84, 122, 20, '#8b949e'); const d = delta == null ? '--.--' : `${delta > 0 ? '+' : '-'}${Math.abs(delta).toFixed(2)}`; text(d, W - 86, 96, 50, delta == null ? '#8b949e' : delta > 0 ? '#ffb020' : '#35e07a'); text('delta', W - 86, 122, 20, '#8b949e');
-    text(`${Math.round(car.w[2].temp)}°`, 52, 190, 34, '#9fe8ff'); text(`${Math.round(car.w[3].temp)}°`, 122, 190, 34, '#9fe8ff'); text('rear tyres', 86, 216, 18, '#8b949e'); text(laps.time == null ? '-:--.-' : `${Math.floor(laps.time / 60)}:${(laps.time % 60).toFixed(1).padStart(4, '0')}`, W - 86, 190, 36); text('lap', W - 86, 216, 18, '#8b949e');
+    text(car.gear > 0 ? car.gear : 'N', W / 2, 196, 168); text(Math.round(car.kmh), 100, 96, 56); text('km/h', 100, 122, 20, '#8b949e'); const d = delta == null ? '--.--' : `${delta > 0 ? '+' : '-'}${Math.abs(delta).toFixed(2)}`; text(d, W - 104, 96, 44, delta == null ? '#8b949e' : delta > 0 ? '#ffb020' : '#35e07a'); text('delta', W - 104, 122, 20, '#8b949e');
+    text(`${Math.round(car.w[2].temp)}°`, 72, 190, 30, '#9fe8ff'); text(`${Math.round(car.w[3].temp)}°`, 136, 190, 30, '#9fe8ff'); text('rear tyres', 104, 216, 18, '#8b949e'); text(laps.time == null ? '-:--.-' : `${Math.floor(laps.time / 60)}:${(laps.time % 60).toFixed(1).padStart(4, '0')}`, W - 104, 190, 34); text('lap', W - 104, 216, 18, '#8b949e');
     const b = Math.max(0, Math.min(1, car.soc / CAR.ers.store)); box(16, 244, W - 32, 30, '#15181c'); box(16, 244, (W - 32) * b, 30, car.ersKw > 5 ? '#e8a010' : car.ersKw < -5 ? '#28b45a' : '#2a7fe0'); text(`${Math.round(b * 100)}%`, W / 2, 267, 24); this.lcd.needsUpdate = true;
   }
   // before the main picture. on: is the cockpit or T-cam in use
