@@ -7,6 +7,9 @@ c = Circuit(sys.argv[1]); cfg = c.cfg; im = c.load_sat(); W = dict(mode='wrap')
 e = np.load(f'{c.raw}/edges.npz'); STEP = 2.0
 A = np.column_stack([e['C'], e['wl'], e['wr']])
 A, L = resample(A, STEP, cfg['finishS']); C = A[:, :2]; wl, wr = A[:, 2], A[:, 3]; N = len(C); h = L / N; t, n = frame(C); k = curvature(C, h)
+x_ = np.arange(N) * h  # distance from the finish line
+for o in cfg.get('edgeFix', []):  # [side, from, to, metres the painted line lies further out (+) or in (-)] where step 2 traced the wrong line
+    f = np.where((x_ >= o[1]) & (x_ <= o[2]), float(o[3]), 0.); f = gf(f, 4, **W); wl, wr = (wl + f, wr) if o[0] == 1 else (wl, wr + f)
 S0 = lambda s: (s - cfg['finishS']) % L  # raw station -> distance from the finish line
 # ---- surface classes from colour: 0 asphalt 1 paint 2 grass 3 gravel/sand 4 concrete 5 building/canopy/water
 def classify(p):
@@ -44,6 +47,8 @@ for sg, hw in ((1, wl), (-1, wr)):
         if o['side'] == sg: m = (np.arange(N) * h - o['from']) % L <= (o['to'] - o['from']) % L; ww[m] = np.minimum(ww[m], o['d'])
     for side, pts in cfg.get('wallPath', []):  # barriers traced by hand: [side, [[distance from the finish, metres beyond the edge], ...]]
         if side == sg: q = np.array(pts, float); m = (np.arange(N) * h >= q[0, 0]) & (np.arange(N) * h <= q[-1, 0]); ww[m] = np.interp(np.arange(N)[m] * h, q[:, 0], q[:, 1])
+    for side, pts in cfg.get('wallTrace', []):  # the same, but in metres from the centreline, as read off the unrolled photo
+        if side == sg: q = np.array(pts, float); x = np.arange(N) * h; m = (x >= q[0, 0]) & (x <= q[-1, 0]); ww[m] = np.interp(x[m], q[:, 0], q[:, 1]) - hw[m]
     wall[sg] = np.maximum(np.minimum(gf(ww + hw, 1.5, **W), lim), hw + 2.0)
 # ---- kerbs: blocks alternating along the track just outside the line
 hs = .4; M = round(L / hs); ii = np.arange(M) * hs / h; g = lambda a: np.interp(ii, np.arange(N + 1), np.r_[a, a[0]])
@@ -60,7 +65,11 @@ for sg, hw in ((1, wl), (-1, wr)):
     for o in cfg.get('kerbs', []):
         if o[0] == sg: raw |= (np.arange(M) * hs - o[1]) % L <= (o[2] - o[1]) % L
     width = np.clip(gf(median_filter(cnt, int(12 / hs), **W), 4 / hs, **W) * 1.15, .9, 2.0) * raw
-    if 'kerbs' in cfg: width = gf(np.where(raw, 1.35, 0.), 1.5 / hs, **W) * raw
+    if 'kerbs' in cfg:
+        width = np.zeros(M)
+        for o in cfg['kerbs']:
+            if o[0] == sg: width[(np.arange(M) * hs - o[1]) % L <= (o[2] - o[1]) % L] = o[3] if len(o) > 3 else 1.35
+        width = np.where(raw, np.maximum(gf(width, .6 / hs, **W), .7), 0)
     kerb[sg] = np.interp(np.arange(N) * h / hs, np.arange(M), width); dark = raw[:, None] & on & (hi < -6); kcol[sg] = np.median(s[dark], 0)[::-1]
 # ---- height, plus the car path used to check our racing line
 tp = lambda q: D.datetime.fromisoformat(q).timestamp(); laps = [json.load(open(f)) for f in sorted(glob.glob(f'{c.raw}/laps/q_*.json'))]
