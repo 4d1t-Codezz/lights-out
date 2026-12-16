@@ -29,7 +29,7 @@ function ownPlan(bank, skill) {
 // A racing driver: follows the line, attacks and defends, leaves room alongside, and tucks in behind when there is no way by.
 export class Racer extends Driver {
   constructor(T, bank, skill, rnd, { aggression = 0.5, mistakes = 0.3 } = {}) {
-    const prof = ownPlan(bank, skill); super(T, prof); this.kl = prof.kl; this.twist = prof.twist; this.hold_ = 0; this.dT = null; this.skill = skill; this.rnd = rnd; this.agg = clamp(aggression + (rnd() - 0.5) * 0.3, 0, 1); this.err = mistakes;
+    const prof = ownPlan(bank, skill); super(T, prof); this.kl = prof.kl; this.twist = prof.twist; this.hold_ = 0; this.dT = null; this.skill = skill; this.rnd = rnd; this.agg = clamp(0.25 + 0.75 * aggression + (rnd() - 0.5) * 0.25, 0, 1); this.err = mistakes;
     this.want = 0; this.side = 0; this.sideT = 0; this.think = rnd() * 0.05; this.mood = 0; this.moodT = 0; this.slip = 0; this.slipT = 0; this.stuck = 0; this.cover = 0; this.coverT = 0; this.boost = false; this.react = 0.16 + rnd() * 0.12 + (1 - skill) * 0.5;
   }
   // fastest safe speed behind a car: enough room to stop as hard as it can
@@ -38,15 +38,15 @@ export class Racer extends Driver {
     const T = this.T, car = me.car, L = car.loc, v = car.speed, N = T.length; this.think -= dt; this.sideT -= dt; this.coverT -= dt; this.moodT -= dt; this.slipT -= dt;
     if (this.moodT < 0) { this.moodT = 4 + this.rnd() * 8; this.mood = (this.rnd() - 0.6) * 0.012; }
     if (this.think <= 0) {
-      this.think = 0.05; const i = L.i, line = T.line[i], room = [Math.min(line, -L.wr + 1.15), Math.max(line, L.wl - 1.15)], d = L.d, early = clamp(1 - me.prog / 700, 0, 1), P_ = this.prof, corner = P_.corner[i], dir = P_.bend[i]; let lo = room[0], hi = room[1], want = line, cap = 999, near = null, ng = 1e9, beside = false, chase = null, cg = 1e9;
-      const others = []; for (const o of cars) { if (o === me || o.out || o.car.inPit || o.ghosted > 0) continue; const x = o.prog - me.prog; let g = x - Math.round(x / N) * N; if (g < -40 || g > 200) continue; const od = o.car.loc.d; if (Math.abs(g) < 45) { const K = this.kl, q = Math.round(g / T.step), k = (K[i] + K[(i + (q >> 1) + T.n) % T.n] + K[(i + q + T.n) % T.n]) / 3; g *= clamp(1 - k * (d + od) / 2, 0.3, 1.7); } /* the inside of a bend is a shorter way round */ others.push([o, g, od, o.car.speed]); }
+      this.think = 0.05; const i = L.i, line = T.line[i], kb = this.kl[i], kf = this.kl[(i + 4) % T.n], tight = Math.abs(kf) > Math.abs(kb) ? kf : kb, inner = Math.max(0, 1 / Math.max(1e-4, Math.abs(tight)) - 11.5), room = [Math.min(line, Math.max(-L.wr + 1.15, tight < 0 ? -inner : -99)), Math.max(line, Math.min(L.wl - 1.15, tight > 0 ? inner : 99))], /* no lane tighter than the car can turn */ d = L.d, early = clamp(1 - me.prog / 700, 0, 1), P_ = this.prof, corner = P_.corner[i], dir = P_.bend[i]; let lo = room[0], hi = room[1], want = line, cap = 999, near = null, ng = 1e9, beside = false, chase = null, cg = 1e9;
+      const others = []; for (const o of cars) { if (o === me || o.out || o.car.inPit || o.ghosted > 0) continue; const x = o.prog - me.prog; let g = x - Math.round(x / N) * N; if (g < -40 || g > 200) continue; const od = o.car.loc.d; if (Math.abs(g) < 45) { const w = d - od; g = Math.sign(g || 1) * Math.sqrt(Math.max(0, (o.car.x - car.x) ** 2 + (o.car.y - car.y) ** 2 - w * w)); } /* close by, the real distance: the inside of a bend is a shorter way round */ others.push([o, g, od, o.car.speed]); }
       for (const [o, g, od, ov] of others) {
         const reach = 6.4 + clamp((g > 0 ? 1 : -1) * (v - ov) * 0.4, 0, 5);
         if (Math.abs(g) < reach && Math.abs(d - od) > 1.2) { // side by side: leave the other car its piece of road
           beside = true; const gap = LANE + 0.25 * early + Math.min(0.8, Math.abs(o.car.r) * v * 0.025) - 0.25 * this.agg; if (d > od) lo = Math.max(lo, od + gap); else hi = Math.min(hi, od - gap);
           const behind = g > (this.twist[i] ? 0.8 : d * dir > od * dir ? 3.6 : 2.2); /* whoever is clearly ahead has the corner; on the inside half a car's overlap is enough */ if (behind && corner < 45) cap = Math.min(cap, Math.max(10, ov - 2.5));
         } else if (g > 0) {
-          if (g < ng && g < 16 + v * 0.5 + Math.max(0, v - ov) * 2.2) { ng = g; near = o; } if (Math.abs(d - od) < 2.2 || (this.side === 0 && Math.abs(line - od) < 2 && g < 60)) cap = Math.min(cap, Math.max(ov < 3 && g > 7.5 ? 5 : 0, this.follow(g, ov, early, v)));
+          if (g < ng && g < 16 + v * 0.5 + Math.max(0, v - ov) * 2.2) { ng = g; near = o; } const there = this.side && o === this.target ? 9 : T.line[o.car.loc.i] + clamp(d - line, -3, 3) - od; /* am I heading for the piece of road it is on? */ if (Math.abs(d - od) < 2.2 || (Math.abs(there) < 2.3 && g < 70)) cap = Math.min(cap, Math.max(ov < 3 && g > 7.5 ? 5 : 0, this.follow(g, ov, early, v)));
         } else if (-g < cg) { cg = -g; chase = o; }
       }
       const free = (x, gMax) => x > room[0] - 0.1 && x < room[1] + 0.1 && !others.some(([o, g, od]) => o !== near && g > -8 && g < gMax && Math.abs(od - x) < 2.4);
