@@ -17,7 +17,10 @@ export function speedProfile(T, { plan = null, scale = 1, brakeScale = 1, fuel =
   const spare = (i, w) => { const L = latLimit(w, R.kz[i], m, sc(i)), u = Math.min(1, (Math.abs(R.k[i]) * w * w) / L); return Math.sqrt(Math.max(0, 1 - u * u)); };
   for (let pass = 0; pass < 2; pass++) for (let i = 0; i < n; i++) { const a = (i + n - 1) % n, w = v[a], o = inMode(T, a), A = aeroAt(w, o), rear = (m * G * (1 - P.frontWeight) + A.down * (1 - A.fs)) * 1.12; const F = Math.min(power(w, plan ? plan[a] : 1) / Math.max(w, 8), TY.muLong * TY.rearGrip * rear * 0.95 * spare(a, w)), acc = (F - A.drag - TY.rolling * (m * G + A.down)) / m - G * R.slope[a]; v[i] = Math.min(v[i], lim[i], Math.sqrt(Math.max(25, w * w + 2 * acc * R.ds[a]))); }
   for (let pass = 0; pass < 2; pass++) for (let i = n - 1; i >= 0; i--) { const b = (i + 1) % n, w = v[b], A = aeroAt(w, false), dec = brakeScale * 0.93 * sc(i) * spare(i, w) * TY.muLong * (G + A.down / m) * 0.96 + A.drag / m + G * R.slope[i]; v[i] = Math.min(v[i], Math.sqrt(w * w + 2 * dec * R.ds[i])); }
-  let t = 0; for (let i = 0; i < n; i++) t += (2 * R.ds[i]) / (v[i] + v[(i + 1) % n]); return { v, lim, t };
+  // what a driver aims for: in corners the plan, on the straights only the point where braking has to start, so a tow or more power is never thrown away
+  const aim = lim.slice(); for (let pass = 0; pass < 2; pass++) for (let i = n - 1; i >= 0; i--) { const b = (i + 1) % n, w = aim[b], A = aeroAt(w, false), dec = brakeScale * 0.93 * sc(i) * spare(i, w) * TY.muLong * (G + A.down / m) * 0.96 + A.drag / m + G * R.slope[i]; aim[i] = Math.min(aim[i], Math.sqrt(w * w + 2 * dec * R.ds[i])); }
+  for (let i = 0; i < n; i++) { const u = (Math.abs(R.k[i]) * v[i] * v[i]) / latLimit(v[i], R.kz[i], m, sc(i)), f = Math.min(1, Math.max(0, (u - 0.3) / 0.25)); aim[i] += (v[i] - aim[i]) * f; }
+  let t = 0; for (let i = 0; i < n; i++) t += (2 * R.ds[i]) / (v[i] + v[(i + 1) % n]); return { v, lim, aim, t };
 }
 // energy used and recovered over the lap for a plan, MJ
 export function energy(T, prof, plan, capped = false) { wing = T.wing || [1, 1];
