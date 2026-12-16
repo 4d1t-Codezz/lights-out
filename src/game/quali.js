@@ -5,8 +5,8 @@ const at = (table, s) => { let k = 0; while (k < table.length - 2 && table[k + 1
 const byTime = (a, b) => (a.time ?? 1e9) - (b.time ?? 1e9) || a.i - b.i;
 
 export class Qualifying {
-  constructor(drivers, me, { skill, table, rnd = Math.random }) { // drivers: strongest first; me: the driver the player replaced
-    this.rnd = rnd; this.base = at(table, skill) * 0.991; this.seg = -1; this.out = []; // a qualifying lap is pushed harder than a race lap
+  constructor(drivers, me, { skill, table, time = at(table, skill), spread = SPREAD, rnd = Math.random }) { // drivers: strongest first; me: the driver the player replaced
+    this.rnd = rnd; this.base = time; this.spread = spread; this.seg = -1; this.out = [];
     this.cars = drivers.map((d, i) => ({ ...d, i, me: d === me, time: null, runs: [] })); this.me = this.cars.find((c) => c.me); this.next();
   }
   get name() { return `Q${this.seg + 1}`; }
@@ -15,7 +15,7 @@ export class Qualifying {
   get through() { return this.cars.includes(this.me); }
   next() { // the next part starts with nobody on the board, on a track with a little more rubber down
     this.seg++; this.t = 0; this.used = 0; this.closed = false; const grip = 1 - 0.0025 * this.seg;
-    for (const c of this.cars) { c.time = null; c.runs = c.me ? [] : [0, 1].map((k) => ({ t: 60 + k * 85 + this.rnd() * 55, time: this.base * grip * (1 + SPREAD * c.i + 0.0045 * (this.rnd() + this.rnd() + this.rnd()) / 3 - k * 0.0012) })); }
+    for (const c of this.cars) { c.time = null; c.runs = c.me ? [] : [0, 1].map((k) => ({ t: 60 + k * 85 + this.rnd() * 55, time: this.base * grip * (1 + this.spread * c.i + 0.0045 * (this.rnd() + this.rnd() + this.rnd()) / 3 - k * 0.0012) })); }
   }
   post(c, time) { if (c.time == null || time < c.time) c.time = time; this.cars.sort(byTime); }
   update(dt) { this.t += dt; const news = []; for (const c of [...this.cars]) while (c.runs.length && c.runs[0].t <= this.t) { const r = c.runs.shift(), best = this.cars[0].time; this.post(c, r.time); if (best == null || r.time < best) news.push(c); } return news; } // who just went fastest

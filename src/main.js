@@ -17,7 +17,7 @@ import { buildPit } from './world/pit.js';
 import { Effects } from './world/effects.js';
 import { Car } from './sim/car.js';
 import { CAR, COMPOUNDS } from './sim/params.js';
-import { Race, LATE } from './sim/race.js';
+import { Race, LATE, fieldSkill, levelTime, levelOf, SLOWEST } from './sim/race.js';
 import { STOP } from './sim/pit.js';
 import { Input } from './game/input.js';
 import { Cameras, CAMERAS, inCar } from './game/cameras.js';
@@ -39,10 +39,10 @@ const OPTS = {
   track: ['Circuit', Object.entries(PLACES).map(([k, p]) => [k, p.name])],
   tc: ['Traction control', [['2', 'High'], ['1', 'Low'], ['0', 'Off']]], abs: ['Anti-lock brakes', YN], autoGears: ['Automatic gears', YN], autoAero: ['Automatic straight mode', YN], steer: ['Slide control', [['2', 'High'], ['1', 'Low'], ['0', 'Off']]], help: ['Driving help', [['easy', 'Full'], ['mid', 'Some'], ['real', 'None']]], line: ['Racing line', YN], autoPit: ['Automatic pit lane', YN],
   time: ['Time of day', Object.entries(TIMES).map(([k, t]) => [k, t.label])], quality: ['Graphics', [['high', 'High'], ['fast', 'Fast']]], blur: ['Motion blur', YN], vol: ['Sound', [['0', 'Off'], ['0.25', '25%'], ['0.5', '50%'], ['0.8', '80%'], ['1', '100%']]], rumble: ['Controller rumble', YN], view: ['Camera', CAMERAS], pillar: ['Halo pillar in the cockpit', [['clear', 'See-through'], ['solid', 'Solid']]],
-  driver: ['Driver', DRIVERS.map((d) => [d.code, d.name])], laps: ['Laps', [3, 5, 8, 12, 20].map((n) => [String(n), String(n)])], opp: ['Opponents', [1, 5, 9, 13, 17, 21].map((n) => [String(n), String(n)])], skill: ['Their skill', [['0.88', 'Rookie'], ['0.91', 'Amateur'], ['0.94', 'Pro'], ['0.97', 'Expert'], ['1', 'Champion']]], grid: ['Your grid place', [['last', 'Last'], ['mid', 'Middle'], ['pole', 'Pole']]],
+  driver: ['Driver', DRIVERS.map((d) => [d.code, d.name])], laps: ['Laps', [3, 5, 8, 12, 20].map((n) => [String(n), String(n)])], opp: ['Opponents', [1, 5, 9, 13, 17, 21].map((n) => [String(n), String(n)])], spread: ['Gap between drivers', [['0.0005', 'Close'], ['0.0011', 'Like the real grid'], ['0.0022', 'Wide']]], adapt: ['Adjust to my pace', [['0', 'Off'], ['1', 'After each race']]], grid: ['Your grid place', [['last', 'Last'], ['mid', 'Middle'], ['pole', 'Pole']]],
   tyre: ['Start tyres', Object.entries(COMPOUNDS).map(([k, c]) => [k, c.name])], ghost: ['Race against', [['best', 'My best lap'], ['pole', 'Real 2026 pole'], ['off', 'Nobody']]], traffic: ['Other cars', [['0', 'None'], ['5', '5'], ['11', '11']]],
 };
-const S = { track: 'yas-marina', tc: '1', abs: '1', autoGears: '1', autoAero: '1', steer: '1', line: '1', autoPit: '1', time: 'twilight', quality: 'high', blur: '1', vol: '0.8', rumble: '1', view: 'chase', pillar: 'clear', help: 'mid', driver: 'NOR', laps: '5', opp: '13', skill: '0.94', grid: 'mid', tyre: 'S', ghost: 'best', traffic: '0', name: '' };
+const S = { track: 'yas-marina', tc: '1', abs: '1', autoGears: '1', autoAero: '1', steer: '1', line: '1', autoPit: '1', time: 'twilight', quality: 'high', blur: '1', vol: '0.8', rumble: '1', view: 'chase', pillar: 'clear', help: 'mid', driver: 'NOR', laps: '5', opp: '13', level: '70', aggr: '50', slips: '30', spread: '0.0011', adapt: '0', grid: 'mid', tyre: 'S', ghost: 'best', traffic: '0', name: '' };
 try { Object.assign(S, JSON.parse(localStorage.getItem('lights-out-2') || '{}')); } catch { /* start fresh */ }
 for (const k of Object.keys(OPTS)) { if (Q.has(k)) S[k] = Q.get(k); if (!OPTS[k][1].some(([v]) => v === S[k])) S[k] = OPTS[k][1][0][0]; }
 
@@ -94,11 +94,13 @@ function applyOpts() {
   aid.visible = S.line === '1' && !!ses && cams.mode !== 'tv'; sound.vol = +S.vol; input.rumbleOn = S.rumble === '1'; ghost.kind = S.ghost; if (!ses) return; const c = me(); c.auto = S.autoPit === '1';
   Object.assign(c.car.assists, { tc: +S.tc, abs: +S.abs, autoGears: S.autoGears === '1', autoAero: S.autoAero === '1', steer: +S.steer });
 }
+for (const k of ['level', 'aggr', 'slips']) { if (Q.has(k)) S[k] = Q.get(k); S[k] = String(Math.round(Math.min(100, Math.max(0, +S[k] || 0)))); }
 const myName = () => S.name.trim() || seat().name.split(' ').at(-1), codeOf = (n) => n.normalize('NFD').replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || 'YOU';
 const mine = () => ({ ...seat(), human: true });
-function rivals(n, skill) { // an even spread of the real field, without the driver whose seat you took
+const bot = (i) => ({ skill: fieldSkill(pace, +S.level, i, +S.spread), aggression: S.aggr / 100, mistakes: S.slips / 100 }); // how the i-th best opponent drives
+function rivals(n) { // an even spread of the real field, without the driver whose seat you took
   const list = DRIVERS.filter((d) => d !== seat()), pick = list.filter((_, i) => Math.floor((i * n) / 21) !== Math.floor(((i + 1) * n) / 21));
-  return pick.map((d, i) => ({ ...d, skill: skill * (1 - 0.0011 * i) }));
+  return pick.map((d) => ({ ...d, ...bot(list.indexOf(d)) }));
 }
 const WEAR = (n) => Math.max(1, 14 / n); // short races wear tyres faster, so a stop can pay off
 async function begin(kind, opt = {}) {
@@ -106,11 +108,11 @@ async function begin(kind, opt = {}) {
   try {
     let entries, o = {};
     if (kind === 'hot') { const s = T.length - 620, i = Math.round(s / T.step) % T.n; entries = [mine()]; o = { open: true, fuel: 8, wear: 0.25, start: { s, d: T.line[i], v: T.speed[i] * 0.9 } }; }
-    else if (kind === 'quali') { opt.q ||= new Qualifying(DRIVERS, seat(), { skill: +S.skill, table: pace }); const s = T.length - 620, i = Math.round(s / T.step) % T.n; entries = [{ ...mine(), tyre: 'S' }]; o = { open: true, fuel: 8, wear: 0.25, start: { s, d: T.line[i], v: T.speed[i] * 0.9 } }; }
-    else if (kind === 'practice') { entries = [mine(), ...rivals(+S.traffic, +S.skill)]; o = { open: true, fuel: 25, strategy: false }; }
-    else if (kind === 'race' && opt.grid) { entries = opt.grid.map((c) => (c.me ? { ...mine(), tyre: S.tyre } : { ...c, me: undefined, runs: undefined, skill: +S.skill * (1 - 0.0011 * c.i) })); o = { laps: +S.laps, seed: 1 + Math.floor(Math.random() * 9999), wear: WEAR(+S.laps) }; }
-    else if (kind === 'race') { entries = rivals(+S.opp, +S.skill); entries.splice(S.grid === 'pole' ? 0 : S.grid === 'mid' ? entries.length >> 1 : entries.length, 0, { ...mine(), tyre: S.tyre }); o = { laps: +S.laps, seed: 1 + Math.floor(Math.random() * 9999), wear: WEAR(+S.laps) }; }
-    else { const d = opt.start; entries = d.grid.map((g) => ({ name: g.name, code: g.ai ? g.code : codeOf(g.name), team: g.team, owner: g.id, skill: g.skill, human: g.id === room.id && !g.ai, remote: g.id !== room.id, tyre: g.ai ? undefined : 'S' })); o = { laps: d.laps, seed: d.seed, wear: WEAR(d.laps) }; }
+    else if (kind === 'quali') { opt.q ||= new Qualifying(DRIVERS, seat(), { time: levelTime(pace, +S.level), spread: +S.spread }); const s = T.length - 620, i = Math.round(s / T.step) % T.n; entries = [{ ...mine(), tyre: 'S' }]; o = { open: true, fuel: 8, wear: 0.25, start: { s, d: T.line[i], v: T.speed[i] * 0.9 } }; }
+    else if (kind === 'practice') { entries = [mine(), ...rivals(+S.traffic)]; o = { open: true, fuel: 25, strategy: false }; }
+    else if (kind === 'race' && opt.grid) { entries = opt.grid.map((c) => (c.me ? { ...mine(), tyre: S.tyre } : { ...c, me: undefined, runs: undefined, ...bot(c.i) })); o = { laps: +S.laps, seed: 1 + Math.floor(Math.random() * 9999), wear: WEAR(+S.laps) }; }
+    else if (kind === 'race') { entries = rivals(+S.opp); entries.splice(S.grid === 'pole' ? 0 : S.grid === 'mid' ? entries.length >> 1 : entries.length, 0, { ...mine(), tyre: S.tyre }); o = { laps: +S.laps, seed: 1 + Math.floor(Math.random() * 9999), wear: WEAR(+S.laps) }; }
+    else { const d = opt.start; entries = d.grid.map((g) => ({ name: g.name, code: g.ai ? g.code : codeOf(g.name), team: g.team, owner: g.id, skill: g.skill, aggression: g.aggression, mistakes: g.mistakes, human: g.id === room.id && !g.ai, remote: g.id !== room.id, tyre: g.ai ? undefined : 'S' })); o = { laps: d.laps, seed: d.seed, wear: WEAR(d.laps) }; }
     const mates = entries.filter((e) => !e.human); await setTeam(entries.find((e) => e.human).team); const others = []; for (const e of mates) others.push(await getModel(e.team, true)); if ((kind === 'hot' || kind === 'quali') && S.ghost !== 'off') await ghostShape();
     const race = new Race(T, lane, entries, o); race.cars.forEach((c) => { c.model = c.human ? model : others.shift(); c.model.visible = true; });
     ses = { kind, race, opt, t: 0, over: 0 }; me().nextTyre = kind === 'race' && S.tyre === 'S' ? 'M' : 'S'; laps = new LapTimer(T); ghost.begin(); fx.clear(); cams.set(S.view); cams.angle = -me().car.hd + 2.3; applyOpts(); if (kind === 'online') room.attach(race);
@@ -136,6 +138,13 @@ async function setOpt(k, v, tell) {
   if (k === 'driver') { room?.update({ team: seat().team }); if (!ses) await setTeam(seat().team); }
 }
 const row = (k) => ({ label: OPTS[k][0], values: OPTS[k][1], get: () => S[k], set: (v) => setOpt(k, v) }), driverRow = () => ({ label: 'Driver', note: `${seat().name}, ${nice(seat().team)}`, go: () => menu.show('driver') }), page = (label, to, note) => ({ label, note, go: () => menu.show(to) }), main = (label, fn, o = {}) => ({ label, go: fn, main: true, ...o });
+const PRESET = [['10', 'Beginner'], ['30', 'Rookie'], ['50', 'Amateur'], ['70', 'Pro'], ['88', 'Expert'], ['100', 'Champion']], levelName = (v) => PRESET.reduce((a, p) => (+v >= +p[0] - 5 ? p : a))[1], lapFor = (v) => clock(levelTime(pace, +v));
+const slide = (k, label, text, get = () => +S[k], set = (v) => { S[k] = String(v); save(); }) => ({ label, range: [0, 100], get, set, show: text }), word = (...w) => (v) => `${w[Math.min(w.length - 1, Math.floor((v / 100.01) * w.length))]}, ${v}`;
+const AGGR = word('Polite', 'Fair', 'Pushy', 'Ruthless'), SLIPS = word('Hardly any', 'Some', 'Many', 'Lots'), aiRow = () => ({ label: 'AI drivers', note: `${levelName(S.level)}, level ${S.level}`, go: () => menu.show('ai') });
+function adapt() { // after a race: move the AI's level part of the way to the player's, judged by best laps in the same race
+  const R = ses.race, rival = Math.min(...R.cars.filter((c) => c.ai && c.best).map((c) => c.best)), mineBest = me().best; if (S.adapt !== '1' || !mineBest || !Number.isFinite(rival)) return; const was = +S.level, to = clampLevel(was + ((rival - mineBest) / pace.at(-1)[1] / SLOWEST) * 100 * 0.6); if (to === was) return; S.level = String(to); save(); ses.tuned = `AI level ${was} to ${to} for the next race.`; }
+const clampLevel = (v) => Math.round(Math.min(100, Math.max(0, v)));
+const matchPace = () => { S.level = String(levelOf(pace, ghost.best.lap * 1.002)); save(); hud.note(`AI level ${S.level}: laps of ${lapFor(S.level)}`); menu.refresh(); };
 const gapText = (c, lead) => (c.out ? 'Out' : c.finish == null ? 'Running' : c === lead ? clock(c.finish) : c.laps < lead.laps ? `+${lead.laps - c.laps} lap${lead.laps - c.laps > 1 ? 's' : ''}` : `+${(c.finish - lead.finish).toFixed(1)}`);
 function table(rows) { const t = el('table', { className: rows.length > 16 ? 'long' : '' }); rows.forEach(([cls, ...cells], k) => { const r = el('tr', { className: cls }); for (const v of cells) r.append(el(k || cls ? 'td' : 'th', { textContent: v })); t.append(r); }); return t; }
 const results = () => { const R = ses.race; return table([['', '', 'Driver', 'Team', 'Best lap', 'Time'], ...R.order.map((c, i) => [c === R.me ? 'me' : ' ', i + 1, c.name, nice(c.team), clock(c.best), gapText(c, R.order[0])])]); };
@@ -146,13 +155,14 @@ const goTo = (track) => { try { localStorage.setItem('lights-out-2', JSON.string
 const pages = {
   home: () => ({ title: 'Lights Out', sub: `${PLACE.name}, ${PLACE.where}`, rows: [main('Race', () => menu.show('race'), { note: 'Against AI drivers' }), page('Grand Prix', 'weekend', 'Qualify, then race'), page('Hot lap', 'hot', ghost.best ? `Best ${clock(ghost.best.lap)}` : 'Chase your best lap'), page('Online', 'online', 'Race your friends'), page('Practice', 'practice', 'No lights, no finish'), page('Circuit', 'track', PLACE.name), driverRow(), page('Settings', 'settings'), page('Controls', 'controls')] }),
   track: () => ({ title: 'Circuit', sub: 'Changing circuit loads the new one, which takes a few seconds.', rows: Object.entries(PLACES).map(([k, p]) => (k === PLACE.id ? main(p.name, () => menu.back(), { note: `${p.where}, loaded now` }) : { label: p.name, note: p.where, go: () => goTo(k) })) }),
-  race: () => ({ title: 'Race', sub: 'Five red lights, a standing start, and a pit stop if your tyres need it.', rows: [main('Start race', () => begin('race')), driverRow(), row('help'), row('laps'), row('opp'), row('skill'), row('grid'), row('tyre'), row('time')] }),
-  weekend: () => ({ title: 'Grand Prix', sub: 'Qualifying in three knockout parts, then the race from where you qualified, against all 21 others.', rows: [main('Start qualifying', () => begin('quali')), driverRow(), row('help'), row('laps'), row('skill'), row('tyre'), row('time')] }),
+  race: () => ({ title: 'Race', sub: 'Five red lights, a standing start, and a pit stop if your tyres need it.', rows: [main('Start race', () => begin('race')), driverRow(), row('help'), row('laps'), row('opp'), aiRow(), row('grid'), row('tyre'), row('time')] }),
+  weekend: () => ({ title: 'Grand Prix', sub: 'Qualifying in three knockout parts, then the race from where you qualified, against all 21 others.', rows: [main('Start qualifying', () => begin('quali')), driverRow(), row('help'), row('laps'), aiRow(), row('tyre'), row('time')] }),
   quali: () => { // after each part
     const q = ses.opt.q, last = q.done || !q.through, all = last ? q.finish() : q.board, p = all.indexOf(q.me) + 1, race = () => begin('race', { grid: all });
     return { wide: true, title: last ? (p === 1 ? 'Pole position' : `You start P${p}`) : `Through to Q${q.seg + 2}`, sub: last ? (q.reached === 2 ? 'The grid is set.' : `Knocked out in Q${q.reached + 1}. The grid is set.`) : `P${p} in ${q.name}${q.me.time ? ` with ${clock(q.me.time)}` : ''}. The slowest six are out.`, side: table([['', '', 'Driver', 'Team', last ? 'Best time' : 'Time'], ...all.map((c, i) => [c.me ? 'me' : !last && i >= [16, 10][q.seg] ? 'gone' : ' ', i + 1, c.name, nice(c.team), clock(c.time)])]), rows: [last ? main('Start the race', race) : main(`Start Q${q.seg + 2}`, () => { q.next(); begin('quali', { q }); }), { label: 'Main menu', go: () => end() }] }; },
   hot: () => ({ title: 'Hot lap', sub: 'You join at speed, just before the line. Only clean laps count.', rows: [main('Start lap', () => begin('hot')), driverRow(), row('help'), row('ghost'), row('time'), { text: `Your best: ${ghost.best ? clock(ghost.best.lap) : 'not set yet'}.${pole ? ` The real 2026 pole: ${clock(pole.lap)}.` : ''}` }, ghost.best ? { label: 'Clear my best lap', go: () => { ghost.forget(); menu.refresh(); } } : null] }),
-  practice: () => ({ title: 'Practice', sub: 'Drive as long as you like. Pit stops work here too.', rows: [main('Start driving', () => begin('practice')), driverRow(), row('help'), row('traffic'), row('time')] }),
+  practice: () => ({ title: 'Practice', sub: 'Drive as long as you like. Pit stops work here too.', rows: [main('Start driving', () => begin('practice')), driverRow(), row('help'), row('traffic'), aiRow(), row('time')] }),
+  ai: () => ({ title: 'AI drivers', sub: `At level 100 the best of them lap ${PLACE.name} about as fast as the real pole.`, rows: [{ label: 'Preset', values: PRESET, get: () => PRESET.reduce((a, p) => (+S.level >= +p[0] - 5 ? p : a))[0], set: (v) => { S.level = v; save(); }, after: () => menu.refresh() }, slide('level', 'Level', (v) => `${v}, laps of ${lapFor(v)}`), slide('aggr', 'Aggression', AGGR), slide('slips', 'Mistakes', SLIPS), row('spread'), row('adapt'), ghost.best ? { label: 'Match my best lap', note: clock(ghost.best.lap), go: matchPace } : { text: 'Set a clean hot lap here and you can match the AI to it.' }, main('Done', () => menu.back())] }),
   driver: () => { // the whole grid along the bottom, the car you're looking at above it
     const info = el('div', { className: 'who' }), start = S.driver; const paint = (d) => { const q = DRIVERS.indexOf(d) + 1; info.style.setProperty('--team', TEAM_COLOR[d.team]); info.replaceChildren(el('b', { textContent: d.number }), el('div', {}, el('h1', { textContent: d.name }), el('p', { textContent: nice(d.team) }), el('p', { className: 'sub', textContent: `Qualified ${q} of 22 at the real 2026 Abu Dhabi Grand Prix` }))); };
     paint(seat()); const cells = TEAMS.flatMap((t) => [DRIVERS.filter((d) => d.team === t)[0]]).concat(TEAMS.map((t) => DRIVERS.filter((d) => d.team === t)[1])).map((d) => ({ key: d.code, on: d.code === start, make: () => { const c = el('button', { type: 'button', className: 'seat' }, el('small', { textContent: d.number }), el('b', { textContent: d.code }), el('span', { textContent: nice(d.team) })); c.style.setProperty('--team', TEAM_COLOR[d.team]); return c; }, focus: () => { paint(d); setTeam(d.team); }, pick: () => { setOpt('driver', d.code); menu.back(); } }));
@@ -160,15 +170,15 @@ const pages = {
   settings: () => ({ title: 'Settings', rows: ['help', 'tc', 'steer', 'abs', 'autoGears', 'autoAero', 'line', 'autoPit', 'time', 'quality', 'blur', 'vol', 'rumble', 'view', 'pillar'].map(row) }),
   controls: () => { const pad = [...(navigator.getGamepads?.() || [])].find((p) => p?.connected); return { wide: true, title: 'Controls', sub: pad ? `${input.nameOf(pad)} connected` : 'No controller found. Plug one in and press a button on it.', side: table(HELP), rows: [pad && pad.mapping !== 'standard' ? main('Set up my wheel', () => input.startCalibration((m) => { menu.box.querySelector('.sub').textContent = m; }, () => hud.note('Wheel ready'))) : null, main('Done', () => menu.back())] }; },
   pause: () => { const net = ses?.kind === 'online'; return { title: net ? 'Race menu' : 'Paused', sub: net ? 'The race carries on while this is open.' : '', rows: [main(net ? 'Back to driving' : 'Resume', closeMenu), net ? null : ses?.kind === 'quali' ? { label: `End ${ses.opt.q.name} now`, go: endPart } : { label: 'Restart', go: () => begin(ses.kind, ses.opt) }, page('Settings', 'settings'), page('Controls', 'controls'), { label: net ? 'Leave race' : 'Main menu', go: () => end() }] }; },
-  results: () => { const c = me(); return { wide: true, title: c.out ? 'Retired' : `You finished P${c.pos}`, sub: [c.best ? `Best lap ${clock(c.best)}.` : '', c.penalty ? `${c.penalty} seconds of penalties added.` : ''].join(' ').trim(), side: results(), rows: ses.kind === 'online' ? [main('Back to room', () => end())] : [main('Race again', () => begin('race', ses.opt)), { label: 'Main menu', go: () => end() }] }; },
+  results: () => { const c = me(); return { wide: true, title: c.out ? 'Retired' : `You finished P${c.pos}`, sub: [c.best ? `Best lap ${clock(c.best)}.` : '', c.penalty ? `${c.penalty} seconds of penalties added.` : '', ses.tuned || ''].join(' ').trim(), side: results(), rows: ses.kind === 'online' ? [main('Back to room', () => end())] : [main('Race again', () => begin('race', ses.opt)), { label: 'Main menu', go: () => end() }] }; },
   online: () => ({ title: 'Online', sub: onlineReady() ? `Open a room at ${PLACE.name}, send the link to your friends, and race. Joining by code only works on the same circuit.` : 'Online play is not set up in this build.', rows: !onlineReady() ? [main('Back', () => menu.back())] : [{ input: (v) => setOpt('name', v), label: 'Your name', value: S.name, placeholder: 'You', max: 14 }, driverRow(), main('Create a room', () => joinRoom(newCode())), { input: (v, i) => { joinCode = i.value = cleanCode(v); }, enter: () => joinRoom(joinCode), label: 'Room code', value: joinCode, max: 5, placeholder: 'ABCDE' }, { label: 'Join room', go: () => joinRoom(joinCode) }, netMsg ? { text: netMsg } : null] }),
   room: () => {
-    if (!room) return { title: 'Online', rows: [main('Back', () => menu.back())] }; const P = room.people, host = room.isHost, busy = P.some((p) => p.racing && p.id !== room.id), skill = OPTS.skill[1].map(([v, n]) => [+v, n]), G = room.cfg;
+    if (!room) return { title: 'Online', rows: [main('Back', () => menu.back())] }; const P = room.people, host = room.isHost, busy = P.some((p) => p.racing && p.id !== room.id), G = room.cfg;
     const cfg = (label, k, values) => ({ label, values, get: () => G[k], set: (v) => room.setCfg({ [k]: v }) });
     return { title: `Room ${room.code}`, sub: { open: `${P.length} of 8 here`, connecting: 'Connecting' }[room.status] || 'Connection lost. Go back and join again.', side: table([['', 'Driver', 'Car', ''], ...P.map((p) => [p.id === room.id ? 'me' : ' ', p.name, nice(p.team), p.racing ? 'Racing' : p.id === room.host ? 'Host' : ''])]), rows: [
       host ? main('Start race', startOnline, { off: room.status !== 'open' || busy, note: busy ? 'Waiting for the last race to end' : '' }) : { text: `The host starts the race. ${G.laps} laps, ${G.ai || 'no'} AI cars.` },
       { label: 'Copy invite link', go: async () => { try { await navigator.clipboard.writeText(link()); hud.note('Link copied'); } catch { hud.note(link()); } } },
-      host ? cfg('Laps', 'laps', OPTS.laps[1].map(([v, n]) => [+v, n])) : null, host ? cfg('AI cars', 'ai', [[0, 'None'], [3, '3'], [6, '6'], [10, '10']]) : null, host ? cfg('AI skill', 'skill', skill) : null, driverRow(), { label: 'Leave room', go: () => menu.back() }] };
+      host ? cfg('Laps', 'laps', OPTS.laps[1].map(([v, n]) => [+v, n])) : null, host ? cfg('AI cars', 'ai', [[0, 'None'], [3, '3'], [6, '6'], [10, '10'], [14, '14']]) : null, host && G.ai ? slide('', 'AI level', (v) => `${v}, laps of ${lapFor(v)}`, () => G.level, (v) => room.setCfg({ level: v })) : null, host && G.ai ? slide('', 'AI aggression', AGGR, () => G.aggr, (v) => room.setCfg({ aggr: v })) : null, driverRow(), { label: 'Leave room', go: () => menu.back() }] };
   },
 };
 const menu = new Menu(Object.fromEntries(Object.entries(pages).map(([k, make]) => [k, { make, leave: k === 'room' ? () => { leaveRoom(); } : k === 'driver' ? () => { setTeam(seat().team); } : null }])));
@@ -186,7 +196,7 @@ function joinRoom(code) {
 function leaveRoom() { room?.close(); room = null; }
 function startOnline() { // the host draws the grid: AI in front, players behind in a random order
   const P = room.people.slice(0, 8), used = new Set(P.map((p) => p.team)), seats = [...DRIVERS.filter((d) => !used.has(d.team)), ...DRIVERS.filter((d) => used.has(d.team))];
-  const bots = seats.slice(0, room.cfg.ai).map((d, i) => ({ id: room.id, ai: 1, name: d.name, code: d.code, team: d.team, skill: room.cfg.skill * (1 - 0.0015 * i) })), people = P.map((p) => ({ id: p.id, name: p.name, team: p.team, o: Math.random() })).sort((a, b) => a.o - b.o).map(({ o, ...p }) => p);
+  const bots = seats.slice(0, room.cfg.ai).map((d, i) => ({ id: room.id, ai: 1, name: d.name, code: d.code, team: d.team, skill: fieldSkill(pace, room.cfg.level, i), aggression: room.cfg.aggr / 100, mistakes: 0.3 })), people = P.map((p) => ({ id: p.id, name: p.name, team: p.team, o: Math.random() })).sort((a, b) => a.o - b.o).map(({ o, ...p }) => p);
   begin('online', { start: room.start([...bots, ...people]) });
 }
 
@@ -207,7 +217,7 @@ function heard(e) { // what the race just told us
   else if (e.type === 'jump' && my) hud.note('Jump start: 5 seconds added', 4); else if (e.type === 'speeding' && my) hud.note('Speeding in the pit lane: 5 seconds added', 4);
   else if (e.type === 'pitin' && my) { hud.note('Pit lane: 80 km/h', 2.5); c.wantPit = false; } else if (e.type === 'fitted' && my) sound.thud(); else if (e.type === 'pitgo' && my) { hud.note(`Stop: ${e.time.toFixed(1)} seconds`, 3); sound.thud(); laps.valid = false; }
   else if (e.type === 'retired') hud.note(`${c.name} is out`, 2.5); else if (e.type === 'lap' && my && !R.open && c.finish == null) hud.note(`${R.laps - c.lap === 1 ? 'Last lap. ' : ''}${clock(e.time)}`, 3);
-  else if (e.type === 'finish' && my) { hud.note(`Finished P${c.pos}`, 5); ses.over = 4.5; } else if (e.type === 'late') { hud.note('Out of time', 5); ses.over = 3; } else if (e.type === 'flag' && !my) hud.note(`${c.name} wins. Finish within ${LATE / 60} minutes`, 4);
+  else if (e.type === 'finish' && my) { hud.note(`Finished P${c.pos}`, 5); ses.over = 4.5; if (ses.kind === 'race') adapt(); } else if (e.type === 'late') { hud.note('Out of time', 5); ses.over = 3; } else if (e.type === 'flag' && !my) hud.note(`${c.name} wins. Finish within ${LATE / 60} minutes`, 4);
 }
 function pitInfo(c) { // the panel at the bottom while pitting
   const v = c.visit, k = c.car; if (!v) return hud.stop(c.wantPit ? 'Pit stop this lap' : null);

@@ -90,6 +90,7 @@ button { font: 600 17px 'Titillium Web', system-ui; color: inherit; border: 0; c
 .row input { font: 600 17px 'Titillium Web'; color: inherit; background: #0c0e13; border: 1px solid #454d5c; border-radius: 5px; padding: 5px 10px; width: 180px; user-select: text; } .row input.code { text-transform: uppercase; letter-spacing: 3px; }
 .info { padding: 4px 2px; color: #cbd1da; } #hint { margin-top: 14px; font-size: 13.5px; color: var(--dim); }
 table { border-collapse: collapse; width: 100%; margin-top: 16px; } tr.gone { opacity: .45; } table.long td, table.long th { padding-top: 2px; padding-bottom: 2px; } th { text-align: left; color: var(--dim); font-weight: 600; } td, th { padding: 4px 12px 4px 0; } td.n, th.n { text-align: right; } tr.me td { color: #fff; font-weight: 700; background: #2b313d; }
+.row.slide { flex-wrap: wrap; gap: 0 14px; padding-bottom: 2px; } .slide .bar { width: calc(100% - 12px); margin: 0 6px; height: 22px; position: relative; cursor: pointer; touch-action: none; } .slide .bar::before { content: ''; position: absolute; inset: 8px 0; background: #0c0e13; border-radius: 3px; } .slide .bar i { position: absolute; left: 0; top: 8px; height: 6px; background: #e8404a; border-radius: 3px; } .slide .bar i::after { content: ''; position: absolute; right: -8px; top: -5px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
 .row:hover { filter: brightness(1.12); }
 :focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
 @media (max-height: 760px) { #tower { font-size: 12px; line-height: 17px; } }
