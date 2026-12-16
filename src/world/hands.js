@@ -1,0 +1,79 @@
+// The driver's gloved hands, arms and legs. The glove is sculpted from smooth blended shapes; the arms bend at the elbow and follow the wheel.
+import * as THREE from 'three';
+import { patch } from './util.js';
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z), UPPER = 0.29, FORE = 0.265, CUFF = V(-0.094, -0.0325, 0.03); // m; where the sleeve starts, from the middle of the grip
+
+// Right hand round an upright grip at the origin. x: away from the driver, y: up, z: outward. [from, to, radius at each end, blend, which part]
+const BONES = (() => {
+  const b = [], add = (a, c, r0, r1, k, part) => b.push({ a, d: c.map((v, i) => v - a[i]), r0, r1, k, part });
+  for (let i = 0; i < 4; i++) {
+    const y = 0.031 - i * 0.0215, s = [1, 1.04, 1, 0.88][i], K = [0.006, y, 0.033]; add([-0.052, y * 0.5 - 0.012, 0.024], K, 0.0135, 0.0122 * s, 0.011, 0);
+    add(K, [0.029, y - 0.002, 0.021], 0.0118 * s, 0.0108 * s, 0.004, 1); add([0.029, y - 0.002, 0.021], [0.031, y - 0.004, -0.004], 0.0107 * s, 0.01 * s, 0.003, 1); add([0.031, y - 0.004, -0.004], [0.014, y - 0.005, -0.019], 0.01 * s, 0.009 * s, 0.003, 1);
+  }
+  add([-0.05, -0.004, 0.016], [-0.03, 0.024, 0.006], 0.0165, 0.0135, 0.01, 0); add([-0.03, 0.024, 0.006], [-0.0215, 0.05, -0.008], 0.0132, 0.0112, 0.005, 2); add([-0.0215, 0.05, -0.008], [-0.019, 0.066, -0.02], 0.0112, 0.0098, 0.003, 2);
+  add([-0.05, -0.014, 0.024], [-0.085, -0.028, 0.029], 0.0235, 0.0245, 0.014, 0); add([-0.08, -0.026, 0.0285], [-0.102, -0.036, 0.0305], 0.0275, 0.031, 0.004, 3); return b;
+})();
+function field(x, y, z) {
+  let d = 1; for (const q of BONES) {
+    const px = x - q.a[0], py = y - q.a[1], pz = z - q.a[2], [dx, dy, dz] = q.d, t = Math.max(0, Math.min(1, (px * dx + py * dy + pz * dz) / (dx * dx + dy * dy + dz * dz))), e = Math.hypot(px - dx * t, py - dy * t, pz - dz * t) - (q.r0 + (q.r1 - q.r0) * t);
+    const h = Math.max(q.k - Math.abs(d - e), 0) / q.k; d = Math.min(d, e) - h * h * q.k * 0.25;
+  } return d;
+}
+// Turns the shape into triangles (surface nets), with a colour index per corner.
+function sculpt() {
+  const lo = [-0.14, -0.085, -0.04], h = 0.0032, N = [60, 54, 34], f = new Float32Array((N[0] + 1) * (N[1] + 1) * (N[2] + 1)), at = (i, j, k) => (i * (N[1] + 1) + j) * (N[2] + 1) + k;
+  for (let i = 0; i <= N[0]; i++) for (let j = 0; j <= N[1]; j++) for (let k = 0; k <= N[2]; k++) f[at(i, j, k)] = field(lo[0] + i * h, lo[1] + j * h, lo[2] + k * h);
+  const id = new Int32Array(f.length).fill(-1), pos = [], nor = [], ix = [], E = 0.0012;
+  for (let i = 0; i < N[0]; i++) for (let j = 0; j < N[1]; j++) for (let k = 0; k < N[2]; k++) {
+    let n = 0, sx = 0, sy = 0, sz = 0; for (let e = 0; e < 12; e++) { const ax = e >> 2, u = e & 1, v = (e >> 1) & 1, p = ax === 0 ? [0, u, v] : ax === 1 ? [u, 0, v] : [u, v, 0], q = [...p]; q[ax] = 1; const a = f[at(i + p[0], j + p[1], k + p[2])], b = f[at(i + q[0], j + q[1], k + q[2])]; if (a < 0 === b < 0) continue; const t = a / (a - b); sx += p[0] + (q[0] - p[0]) * t; sy += p[1] + (q[1] - p[1]) * t; sz += p[2] + (q[2] - p[2]) * t; n++; }
+    if (!n) continue; id[at(i, j, k)] = pos.length / 3; const x = lo[0] + (i + sx / n) * h, y = lo[1] + (j + sy / n) * h, z = lo[2] + (k + sz / n) * h; pos.push(x, y, z); const c = field(x, y, z); const g = V(field(x + E, y, z) - c, field(x, y + E, z) - c, field(x, y, z + E) - c).normalize(); nor.push(g.x, g.y, g.z);
+  }
+  for (let i = 1; i < N[0]; i++) for (let j = 1; j < N[1]; j++) for (let k = 1; k < N[2]; k++) for (let ax = 0; ax < 3; ax++) {
+    const a = f[at(i, j, k)], b = f[at(i + (ax === 0), j + (ax === 1), k + (ax === 2))]; if (a < 0 === b < 0) continue; const u = [(ax + 1) % 3, (ax + 2) % 3], c = (m, n) => { const p = [i, j, k]; p[u[0]] -= m; p[u[1]] -= n; return id[at(...p)]; }, q = [c(0, 0), c(1, 0), c(1, 1), c(0, 1)]; if (q.some((v) => v < 0)) continue;
+    if (a < 0) ix.push(q[0], q[1], q[2], q[0], q[2], q[3]); else ix.push(q[0], q[2], q[1], q[0], q[3], q[2]);
+  }
+  return { pos, nor, ix };
+}
+let shape = null; const gloves = new Map();
+// team colour over the back, dark grip on the palm and fingertips, a white cuff; drawn per pixel so the edges are clean
+function gloveMaterial(color) {
+  return patch(new THREE.MeshStandardMaterial({ name: 'glove', color: 0xffffff, roughness: 0.88 }), 'glove', { uniforms: { uTeam: { value: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.05).multiplyScalar(0.5) } }, vertHead: 'attribute float aSide; varying vec3 vG;', vert: { begin_vertex: '@\nvG = vec3(position.xy, position.z * aSide); ' }, fragHead: 'varying vec3 vG; uniform vec3 uTeam;', frag: { map_fragment: `
+    vec3 dk = vec3(0.028, 0.029, 0.033), lt = vec3(0.45), g = dk; float e = 0.0006; float thumb = smoothstep(0.004, 0.0, distance(vG, vec3(-0.0225, clamp(vG.y, 0.02, 0.07), mix(0.004, -0.02, clamp((vG.y - 0.02) / 0.046, 0.0, 1.0)))) - 0.0125);
+    float back = smoothstep(0.0225 - e, 0.0225 + e, vG.z + 0.004 * sin(vG.x * 90.0)); g = mix(g, uTeam, back); g = mix(g, dk * 1.9, thumb * (1.0 - back));
+    float seam = abs(vG.x + 0.006 - 0.0) ; g = mix(g, lt, back * smoothstep(0.0016, 0.0010, seam)); g = mix(g, dk, step(vG.x, -0.0775) * smoothstep(0.0012, 0.0006, abs(vG.x + 0.0785))); g = mix(g, uTeam, smoothstep(-0.0785, -0.0797, vG.x)); g = mix(g, lt, smoothstep(-0.0975, -0.0985, vG.x));
+    diffuseColor.rgb = g;` } });
+}
+function glove(side) {
+  const key = side; if (gloves.has(key)) return gloves.get(key); const S = (shape ||= sculpt()), g = new THREE.BufferGeometry(), pos = [...S.pos], nor = [...S.nor], ix = [...S.ix];
+  if (side < 0) { for (let i = 2; i < pos.length; i += 3) { pos[i] = -pos[i]; nor[i] = -nor[i]; } for (let i = 0; i < ix.length; i += 3) [ix[i + 1], ix[i + 2]] = [ix[i + 2], ix[i + 1]]; }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aSide', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3).fill(side), 1)); g.setIndex(ix); gloves.set(key, g); return g;
+}
+// A sleeve along y from 0 to 1, with the creases of a race suit
+function sleeve(r0, r1, folds, seed) {
+  const g = new THREE.CylinderGeometry(1, 1, 1, 22, 40, true); g.translate(0, 0.5, 0); const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i), a = Math.atan2(p.getZ(i), p.getX(i)), r = (r0 + (r1 - r0) * y) * (1 + 0.1 * Math.sin(Math.PI * y)) + 0.0022 * folds * Math.sin(y * 34 + 1.6 * Math.sin(a + seed) + seed * 3) * (0.5 + 0.5 * Math.sin(a * 2 + y * 7 + seed)) + 0.0016 * Math.sin(y * 61 + a * 3 + seed); p.setXYZ(i, Math.cos(a) * r, y, Math.sin(a) * r); }
+  g.computeVertexNormals(); return g;
+}
+const geo = {}, Y = V(0, 1, 0);
+// where the wheel's two grips are, from its own shape
+function grip(wheel) {
+  let zm = 0; const pts = []; wheel.updateMatrixWorld(true); const inv = wheel.matrixWorld.clone().invert(), m4 = new THREE.Matrix4(), v = V(0, 0, 0);
+  wheel.traverse((o) => { if (!o.isMesh) return; m4.multiplyMatrices(inv, o.matrixWorld); const p = o.geometry.attributes.position, ix = o.geometry.index, n = ix ? ix.count : p.count; for (let k = 0; k < n; k++) { v.fromBufferAttribute(p, ix ? ix.getX(k) : k).applyMatrix4(m4); if (Math.abs(v.y + 0.005) < 0.03 && v.z > 0.08) { pts.push([v.x, v.z]); zm = Math.max(zm, v.z); } } });
+  if (!pts.length) return V(0, 0, 0.125); const near = pts.filter((q) => q[1] > zm - 0.034); let a = 9, b = -9; for (const q of near) { a = Math.min(a, q[0]); b = Math.max(b, q[0]); } return V((a + b) / 2, 0.004, zm - 0.021);
+}
+
+// Adds hands to the wheel, and arms and legs to the car. Returns a function that bends the arms each frame.
+export function addLimbs(body, wheel, seat, color) {
+  geo.fore ||= sleeve(0.044, 0.0365, 1, 0.4); geo.upper ||= sleeve(0.054, 0.045, 0.8, 2.1); geo.leg ||= sleeve(0.082, 0.062, 1, 1.2); geo.joint ||= new THREE.SphereGeometry(0.0455, 18, 12);
+  const suit = new THREE.MeshStandardMaterial({ name: 'suit', color: new THREE.Color(color).lerp(new THREE.Color(0x15161a), 0.4).multiplyScalar(0.36), roughness: 0.95 }), trousers = new THREE.MeshStandardMaterial({ name: 'suit', color: 0x1b1c20, roughness: 0.95 }), cloth = gloveMaterial(color), at = grip(wheel), mesh = (g, m = suit) => { const o = new THREE.Mesh(g, m); o.castShadow = true; body.add(o); return o; };
+  const lay = (o, a, b) => { o.position.copy(a); d.subVectors(b, a); o.scale.set(1, d.length(), 1); o.quaternion.setFromUnitVectors(Y, d.normalize()); }, d = V(0, 0, 0), w = V(0, 0, 0), e = V(0, 0, 0), bend = V(0, 0, 0);
+  const arms = [-1, 1].map((s) => { const h = new THREE.Mesh(glove(s), cloth); h.position.set(at.x, at.y, s * at.z); h.castShadow = true; wheel.add(h); return { s, cuff: V(at.x + CUFF.x, at.y + CUFF.y, s * (at.z + CUFF.z)), shoulder: V(seat - 0.02, 0.535, s * 0.185), fore: mesh(geo.fore), upper: mesh(geo.upper), joint: mesh(geo.joint) }; });
+  for (const s of [-1, 1]) { const hip = V(seat + 0.14, 0.27, s * 0.085), knee = V(wheel.position.x + 0.02, 0.43, s * 0.115); lay(mesh(geo.leg, trousers), hip, knee); lay(mesh(geo.leg, trousers), V(knee.x + 0.42, 0.3, s * 0.1), knee); }
+  return () => {
+    wheel.updateMatrix(); for (const a of arms) {
+      w.copy(a.cuff).applyMatrix4(wheel.matrix); d.subVectors(w, a.shoulder); const L = Math.min(d.length(), UPPER + FORE - 0.004), k = (UPPER * UPPER - FORE * FORE + L * L) / (2 * L), out = Math.sqrt(Math.max(0, UPPER * UPPER - k * k)); d.normalize();
+      bend.set(0, -1, a.s * 0.42).addScaledVector(d, -bend.dot(d)).normalize(); e.copy(a.shoulder).addScaledVector(d, k).addScaledVector(bend, out); e.z = a.s * Math.min(0.235, Math.abs(e.z)); lay(a.upper, a.shoulder, e); lay(a.fore, e, w); a.joint.position.copy(e);
+    }
+  };
+}

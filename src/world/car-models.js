@@ -2,6 +2,7 @@
 // Each model is flattened into the car frame (+X forward, +Y up, ground at y = 0), and its combined
 // wheel meshes are split into four wheels so they can spin and the fronts can steer.
 import * as THREE from 'three';
+import { addLimbs } from './hands.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { COMPOUNDS } from '../sim/params.js';
@@ -53,6 +54,7 @@ function flatten(scene) {
   for (const o of meshes) {
     const g = toFloat(o.geometry.clone()); g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(turn, o.matrixWorld));
     const m = new THREE.Mesh(g, o.material); m.name = o.material?.name || o.name; m.castShadow = true; m.receiveShadow = true;
+    const n = m.name || '', p = g.attributes.position, q = g.attributes.normal; if (o.material?.map) o.material.map.anisotropy = 8; if (q && o.material?.transparent && !/glass/i.test(n)) { const lift = /sw[_ ]/i.test(n) ? 0.0006 : 0.0015; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + q.getX(i) * lift, p.getY(i) + q.getY(i) * lift, p.getZ(i) + q.getZ(i) * lift); } // stickers lie exactly on the paint and would flicker through it
     root.add(m);
   }
   const box = new THREE.Box3().setFromObject(root);
@@ -171,16 +173,16 @@ async function template(base, team, P, lod) {
   const looks = new Map(); for (const o of Object.values(pivots)) o.traverse((q) => { const n = q.material?.name || ''; if (!q.isMesh || /discs/i.test(n)) return; if (!looks.has(q.material)) looks.set(q.material, wheelLook(q.material, /tyre|tire|sidewall/i.test(n))); q.material = looks.get(q.material); });
   const fx = (pivots.FL.position.x + pivots.FR.position.x) / 2, rx = (pivots.RL.position.x + pivots.RR.position.x) / 2, dx = (P.wheelbase * (1 - 2 * P.frontWeight) - fx - rx) / 2; // centre the model's axles on the car's
   for (const o of body.children) o.geometry.translate(dx, 0, 0); for (const o of Object.values(pivots)) o.position.x += dx;
-  const box = new THREE.Box3().setFromObject(body), eyes = { cockpit: [0.25, 0.84, 0] };
+  const box = new THREE.Box3().setFromObject(body), eyes = {};
   let top = -1, tx = 0, n = 0; const each = (fn) => body.traverse((o) => { if (!o.isMesh) return; const q = o.geometry.attributes.position; for (let i = 0; i < q.count; i++) if (q.getX(i) < 0.4 && q.getX(i) > -1.4) fn(q.getX(i), q.getY(i)); }); each((x, y) => { top = Math.max(top, y); }); each((x, y) => { if (y > top - 0.05) { tx += x; n++; } }); eyes.tcam = [tx / n + 0.12, top + 0.02, 0]; // the T-cam pod is the highest thing on the car
   // parts that move: the rear wing's flap, the front wing's upper flaps and the steering wheel
   const sz = new V3(), find = (b) => { b.getSize(sz); return sz; }, x0 = box.min.x, x1 = box.max.x;
   const rear = cutOut(body, [[x0 - 0.1, 0.7, -0.6], [x0 + 0.75, 1.05, 0.6]], (b) => { const s = find(b); return s.z > 0.6 && s.x < 0.34 && b.min.y > 0.79 && s.y < 0.16; });
   const front = cutOut(body, [[x1 - 0.75, 0.12, -1.0], [x1 + 0.05, 0.36, 1.0]], (b) => { const s = find(b); return s.z > 0.35 && s.x < 0.42 && b.min.y > 0.17 && b.max.x < x1 - 0.12; });
   const wheel = cutOut(body, [[0.5, 0.42, -0.24], [1.0, 0.78, 0.24]], (b) => { const s = find(b); return s.z < 0.36 && s.x < 0.3 && s.y < 0.32; }, /sw[_ ]|_sw|steeringwheel|lcd|clearled|indicator|kers|^black$/i);
-  const parts = {}; for (const [k, g] of Object.entries({ rear, front, wheel })) { if (!g.children.length) continue; const b = new THREE.Box3().setFromObject(g); parts[k] = hinge(g, k === 'wheel' ? b.getCenter(new V3()) : new V3(b.min.x + 0.02, b.min.y + 0.02, 0)); body.add(parts[k]); } if (parts.wheel) parts.wheel.userData.wheel = true;
+  const parts = {}; for (const [k, g] of Object.entries({ rear, front, wheel })) { if (!g.children.length) continue; const b = new THREE.Box3().setFromObject(g); parts[k] = hinge(g, k === 'wheel' ? b.getCenter(new V3()) : new V3(b.min.x + 0.02, b.min.y + 0.02, 0)); body.add(parts[k]); } if (parts.wheel) parts.wheel.userData.wheel = true; const seat = (parts.wheel?.position.x ?? 0.82) - 0.6; eyes.cockpit = [seat + 0.06, 0.795, 0]; // every team seats its driver in a slightly different place, always the same reach from the wheel
   if (lod) { for (const o of [...body.children]) if (o.isMesh) { if (/lcd|clearled|indicator|sw_|_sw|kers|chrome|cinture|glass|cockpit_metal|mirror_right/i.test(o.material?.name || '')) body.remove(o); else o.castShadow = /paint|carbon|chas|color/i.test(o.material?.name || ''); } if (parts.wheel) body.remove(parts.wheel); }
-  for (const [k, o] of Object.entries(parts)) o.name = 'part_' + k; return { body, pivots, box, eyes, wheelbase: fx - rx, parts: Object.keys(parts) };
+  for (const [k, o] of Object.entries(parts)) o.name = 'part_' + k; return { body, pivots, box, eyes, seat, wheelbase: fx - rx, parts: Object.keys(parts) };
 }
 
 export async function loadCar(base, team, P, { lod = false, color = '#ddd' } = {}) {
@@ -190,8 +192,8 @@ export async function loadCar(base, team, P, { lod = false, color = '#ddd' } = {
     const b = new THREE.Box3(); o.traverse((q) => { if (!q.isMesh) return; if (/discs/i.test(q.material?.name || '')) q.material = discs[k]; q.geometry.boundingBox || q.geometry.computeBoundingBox(); b.union(q.geometry.boundingBox); q.castShadow = /tyre|tire|sidewall/i.test(q.material?.name || ''); });
     const side = k[1] === 'L' ? -1 : 1, ring = (bands[k] = new THREE.Mesh(texOf.band ||= new THREE.RingGeometry(0.262, 0.279, 56), new THREE.MeshStandardMaterial({ color: 0xe8202a, roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }))); ring.position.z = side > 0 ? b.max.z + 0.002 : b.min.z - 0.002; o.children[0].add(ring); g.add(o); // the compound's colour on the sidewall
   }
-  const man = driver(color); man.position.set(0.2, 0.74, 0); body.add(man); const rain = addRearLights(body, T.box.min.x + 0.06, 0.95); g.add(body, contactShadow()); g.rotation.order = 'YZX';
-  const rear = part('rear'), front = part('front'), wheel = part('wheel'); if (wheel) { wheel.rotation.order = 'ZXY'; const glove = new THREE.MeshStandardMaterial({ color: 0x16171a, roughness: 0.8 }), sleeve = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.55), roughness: 0.9 }); wheel.userData.hands = [-1, 1].map((s) => { const h = new THREE.Group(), p = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.055, 6, 12), glove); p.rotation.x = 0.25 * s; for (let f = 0; f < 4; f++) { const q = new THREE.Mesh(new THREE.CapsuleGeometry(0.0105, 0.03, 4, 8), glove); q.position.set(0.026, 0.034 - f * 0.022, -s * 0.012); q.rotation.x = Math.PI / 2; h.add(q); } const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.26, 6, 12), sleeve); arm.position.set(-0.16, -0.075, s * 0.03); arm.rotation.z = Math.PI / 2 - 0.42; h.add(p, arm); h.position.set(-0.02, 0, s * 0.128); wheel.add(h); return h; }); }
+  const man = driver(color); man.position.set(T.seat, 0.74, 0); body.add(man); const rain = addRearLights(body, T.box.min.x + 0.06, 0.95); g.add(body, contactShadow()); g.rotation.order = 'YZX';
+  const rear = part('rear'), front = part('front'), wheel = part('wheel'); let limbs = null; if (wheel) { wheel.rotation.order = 'ZXY'; limbs = addLimbs(body, wheel, T.seat, color); }
   g.userData = { team, body, pivots, bands, rain, discs, driver: man, box: T.box, wheelbase: T.wheelbase, eyes: T.eyes, parts: T.parts };
   let heave = 0, pitch = 0, roll = 0, lift = 0, comp = null;
   g.userData.update = (car, dt, time, jack = 0) => {
@@ -202,7 +204,7 @@ export async function loadCar(base, team, P, { lod = false, color = '#ddd' } = {
     body.position.y = heave + lift; body.rotation.set(roll, 0, pitch);
     KEY.forEach((q, i) => { const w = car.w[i], o = pivots[q]; o.position.y = o.userData.y + up[i] + lift; o.rotation.y = w.front ? w.steer : 0; o.children[0].rotation.z = -w.rot; discs[q].emissiveIntensity = Math.max(0, Math.min(5, (w.brakeT - 520) / 110)); });
     if (comp !== car.compound) { comp = car.compound; for (const b of Object.values(bands)) b.material.color.set(COMPOUNDS[comp].color); }
-    if (rear) rear.rotation.z = -0.5 * car.aero; if (front) front.rotation.z = -0.26 * car.aero; if (wheel) wheel.rotation.x = -car.steer * 5.5; man.rotation.set(car.ay * 0.004, car.steer * 0.5, -0.05 + car.ax * 0.0016);
+    if (rear) rear.rotation.z = -0.5 * car.aero; if (front) front.rotation.z = -0.26 * car.aero; if (wheel) { wheel.rotation.x = -car.steer * 5.5; limbs(); } man.rotation.set(car.ay * 0.004, car.steer * 0.5, -0.05 + car.ax * 0.0016);
     rain.emissiveIntensity = car.ersKw < -20 && (time * 8) % 1 < 0.5 ? 6 : 0;
   };
   return g;

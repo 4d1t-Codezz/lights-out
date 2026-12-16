@@ -16,7 +16,8 @@ const aoMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWrite
       vec3 p = at(vUv); float z = -p.z; if (z > 120.0) { gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0); return; }
       vec3 r = at(vUv + vec2(uPx.x, 0.0)), l = at(vUv - vec2(uPx.x, 0.0)), u = at(vUv + vec2(0.0, uPx.y)), d = at(vUv - vec2(0.0, uPx.y)); // the nearer neighbour on each side keeps edges clean
       vec3 dx = abs(r.z - p.z) < abs(l.z - p.z) ? r - p : p - l, dy = abs(u.z - p.z) < abs(d.z - p.z) ? u - p : p - d, n = normalize(cross(dx, dy));
-      float R = 0.55 + 0.012 * z, px = clamp(uScale * R / z, 3.0 * uPx.y, 0.22), a0 = ign(gl_FragCoord.xy) * 6.2832, sum = 0.0; vec2 asp = vec2(uPx.x / uPx.y, 1.0);
+      float R = min(0.55 + 0.012 * z, 0.04 + 0.3 * z), // smaller close up, or a cockpit seen from the seat goes black
+         px = clamp(uScale * R / z, 3.0 * uPx.y, 0.22), a0 = ign(gl_FragCoord.xy) * 6.2832, sum = 0.0; vec2 asp = vec2(uPx.x / uPx.y, 1.0);
       for (int i = 0; i < 14; i++) { float f = (float(i) + 0.5) / 14.0, a = a0 + f * 6.2832 * 5.0; vec3 v = at(vUv + vec2(cos(a), sin(a)) * asp * px * f) - p; float vv = dot(v, v), vn = dot(v, n) - 0.012 - 0.0012 * z; float g = max(0.0, R * R - vv); sum += g * g * g * max(vn / (vv + 0.004), 0.0); }
       float ao = max(0.0, 1.0 - sum * 5.0 * 1.15 / (pow(R, 6.0) * 14.0) * R * 0.62); gl_FragColor = vec4(mix(ao, 1.0, smoothstep(70.0, 120.0, z)), z / 120.0, 0.0, 1.0);
     }` });
@@ -54,7 +55,7 @@ const filmMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWri
 
 // Marks a car's materials, so the blur leaves it sharp.
 export function sharp(root) {
-  root.traverse((o) => { for (const m of o.isMesh ? [o.material].flat() : []) { if (m.userData.sharp || m.transparent) continue; m.userData.sharp = true; const prev = m.onBeforeCompile, key = m.customProgramCacheKey?.() ?? ''; m.onBeforeCompile = (s, r) => { prev?.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 0.0;'); }; m.customProgramCacheKey = () => key + 'sharp'; m.needsUpdate = true; } });
+  root.traverse((o) => { for (const m of o.isMesh ? [o.material].flat() : []) { if (m.userData.sharp) continue; m.userData.sharp = true; if (m.transparent) { if (m.blending === THREE.NormalBlending && !m.isShaderMaterial) Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }); continue; } /* stickers keep the mark of the paint below them */ const prev = m.onBeforeCompile, key = m.customProgramCacheKey?.() ?? ''; m.onBeforeCompile = (s, r) => { prev?.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 0.0;'); }; m.customProgramCacheKey = () => key + 'sharp'; m.needsUpdate = true; } });
 }
 
 export class Lens {
