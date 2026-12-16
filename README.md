@@ -1,6 +1,6 @@
 # Lights Out
 
-An F1 driving sim with the 2026 cars on three real circuits: Yas Marina, the Circuit of the Americas and Monza. It runs in a browser or as a desktop app.
+An F1 driving sim with the 2026 cars on four real circuits: Yas Marina, the Circuit of the Americas, Monza and Spa-Francorchamps. It runs in a browser or as a desktop app.
 
 ### [Play it in your browser](https://4d1t-codezz.github.io/lights-out/)
 
@@ -9,6 +9,8 @@ The menu needs about 36 MB, and a first race brings that to roughly 70 MB. It's 
 ![Austin, the climb to Turn 1](docs/img/austin.jpg)
 
 ![Monza, the start](docs/img/monza.jpg)
+
+![Spa, the climb through Raidillon](docs/img/spa.jpg)
 ![Pit stop](docs/img/pit.jpg)
 ![Race start](docs/img/race.jpg)
 ![Driver select](docs/img/drivers.jpg)
@@ -19,7 +21,7 @@ The menu needs about 36 MB, and a first race brings that to roughly 70 MB. It's 
 - **Race:** up to 21 AI drivers, five red lights, a standing start, and a penalty for jumping it.
 - **Online:** open a room, send the link, and race up to 8 people with optional AI cars.
 - **Practice:** drive as long as you like, with or without traffic.
-- **Three circuits** so far, chosen under Circuit in the menu.
+- **Four circuits** so far, chosen under Circuit in the menu.
 - **Any of the 22 drivers and 11 teams**, chosen on a live 3D grid.
 - **Pit stops:** drive in and a crew of 19 changes your tyres (and front wing, if it's broken).
 - **Cars that slide and spin.** Three help levels decide how much the car saves you.
@@ -61,7 +63,9 @@ The Circuit of the Americas laps in 93.82 s against a real 94.03 s pole, and top
 
 Monza was fitted, not predicted: the cars run a smaller wing there (14% less downforce, 11% less drag), as real teams do, and the target speed through Ascari is set by hand. With that it laps in 81.10 s against a real 81.79 s pole, and tops out at 335 against 337 km/h.
 
-All the numbers: [Yas Marina](docs/VALIDATION.md), [Austin](docs/VALIDATION-cota.md), [Monza](docs/VALIDATION-monza.md). The plan: [docs/PLAN.md](docs/PLAN.md).
+Spa-Francorchamps laps in 104.63 s against a real 104.36 s pole, and tops out at 329 against 333 km/h. Corner speeds miss by 7 km/h on average and braking points by 9 m. The wing level and the battery use on four stretches were set from real telemetry. The two do not match everywhere: the sim is 1.1 s slower in the first sector and 1.0 s quicker in the second.
+
+All the numbers: [Yas Marina](docs/VALIDATION.md), [Austin](docs/VALIDATION-cota.md), [Monza](docs/VALIDATION-monza.md), [Spa](docs/VALIDATION-spa.md). The plan: [docs/PLAN.md](docs/PLAN.md).
 
 ## Credits
 - 2026 car models by [Tyler_Dave](https://sketchfab.com/Tyler_Dave) on Sketchfab, CC BY 4.0. Alpine and Racing Bulls are repainted stand-ins.

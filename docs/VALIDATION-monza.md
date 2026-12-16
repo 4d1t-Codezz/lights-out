@@ -3,7 +3,7 @@
 The simulated lap is driven by a test driver through the same physics the player gets, with traction control and ABS on.
 Real data: OpenF1 telemetry from 2026 qualifying. Lap and sector times are against pole; speeds and braking points are the median of the fastest 12 laps.
 
-The car was tuned at Yas Marina only, so this is an independent check.
+The car itself was tuned at Yas Marina. For this circuit the wing level and some of the battery use were set from these same real laps, so part of the match is a fit.
 
 ## Lap time (s)
 

@@ -19,10 +19,13 @@ Things that go wrong:
 - The first gantry in the list carries the start lights, so it must be the one just past the grid.
 - Run `node scripts/contacts.mjs <id>` to count AI contact, and `TRACK=<id> node scripts/race.mjs 20 4` to see a whole AI race without graphics. Cars parked in one place mean a fault in the pit entry.
 
-Options added for Monza, in the circuit's json:
+Options added for Monza and Spa, in the circuit's json:
 
 - `narrow`: `[side, from, to, full width]` where the edge trace jumped to an outer line on the grass. Always draw the traced edges over the straightened photo before trusting a lap time: a road 5 m too wide gives the racing line a shortcut.
 - `wing`: `[downforce, drag]` relative to the normal wing, for low-downforce circuits.
 - `hold`: `[[from, to, level], ...]` fixes the battery use on a stretch where real telemetry shows it: 1 is full power, 0 is none, negative is charging.
 - `careful`: `[from, to, factor]` lowers the target speed through a corner. Use it last, once the widths are right.
-- In `src/world/places.js`: `roofs` (a pattern of the stands that have a roof, drawn flat), `masts` (floodlights stay up in daylight), `bluePaint` (bluish run-off is paint, not shadow).
+- `edge`: `[side, [[s, offset], ...]]` sets the edge of the road by hand where painted run-off hides it (Raidillon).
+- `wallPath`: `[side, [[distance from the finish, metres beyond the edge], ...]]` traces the barriers by hand. `kerbs`: `[[side, from, to], ...]` lists the kerbs by hand. Both replace what the photo suggests.
+- The pit `wall` must be no closer to the track than the barrier in the check picture. If the lane overlaps the barrier, the barrier is cut away as if it were the pit entry.
+- In `src/world/places.js`: `roofs` (a pattern of the stands that have a roof, drawn flat), `masts` (floodlights stay up in daylight), `bluePaint` (bluish run-off is paint, not shadow), `warmPaint` (yellow and red run-off keeps its colour).

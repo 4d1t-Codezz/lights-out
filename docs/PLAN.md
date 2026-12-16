@@ -10,13 +10,14 @@ An F1 driving sim: real 2026 cars, real behaviour, real circuits. 60 fps or bett
 5. The rest of the 2026 calendar.
 
 ### Where it stands
-Stages 1 to 4 are playable on Yas Marina, the Circuit of the Americas and Monza: knockout qualifying, hot laps with a ghost, races against AI, online rooms, practice, pit stops, sound, and any driver or car.
+Stages 1 to 4 are playable on Yas Marina, the Circuit of the Americas, Monza and Spa-Francorchamps: knockout qualifying, hot laps with a ghost, races against AI, online rooms, practice, pit stops, sound, and any driver or car.
 
 Still to do:
 - Stage 5, the other 2026 circuits. Steps in `scripts/track/README.md`.
 - AI cars still touch on the first lap, most of all at Austin, though the car behind now backs out of runs of left-right corners. `node scripts/race.mjs` counts it.
 - Monza's kerbs are missing in places and its old banked oval is only in the ground photo.
-- Austin's top speed is 5 km/h short of the real one (334 against 339). All three tracks now lap 0.2 to 0.7 s quicker than the real pole.
+- Austin's top speed is 5 km/h short of the real one (334 against 339). Austin, Yas Marina and Monza lap 0.2 to 0.7 s quicker than the real pole; Spa laps 0.3 s slower.
+- Spa is 1.1 s slow in sector 1 and 1.0 s quick in sector 2. The FIA's lower electric power limit in races from Turn 5 to Turn 14 there is not modelled. Its stands and garages are generic, and its forest is thinner than the real one.
 - The front wing flap is not hinged on the Haas, Williams and Alpine models.
 - The cockpit camera on those three cars needs another look.
 - Kerb colours were chosen by eye and not confirmed by a source.
