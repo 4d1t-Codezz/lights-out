@@ -42,6 +42,8 @@ for sg, hw in ((1, wl), (-1, wr)):
     p = dp(u, 6, .35); ww = D_[p] - hw; ww = grey_closing(ww, int(44 / h), **W)  # ignore narrow service roads and gates
     for o in cfg.get('barriers', []):
         if o['side'] == sg: m = (np.arange(N) * h - o['from']) % L <= (o['to'] - o['from']) % L; ww[m] = np.minimum(ww[m], o['d'])
+    for side, pts in cfg.get('wallPath', []):  # barriers traced by hand: [side, [[distance from the finish, metres beyond the edge], ...]]
+        if side == sg: q = np.array(pts, float); m = (np.arange(N) * h >= q[0, 0]) & (np.arange(N) * h <= q[-1, 0]); ww[m] = np.interp(np.arange(N)[m] * h, q[:, 0], q[:, 1])
     wall[sg] = np.maximum(np.minimum(gf(ww + hw, 1.5, **W), lim), hw + 2.0)
 # ---- kerbs: blocks alternating along the track just outside the line
 hs = .4; M = round(L / hs); ii = np.arange(M) * hs / h; g = lambda a: np.interp(ii, np.arange(N + 1), np.r_[a, a[0]])
@@ -54,7 +56,11 @@ for sg, hw in ((1, wl), (-1, wr)):
     raw = binary_closing(np.r_[raw, raw, raw], np.ones(int(9 / hs)))[M:2 * M]; raw = binary_opening(np.r_[raw, raw, raw], np.ones(int(16 / hs)))[M:2 * M]
     for o in cfg.get('noKerb', []):
         if o['side'] == sg: raw &= ~((np.arange(M) * hs - o['from']) % L <= (o['to'] - o['from']) % L)
+    if 'kerbs' in cfg: raw = np.zeros(M, bool)  # listed by hand: [side, from, to, width]
+    for o in cfg.get('kerbs', []):
+        if o[0] == sg: raw |= (np.arange(M) * hs - o[1]) % L <= (o[2] - o[1]) % L
     width = np.clip(gf(median_filter(cnt, int(12 / hs), **W), 4 / hs, **W) * 1.15, .9, 2.0) * raw
+    if 'kerbs' in cfg: width = gf(np.where(raw, 1.35, 0.), 1.5 / hs, **W) * raw
     kerb[sg] = np.interp(np.arange(N) * h / hs, np.arange(M), width); dark = raw[:, None] & on & (hi < -6); kcol[sg] = np.median(s[dark], 0)[::-1]
 # ---- height, plus the car path used to check our racing line
 tp = lambda q: D.datetime.fromisoformat(q).timestamp(); laps = [json.load(open(f)) for f in sorted(glob.glob(f'{c.raw}/laps/q_*.json'))]

@@ -22,6 +22,8 @@ for it in range(4):
     C, L = resample(C, STEP); wl, ql, wr, qr = measure(C); _, n = frame(C); C = C + n * ((wl - wr) / 2)[:, None]
     for k in (0, 1): C[:, k] = gf(C[:, k], 2., **w_)
 wl, ql, wr, qr = measure(C)
+for sg, pts in c.cfg.get('edge', []):  # an edge set by hand: [side, [[s, offset], ...]], for where trees or extra lines hide it
+    st = np.arange(len(C)) * resample(C, STEP)[1] / len(C); q = np.array(pts, float); m = (st >= q[0, 0]) & (st <= q[-1, 0]); (wl if sg > 0 else wr)[m] = np.interp(st[m], q[:, 0], q[:, 1]) * sg
 if c.cfg.get('narrow'):  # stretches [side, from, to, full width] where the trace jumped to an outer line on the grass
     st = np.arange(len(C)) * resample(C, STEP)[1] / len(C)
     for sg, a, b, full in c.cfg['narrow']:
