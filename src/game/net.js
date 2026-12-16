@@ -44,8 +44,12 @@ export class Room {
   pings() { for (let k = 0; k < 5; k++) setTimeout(() => this.ping(), k * 180); } // a quick burst, to get the clock right before the first race
   sync() {
     const h = this.host, moved = h !== this.lastHost; if (moved) { this.lastHost = h; this.clock.reset(); if (h) this.pings(); } if (this.isHost) this.t.send('cfg', this.cfg);
-    const R = this.race; if (R) { const ids = new Set(this.people.map((p) => p.id)); for (const c of R.cars) if (!c.out && c.finish == null && c.owner && c.owner !== this.id && !ids.has(c.owner)) { if (c.bot && h) { c.owner = h; if (this.isHost) R.adopt(c); } else { c.out = true; this.on.left?.(c); } } } // the next host carries on with the AI cars
     this.on.members?.();
+  }
+  missing(R, dt) { // players who dropped out: a short gap is forgiven, then the next host drives the AI cars and the player's own car retires
+    const ids = new Set(this.people.map((p) => p.id)), h = this.host; this.gone ||= new Map(); if (!ids.size) return; let took = false;
+    for (const c of R.cars) { if (c.out || c.finish != null || !c.owner || c.owner === this.id) continue; if (ids.has(c.owner)) { this.gone.delete(c.owner); continue; } if (!this.gone.has(c.owner)) this.gone.set(c.owner, 0); const t = this.gone.get(c.owner); if (c.bot && h && t > 1) { c.owner = h; if (this.isHost) { R.adopt(c); took = true; } } else if (!c.bot && t > 6) { c.out = true; this.on.left?.(c); } }
+    for (const [k, t] of this.gone) this.gone.set(k, t + dt); if (took) this.on.taken?.();
   }
   update(info) { Object.assign(this.info, info); this.t.setInfo({ ...this.info }); }
   setCfg(c) { Object.assign(this.cfg, c); if (this.isHost) this.t.send('cfg', this.cfg); }
@@ -60,7 +64,7 @@ export class Room {
   states(d, from) { const R = this.race; if (!R) return; for (const q of d.c) { const c = R.cars[q[0]]; if (c?.remote && c.owner === from && unpack(c, q, d.t)) { R.flag = true; R.emit('finish', { c }); } } }
   // every frame: send our own cars, and move everyone else's
   step(dt) {
-    this.clock.step(dt); const R = this.race; if (!R) return; this.acc += dt; const now = this.now(), every = 1 / rateFor(this.people.length);
+    this.clock.step(dt); const R = this.race; if (!R) return; this.missing(R, dt); this.acc += dt; const now = this.now(), every = 1 / rateFor(this.people.length);
     if (this.acc > every) { this.acc = Math.min(this.acc - every, every); const out = []; R.cars.forEach((c, i) => { if (!c.remote) out.push(pack(c, i)); }); this.t.send('s', { t: r3(now), c: out }); }
     for (const c of R.cars) if (c.remote) follow(c, now, dt, R.T, R.lane);
   }

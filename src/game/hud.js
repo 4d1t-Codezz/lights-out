@@ -42,6 +42,6 @@ export class Hud {
     text('lap', clock(lap.time)); text('last', clock(lap.last)); text('best', clock(lap.best)); cls('times', lap.valid ? '' : 'bad'); const ref = ghost?.refTime; show('ref', ref); show('refname', ref); if (ref) { text('ref', clock(ref)); text('refname', ghost.kind === 'pole' ? 'Pole' : 'Ghost'); }
     const d = ghost?.delta(car, lap.time); text('delta', d == null ? '' : `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2)}`); cls('delta', d == null ? '' : d < 0 ? 'up' : 'down');
     this.sec.forEach((e, i) => { const s = lap.shown[i]; on('sec' + i, s ? s.t.toFixed(2) + s.k : '', () => { e.textContent = s ? s.t.toFixed(2) : ''; e.className = s?.k || ''; }); });
-    text('fps', fps ? `${fps} fps` : ''); if (this.noteT > 0 && (this.noteT -= dt) <= 0) $('note').classList.remove('show');
+    text('fps', [fps ? `${fps} fps` : '', this.net].filter(Boolean).join('   ')); if (this.noteT > 0 && (this.noteT -= dt) <= 0) $('note').classList.remove('show');
   }
 }
