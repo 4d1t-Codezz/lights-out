@@ -49,12 +49,12 @@ export class Car {
   }
   step(dt) {
     const c = this.in, T = this.track; this.rubber = COMPOUNDS[this.compound].grip; const wearRate = COMPOUNDS[this.compound].wear * (this.wearScale ?? 1), L = this.loc, m = this.mass, W = this.w, a = this.assists; this.t += dt; this.tick++; this.sinceShift += dt; this.hit *= 1 - 3 * dt;
-    if (this.tick % 4 === 1) { T.locate(this.x, this.y, L.i, L); if (this.lane && this.tick % 16 === 1) { this.changeRoad(); if (this.track !== T) return; } this.senseWheels(); this.autoSystems(0.004); }
+    if (this.tick % 4 === 1) { const s0 = L.s; T.locate(this.x, this.y, L.i, L); if (T === this.main && s0 > T.length * 0.9 && L.s < T.length * 0.1) this.harvested = this.deployed = 0; /* a new lap, a new recharge allowance */ if (this.lane && this.tick % 16 === 1) { this.changeRoad(); if (this.track !== T) return; } this.senseWheels(); this.autoSystems(0.004); }
     const u = this.u, v = this.v, r = this.r, sp = Math.hypot(u, v), kmh = Math.abs(u) * 3.6, off = this.wrecked ? 0 : 1;
     // pedals and steering have a little physical travel time
     this.thr += clamp((c.throttle * off) - this.thr, -dt * 12, dt * 9); this.brk += clamp(c.brake - this.brk, -dt * 14, dt * 11);
-    const lock = a.steer ? this.steerLimit() : P.steerMax; let want = clamp(c.steer, -1, 1) * lock;
-    if (a.steer && u > 8) { const ar = Math.atan((v + r * W[2].x) / u), over = Math.abs(ar) - TY.peakAngleR * 0.85; if (over > 0) want = clamp(want + Math.sign(ar) * over * (a.steer === 2 ? 1.9 : 0.8), -P.steerMax, P.steerMax); } /* assisted hands catch a slide */ this.steer += clamp(want - this.steer, -dt * 1.9, dt * 1.9);
+    const lock = a.steer && a.steer < 3 ? this.steerLimit() : P.steerMax; let want = clamp(c.steer, -1, 1) * lock;
+    if (a.steer && u > 8) { const ar = Math.atan((v + r * W[2].x) / u), over = Math.abs(ar) - TY.peakAngleR * (a.steer === 3 ? 1.12 : 0.85); if (over > 0) want = clamp(want + Math.sign(ar) * over * (a.steer > 1 ? 1.9 : 0.8), -P.steerMax, P.steerMax); } /* assisted hands catch a slide */ this.steer += clamp(want - this.steer, -dt * 1.9, dt * 1.9);
     // ---- aero: Corner Mode to Straight Mode and back
     const open = this.aeroOpen ? 1 : 0; this.aero += clamp(open - this.aero, -dt / P.aero.moveTime * 2.2, dt / P.aero.moveTime);
     const A = P.aero, q = 0.5 * A.rho * sp * sp, e = this.aero, dm = 1 - 0.55 * this.damage, yaw = Math.abs(v) / Math.max(sp, 8), yawLoss = 1 - Math.min(0.65, 2.2 * yaw * yaw); // a sliding car loses its downforce, the rear end first
