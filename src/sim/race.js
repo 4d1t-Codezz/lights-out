@@ -40,16 +40,25 @@ export class Racer extends Driver {
   }
 }
 
-// body shape for contact: three circles along the car
-const BLOB = [2.0, 0.15, -1.7], RAD = 0.93;
-export function touch(a, b, both = true, soft = false) { // returns the closing speed if the two cars hit each other
+// Contact between cars: two boxes the size of the bodywork, with narrower noses. Pushes them apart along the shallowest way out, bounces a little and scrapes.
+const FRONT = 2.75, BACK = -2.45, HW = 0.95, NOSE = 0.3, REST = 0.12, MU = 0.35, SLOP = 0.02;
+const SHAPE = [[FRONT, HW - NOSE], [FRONT - 0.5, HW], [BACK + 0.15, HW], [BACK, HW - 0.15], [BACK, 0.15 - HW], [BACK + 0.15, -HW], [FRONT - 0.5, -HW], [FRONT, NOSE - HW]], PA = SHAPE.map(() => [0, 0]), PB = SHAPE.map(() => [0, 0]), N_ = SHAPE.length;
+const outline = (c, o) => { const cs = Math.cos(c.hd), sn = Math.sin(c.hd); for (let i = 0; i < N_; i++) { const [x, y] = SHAPE[i]; o[i][0] = c.x + cs * x - sn * y; o[i][1] = c.y + sn * x + cs * y; } };
+// deepest push needed along the outward normals of P's edges; null when a gap exists
+function axis(P_, Q, best) {
+  for (let i = 0; i < N_; i++) { const a = P_[i], b = P_[(i + 1) % N_], ex = b[0] - a[0], ey = b[1] - a[1], l = Math.hypot(ex, ey), nx = ey / l, ny = -ex / l; let d = Infinity, k = 0; for (let q = 0; q < N_; q++) { const v = (Q[q][0] - a[0]) * nx + (Q[q][1] - a[1]) * ny; if (v < d) { d = v; k = q; } } if (d >= 0) return null; if (d > best.d) { best.d = d; best.nx = nx; best.ny = ny; best.q = k; best.Q = Q; best.P = P_; } } return best;
+}
+const inside = (x, y, P_) => { for (let i = 0; i < N_; i++) { const a = P_[i], b = P_[(i + 1) % N_]; if ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) < 0) return false; } return true; };
+// both: move and push both cars; otherwise only a, because b is driven on another computer. soft: less spin and damage. Returns the closing speed of a new hit.
+export function touch(a, b, both = true, soft = false) {
   if (Math.abs(a.z - b.z) > 2) return 0; const dx = b.x - a.x, dy = b.y - a.y; if (dx * dx + dy * dy > 34) return 0;
-  const ca = Math.cos(a.hd), sa = Math.sin(a.hd), cb = Math.cos(b.hd), sb = Math.sin(b.hd); let pen = 0, nx = 0, ny = 0, px = 0, py = 0;
-  for (const p of BLOB) for (const q of BLOB) { const ax = a.x + ca * p, ay = a.y + sa * p, bx = b.x + cb * q, by = b.y + sb * q, ex = bx - ax, ey = by - ay, l = Math.hypot(ex, ey), o = 2 * RAD - l; if (o > pen) { pen = o; nx = ex / (l || 1); ny = ey / (l || 1); px = (ax + bx) / 2; py = (ay + by) / 2; } }
-  if (!pen) return 0; const share = both ? 0.5 : 1; a.x -= nx * pen * share; a.y -= ny * pen * share; if (both) { b.x += nx * pen * share; b.y += ny * pen * share; }
-  const V = (c, cs, sn, rx, ry) => [c.u * cs - c.v * sn - c.r * ry, c.u * sn + c.v * cs + c.r * rx], rax = px - a.x, ray = py - a.y, rbx = px - b.x, rby = py - b.y, [avx, avy] = V(a, ca, sa, rax, ray), [bvx, bvy] = V(b, cb, sb, rbx, rby), vn = (bvx - avx) * nx + (bvy - avy) * ny; if (vn >= 0) return 0;
-  const ra = rax * ny - ray * nx, rb = rbx * ny - rby * nx, im = 1 / a.mass + 1 / b.mass, I = P.yawInertia * (soft ? 5 : 1.6), j = (-(1.15) * vn) / (im + (ra * ra + rb * rb) / I), ix = j * nx, iy = j * ny;
-  const push = (c, cs, sn, s, rx, ry) => { c.u += (s * (ix * cs + iy * sn)) / c.mass; c.v += (s * (-ix * sn + iy * cs)) / c.mass; c.r += (s * (rx * iy - ry * ix)) / I; c.damage = Math.min(0.95, c.damage + Math.max(0, -vn - 3) * (soft ? 0.004 : 0.016)); c.hit = Math.max(c.hit, -vn * 0.7); };
+  outline(a, PA); outline(b, PB); const best = { d: -Infinity }; if (!axis(PA, PB, best)) return 0; if (!axis(PB, PA, best)) return 0;
+  let nx = best.nx, ny = best.ny; if (best.P === PB) { nx = -nx; ny = -ny; } const pen = -best.d; // n points from a to b
+  let px = 0, py = 0, m = 0; for (const [q, Q] of [[PA, PB], [PB, PA]]) for (const c of q) if (inside(c[0], c[1], Q)) { px += c[0]; py += c[1]; m++; } if (m) { px /= m; py /= m; } else { px = best.Q[best.q][0]; py = best.Q[best.q][1]; }
+  const ca = Math.cos(a.hd), sa = Math.sin(a.hd), cb = Math.cos(b.hd), sb = Math.sin(b.hd), fix = Math.max(0, pen - SLOP) * (both ? 0.5 : 0.35), lim = both ? 0.12 : 0.05, mv = Math.min(fix, lim); a.x -= nx * mv; a.y -= ny * mv; if (both) { b.x += nx * mv; b.y += ny * mv; }
+  const V = (c, cs, sn, rx, ry) => [c.u * cs - c.v * sn - c.r * ry, c.u * sn + c.v * cs + c.r * rx], rax = px - a.x, ray = py - a.y, rbx = px - b.x, rby = py - b.y, [avx, avy] = V(a, ca, sa, rax, ray), [bvx, bvy] = V(b, cb, sb, rbx, rby), rvx = bvx - avx, rvy = bvy - avy; let vn = rvx * nx + rvy * ny; if (vn >= 0) return 0; if (!both) vn = Math.max(vn, -12);
+  const I = P.yawInertia * (soft ? 4 : 1.5), im = 1 / a.mass + 1 / b.mass, ra = rax * ny - ray * nx, rb = rbx * ny - rby * nx, j = (-(1 + REST) * vn) / (im + (ra * ra + rb * rb) / I), tx = -ny, ty = nx, vt = rvx * tx + rvy * ty, ta = rax * ty - ray * tx, tb = rbx * ty - rby * tx, jt = clamp(-vt / (im + (ta * ta + tb * tb) / I), -MU * j, MU * j), ix = j * nx + jt * tx, iy = j * ny + jt * ty, hard = Math.max(0, -vn - 2.5) * (soft ? 0.004 : 0.014);
+  const push = (c, cs, sn, s, rx, ry) => { c.u += (s * (ix * cs + iy * sn)) / c.mass; c.v += (s * (-ix * sn + iy * cs)) / c.mass; c.r += (s * (rx * iy - ry * ix)) / I; c.damage = Math.min(0.95, c.damage + hard); c.hit = Math.max(c.hit, -vn * 0.7); };
   push(a, ca, sa, -1, rax, ray); if (both) push(b, cb, sb, 1, rbx, rby); return -vn;
 }
 
@@ -82,7 +91,9 @@ export class Race {
   recover(c) { const car = c.car, s = car.lapS, v = car.wrecked || car.speed < 15 || car.inPit ? 0 : 15, keep = [car.t, car.soc, car.damage], i = Math.round(s / this.T.step) % this.T.n, W = car.w.map((w) => [w.temp, w.core, w.wear]); car.reset(s, this.T.line[i], v); [car.t, car.soc] = keep; car.damage = this.open ? 0 : Math.min(0.6, keep[2]); car.w.forEach((w, k) => { [w.temp, w.core, w.wear] = W[k]; }); car.pitted = false; c.visit = null; c.ghosted = 2; if (c.pilot) { c.pilot.i = -1; c.pilot.dT = null; c.pilot.off = 0; } }
   emit(type, o = {}) { this.events.push({ type, ...o }); }
   // control: what the human is doing. Returns nothing; read .events afterwards.
-  update(dt, control) {
+  // Steps of at most 1/120 s, so cars never pass into each other at speed and the result hardly depends on the frame rate.
+  update(dt, control) { const n = Math.max(1, Math.ceil(dt * 120 - 0.01)); for (let k = 0; k < n; k++) this.tick(dt / n, control); this.score(dt); }
+  tick(dt, control) {
     const T = this.T, go = this.state === 'race' || this.state === 'done';
     if (this.state === 'lights') { this.lightT += dt; const n = Math.min(5, Math.floor(this.lightT)); if (n !== this.lights) { this.lights = n; this.emit('light', { n }); } if (this.lightT > 5 + this.hold) { this.lights = 0; this.state = 'race'; this.t = 0; this.emit('go'); for (const c of this.cars) c.lapStart = 0; } }
     if (go) this.t += dt; const me = this.me; // once the winner is home the others have LATE seconds to finish
@@ -96,9 +107,9 @@ export class Race {
       if (this.state === 'lights' && c.human && !c.jumped && Math.abs(car.loc.s - c.last) > 0.25) { c.jumped = true; c.penalty += 5; this.emit('jump', { c }); }
       if (go) this.pits(c, dt);
     }
-    for (let i = 0; i < this.cars.length; i++) for (let j = i + 1; j < this.cars.length; j++) { const a = this.cars[i], b = this.cars[j]; if (a.out || b.out || a.ghosted > 0 || b.ghosted > 0 || this.noContact || a.car.inPit !== b.car.inPit || a.visit?.stationary || b.visit?.stationary) continue; let v = 0; if (a.remote && b.remote) continue; if (a.remote) v = touch(b.car, a.car, false); else if (b.remote) v = touch(a.car, b.car, false); else { const ai = !a.human && !b.human; if (ai && (a.lost || b.lost)) continue; v = touch(a.car, b.car, true, ai); } if (v > 1) this.emit('contact', { a, b, v }); }
-    this.score(dt);
+    for (let i = 0; i < this.cars.length; i++) for (let j = i + 1; j < this.cars.length; j++) { const a = this.cars[i], b = this.cars[j]; if (a.out || b.out || a.ghosted > 0 || b.ghosted > 0 || this.noContact || a.car.inPit !== b.car.inPit || a.visit?.stationary || b.visit?.stationary) continue; let v = 0; if (a.remote && b.remote) continue; if (a.remote) v = touch(b.car, a.car, false); else if (b.remote) v = touch(a.car, b.car, false); else { const ai = !a.human && !b.human; if (ai && (a.lost || b.lost)) continue; v = touch(a.car, b.car, true, ai); } if (v > 1) this.hitBetween(a, b, v); }
   }
+  hitBetween(a, b, v) { const k = a.i * 64 + b.i, was = (this.hits ||= new Map()).get(k); if (was && this.t - was.t < 0.5 && v < was.v * 1.5) return; this.hits.set(k, { t: this.t, v }); this.emit('contact', { a, b, v }); } // one bang per bump, not one per step
   slipstream(c) { // the hole in the air behind another car
     let t = 0; if (!c.car.inPit && c.car.speed > 30) for (const o of this.cars) { if (o === c || o.out || o.car.inPit) continue; const dx = o.car.x - c.car.x, dy = o.car.y - c.car.y; if (dx * dx + dy * dy > 4900) continue; const h = c.car.hd, f = dx * Math.cos(h) + dy * Math.sin(h), s = Math.abs(-dx * Math.sin(h) + dy * Math.cos(h)); if (f > 4 && f < 70) t = Math.max(t, (1 - f / 70) * clamp(1.5 - s / 1.8, 0, 1)); }
     c.car.tow += (Math.min(1, t * 1.3) - c.car.tow) * 0.1; c.behind = t > 0.2;
