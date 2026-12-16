@@ -125,6 +125,8 @@ export class Race {
   startLights(hold) { if (this.state === 'grid') { this.state = 'lights'; this.lightT = 0; if (hold) this.hold = hold; } }
   // the AI drives a human's car: the cool-down lap after the flag, and test runs
   takeWheel(c, skill = 0.85) { const b = (c.pilot = new Racer(this.T, this.bank, skill, this.rnd, { mistakes: 0 })); Object.assign(c.car.assists, AIDS); b.off = c.car.loc.d - this.T.line[c.car.loc.i]; b.want = c.car.loc.d; b.react = 0; }
+  // an AI car whose computer left the room is driven here from now on
+  adopt(c) { const car = c.car, L = car.loc, keep = [car.damage, car.compound]; c.remote = false; car.reset(L.s, clamp(L.d, 1.2 - L.wr, L.wl - 1.2), car.u); [car.damage, car.compound] = keep; car.lane = this.lane; Object.assign(car.assists, AIDS); c.last = car.lapS; c.net = null; c.visit = null; c.ghosted = 1; c.ai = new Racer(this.T, this.bank, c.skill ?? 0.9, this.rnd, c); c.ai.off = car.loc.d - this.T.line[car.loc.i]; c.ai.want = car.loc.d; c.ai.react = 0; }
   // back to the racing line at walking pace, for a human who is stuck
   recover(c) { const car = c.car, s = car.lapS, v = car.wrecked || car.speed < 15 || car.inPit ? 0 : 15, keep = [car.t, car.soc, car.damage], i = Math.round(s / this.T.step) % this.T.n, W = car.w.map((w) => [w.temp, w.core, w.wear]); car.reset(s, this.T.line[i], v); [car.t, car.soc] = keep; car.damage = this.open ? 0 : Math.min(0.6, keep[2]); car.w.forEach((w, k) => { [w.temp, w.core, w.wear] = W[k]; }); car.pitted = false; c.visit = null; c.ghosted = 2; if (c.pilot) { c.pilot.i = -1; c.pilot.dT = null; c.pilot.off = 0; } }
   emit(type, o = {}) { this.events.push({ type, ...o }); }
@@ -133,7 +135,7 @@ export class Race {
   update(dt, control) { const n = Math.max(1, Math.ceil(dt * 120 - 0.01)); for (let k = 0; k < n; k++) this.tick(dt / n, control); this.score(dt); }
   tick(dt, control) {
     const T = this.T, go = this.state === 'race' || this.state === 'done';
-    if (this.state === 'lights') { this.lightT += dt; const n = Math.min(5, Math.floor(this.lightT)); if (n !== this.lights) { this.lights = n; this.emit('light', { n }); } if (this.lightT > 5 + this.hold) { this.lights = 0; this.state = 'race'; this.t = 0; this.emit('go'); for (const c of this.cars) c.lapStart = 0; } }
+    if (this.state === 'lights') { this.lightT += dt; const n = Math.min(5, Math.floor(this.lightT)); if (n !== this.lights) { this.lights = n; this.emit('light', { n }); } if (this.lightT > 5 + this.hold) { const over = this.lightT - 5 - this.hold; this.lights = 0; this.state = 'race'; this.t = over > 0.2 ? over : 0; /* joined the start late */ this.emit('go'); for (const c of this.cars) c.lapStart = 0; } }
     if (go) this.t += dt; const me = this.me; // once the winner is home the others have LATE seconds to finish
     if (this.flag && me && !this.open && me.finish == null && !me.out && (this.late = (this.late || 0) + dt) > LATE) { me.out = true; this.state = 'done'; this.emit('late', { c: me }); }
     const idle = { steer: 0, throttle: 0, brake: 1, up: false, down: false, aero: false, overtake: false };
@@ -145,7 +147,7 @@ export class Race {
       if (this.state === 'lights' && c.human && !c.jumped && Math.abs(car.loc.s - c.last) > 0.25) { c.jumped = true; c.penalty += 5; this.emit('jump', { c }); }
       if (go) this.pits(c, dt);
     }
-    for (let i = 0; i < this.cars.length; i++) for (let j = i + 1; j < this.cars.length; j++) { const a = this.cars[i], b = this.cars[j]; if (a.out || b.out || a.ghosted > 0 || b.ghosted > 0 || this.noContact || a.car.inPit !== b.car.inPit || a.visit?.stationary || b.visit?.stationary) continue; let v = 0; if (a.remote && b.remote) continue; if (a.remote) v = touch(b.car, a.car, false); else if (b.remote) v = touch(a.car, b.car, false); else { const ai = !a.human && !b.human; if (ai && (a.lost || b.lost)) continue; v = touch(a.car, b.car, true, ai); } if (v > 1) this.hitBetween(a, b, v); }
+    for (let i = 0; i < this.cars.length; i++) for (let j = i + 1; j < this.cars.length; j++) { const a = this.cars[i], b = this.cars[j]; if (a.out || b.out || a.ghosted > 0 || b.ghosted > 0 || this.noContact || a.car.inPit !== b.car.inPit || a.visit?.stationary || b.visit?.stationary) continue; let v = 0; if (a.remote && b.remote) continue; if (a.remote || b.remote) v = a.remote ? touch(b.car, a.car, false) : touch(a.car, b.car, false); else { const ai = !a.human && !b.human; if (ai && (a.lost || b.lost)) continue; v = touch(a.car, b.car, true, ai); } if (v > 1) this.hitBetween(a, b, v); }
   }
   hitBetween(a, b, v) { const k = a.i * 64 + b.i, was = (this.hits ||= new Map()).get(k); if (was && this.t - was.t < 0.5 && v < was.v * 1.5) return; this.hits.set(k, { t: this.t, v }); this.emit('contact', { a, b, v }); } // one bang per bump, not one per step
   slipstream(c) { // the hole in the air behind another car
