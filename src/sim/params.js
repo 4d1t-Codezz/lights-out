@@ -19,11 +19,11 @@ export const CAR = {
     moveTime: 0.4,      // s for the flaps to travel (FIA maximum)
   },
   tyre: {
-    mu: 1.95, muLong: 1.71, loadSens: 0.055, refLoad: 4000, // fit
+    mu: 1.935, muLong: 1.70, loadSens: 0.055, refLoad: 4000, // fit
     rearGrip: 1.06,     // wider rears
     shape: 1.5, shapeR: 1.58, // how quickly grip falls past the peak: to 71% in front and 62% at the rear when fully sliding
     peakAngleF: 0.118, peakAngleR: 0.104, peakSlip: 0.095, // radians, ratio
-    optTemp: 100, tempWidth: 75, rolling: 0.012,
+    optTemp: 100, tempWidth: 75, heat: 0.6, heatMax: 110, wearRate: 0.00004, rolling: 0.012,
   },
   rollFront: 0.56,      // share of sideways load transfer taken by the front axle, est
   steerMax: 0.33,       // rad at the road wheels

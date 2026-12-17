@@ -103,7 +103,7 @@ function rivals(n) { // an even spread of the real field, without the driver who
   const list = DRIVERS.filter((d) => d !== seat()), pick = list.filter((_, i) => Math.floor((i * n) / 21) !== Math.floor(((i + 1) * n) / 21));
   return pick.map((d) => ({ ...d, ...bot(list.indexOf(d)) }));
 }
-const WEAR = (n) => Math.max(1, 14 / n); // short races wear tyres faster, so a stop can pay off
+const WEAR = (n) => Math.min(3.2, Math.max(1, 14 / n)); // short races wear tyres faster, so a stop can pay off
 async function begin(kind, opt = {}) {
   if (starting) return; starting = true; sound.start(); hud.visible(true); hud.note('Getting the cars ready', 60); end(false);
   try {
@@ -226,7 +226,7 @@ function pitInfo(c) { // the panel at the bottom while pitting
   else if (k.inPit) hud.stop(v.phase === 'in' ? `Your box: ${Math.max(0, Math.round(v.s - k.loc.s))} m` : c.auto && v.phase === 'out' && k.loc.s > lane.leave - 220 ? 'You drive from the end of the pit lane' : 'Pit exit'); else hud.stop('Pit lane');
 }
 function simulate(dt) {
-  input.update(dt, car().kmh); for (const a of input.take()) act(a); for (const n of input.takeNav()) { sound.start(); if (n !== 'start') menu.nav(n); else if (ses && menu.page !== 'results' && menu.page !== 'quali') closeMenu(); }
+  input.update(dt, car().kmh, Math.max(...car().w.slice(2).map((w) => (w.kappa > 0 ? w.slip : 0)))); for (const a of input.take()) act(a); for (const n of input.takeNav()) { sound.start(); if (n !== 'start') menu.nav(n); else if (ses && menu.page !== 'results' && menu.page !== 'quali') closeMenu(); }
   input.rumble(dt, car(), !!ses && !paused); if (!ses || (paused && ses.kind !== 'online')) return; const R = ses.race, c = me(), k = c.car; ses.t += dt; if (ctl.brake > 0.05) ctl.aero = false; // the wings close when you brake
   if (R.state === 'grid') { if (ses.kind === 'online') { const late = room ? room.now() - ses.opt.start.at : 0; if (late >= 0) { R.startLights(ses.opt.start.hold); R.lightT = late; } } else if (ses.t > 3.4) R.startLights(); if (R.state === 'lights') { cams.yaw = null; hud.lights(0); } }
   if (ses.kind === 'online') { if ((paused || document.visibilityState !== 'visible') && k.speed < 25) c.ghosted = Math.max(c.ghosted || 0, 0.5); hud.net = room?.status !== 'open' ? 'reconnecting' : room.rtt == null ? '' : `${Math.round(room.rtt * 1000)} ms`; } else hud.net = ''; R.update(dt, paused || document.visibilityState !== 'visible' ? still : ctl); if (room && ses.kind === 'online') room.step(dt); for (const e of R.events.splice(0)) heard(e); if (ses.goT > 0 && (ses.goT -= dt) <= 0) hud.lights(-1);
@@ -269,7 +269,7 @@ try { // a hidden tab gets no frames: in an online race a small timer keeps this
 function frame(now) {
   requestAnimationFrame(frame); if (!last) { last = now; return; } const real = (now - last) / 1000, dt = Math.min(0.05, real); last = now; time += dt; if (ses?.kind === 'online') catchUp(real); else simulate(dt); draw(dt); noise(dt); if (ses) hud.race(ses.race, me(), ses.kind === 'quali' ? ses.opt.q : null); hud.update(dt, car(), laps, fps, ses?.race.open ? ghost : null);
   frames++; since += real; if (since < 0.5) return; fps = Math.round(frames / since); frames = since = 0;
-  if (document.visibilityState !== 'visible' || Q.has('shot') || starting) return; slow = fps < 57 ? slow + 1 : 0; if (slow > 5 && detail > 0.6) { detail -= 0.1; slow = 0; resize(); }
+  if (document.visibilityState !== 'visible' || Q.has('shot') || starting) return; slow = fps < 57 ? slow + 1 : 0; if (slow > 5 && detail > 0.6) { detail -= 0.1; slow = 0; resize(); } else if (slow > 8 && fps < 45 && S.quality === 'high' && ses && !paused) { slow = 0; setOpt('quality', 'fast'); hud.note('Graphics set to Fast to keep the game smooth', 4); }
 }
 window.LO = { T, C, lane, cams, camera, scene, renderer, lens, sky, hud, input, draw, setOpt, begin, end, menu, sound, ghost, pits, fx, act, openMenu, closeMenu, S, get car() { return car(); }, get model() { return model; }, get laps() { return laps; }, get ses() { return ses; }, get room() { return room; }, get paused() { return paused; }, get fps() { return fps; }, get detail() { return detail; } };
 await step(0.9, 'Warming up'); $('hud').hidden = false; applyOpts(); openMenu('home');

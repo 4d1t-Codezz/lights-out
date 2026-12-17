@@ -19,7 +19,7 @@ export class Input {
       if (this.locked) return; // the menu handles its own keys
       e.preventDefault(); if (a) { this.k[a] = true; this.device = 'keyboard'; } if (t && !e.repeat) this.taps.push(t);
     });
-    addEventListener('keyup', (e) => { const a = HOLD[e.code]; if (a) this.k[a] = false; });
+    addEventListener('keyup', (e) => { if (e.key === 'Meta') this.k = {}; /* a Mac never reports keys let go while Cmd is down, which would leave the throttle stuck */ const a = HOLD[e.code]; if (a) this.k[a] = false; });
     addEventListener('gamepadconnected', (e) => { this.seen.set(e.gamepad.index, performance.now()); this.onPad?.(true, this.nameOf(e.gamepad), e.gamepad.mapping !== 'standard' && !this.wheels[e.gamepad.id]); });
     addEventListener('gamepaddisconnected', (e) => { this.seen.delete(e.gamepad.index); if (this.active === e.gamepad.index) { this.active = null; if (this.device !== 'keyboard') { this.device = 'keyboard'; this.onPad?.(false, this.nameOf(e.gamepad)); } } });
     const clear = () => { this.k = {}; }; addEventListener('blur', clear); document.addEventListener('visibilitychange', clear);
@@ -38,17 +38,19 @@ export class Input {
     if (p.mapping === 'standard') { const x = deadzone(p.axes[0] || 0, 0.07); return [-Math.sign(x) * Math.abs(x) ** 1.5, deadzone(p.buttons[7]?.value || 0, 0.03), deadzone(p.buttons[6]?.value || 0, 0.03)]; }
     const c = this.wheels[p.id], ped = (q) => { if (!q) return 0; const v = q.button != null ? p.buttons[q.button]?.value || 0 : p.axes[q.axis] ?? q.rest; return clamp((v - q.rest) / (q.full - q.rest), 0, 1); };
     if (c) return [clamp((p.axes[c.steer.axis] || 0) / c.steer.left, -1, 1), ped(c.gas), ped(c.brake)];
-    const g = (v) => (v == null || v === 0 ? 0 : (1 - v) / 2); return [-(p.axes[0] || 0), g(p.axes[2]), g(p.axes[5] ?? p.axes[1])]; // common wheel layout: pedals rest at +1
+    // Not set up and not a layout the browser knows. A pedal or trigger rests at one end of its travel, a stick in the middle: only an axis seen resting at an end can be a pedal, so a stick never holds the throttle half open.
+    const was = this.prev[p.index], rest = (was.rest ||= []), g = (i) => { const v = p.axes[i]; if (v == null) return 0; if (rest[i] == null) { if (v !== 0) rest[i] = Math.abs(v) > 0.9 ? Math.sign(v) : 0; return 0; } return rest[i] ? deadzone(clamp(Math.abs(v - rest[i]) / 2, 0, 1), 0.04) : 0; };
+    const x = p.axes[0] || 0, a = g(2), b = g(5), c1 = g(1), many = p.buttons.length >= 12, t = (i) => (many ? deadzone(p.buttons[i]?.value || 0, 0.03) : 0); if (rest[2] === -1 && rest[5] === -1) return [-deadzone(x, 0.07), b, a]; /* triggers: left brakes, right drives */ return [-deadzone(x, many ? 0.07 : 0.01), Math.max(a, t(7)), Math.max(rest[5] ? b : c1, t(6))]; // wheels: throttle on axis 2, brake on 5 or 1
   }
-  update(dt, kmh) {
-    const o = this.out, p = this.pad(), K = this.pedals.update(dt, this.k, kmh); let steer = K.steer, gas = K.throttle, brake = K.brake, boost = !!this.k.overtake, back = !!this.k.back;
+  update(dt, kmh, slip = 0) {
+    const o = this.out, p = this.pad(), K = this.pedals.update(dt, this.k, kmh, slip); let steer = K.steer, gas = K.throttle, brake = K.brake, boost = !!this.k.overtake, back = !!this.k.back;
     if (p) {
       const std = p.mapping === 'standard', [s, g, b] = this.read(p), was = this.prev[p.index]; if (std) { boost ||= !!p.buttons[0]?.pressed; back ||= !!p.buttons[1]?.pressed; }
       if (Math.abs(s) > 0.1 || g > 0.1 || b > 0.1) this.device = std ? 'gamepad' : 'wheel'; if (this.device !== 'keyboard') { steer = s; gas = g; brake = b; }
       p.buttons.forEach((q, i) => { if (q.pressed && !was.b[i]) { if (this.locked) { if (NAV[i]) this.navs.push(NAV[i]); if (i < 4 || i > 11) this.device = std ? 'gamepad' : 'wheel'; } else if (std && PAD[i]) this.taps.push(PAD[i]); else if (!std && (i === 4 || i === 5)) this.taps.push(i === 4 ? 'up' : 'down'); } was.b[i] = q.pressed; });
       if (this.locked) this.stick(dt, p); if (this.calib) this.calibrate(p);
     }
-    o.steer = steer; o.throttle = gas; o.brake = brake; o.overtake = boost; this.lookBack = back; return o;
+    o.steer = steer; o.throttle = gas; o.brake = brake; o.overtake = boost; o.keys = this.device === 'keyboard'; this.lookBack = back; return o;
   }
   stick(dt, p) { // the left stick and a held D-pad move through the menu, repeating while held
     const x = p.axes[0] || 0, y = p.axes[1] || 0, B = p.buttons; let d = null; if (Math.abs(y) > 0.55 && Math.abs(y) >= Math.abs(x)) d = y > 0 ? 'down' : 'up'; else if (Math.abs(x) > 0.6) d = x > 0 ? 'right' : 'left'; const held = B[12]?.pressed ? 'up' : B[13]?.pressed ? 'down' : B[14]?.pressed ? 'left' : B[15]?.pressed ? 'right' : null, dir = d || held;

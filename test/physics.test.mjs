@@ -24,3 +24,13 @@ const race = async (laps, set, id = 'yas-marina') => { const [{ loadPit }, { Rac
 test('a pit stop works and the car races on to the flag', async () => { const { R, seen } = await race(2, (R) => { R.takeWheel(R.me, 0.95); R.me.auto = true; R.me.wantPit = true; }); console.log('pit stop race', seen.join(' '), R.me.finish); assert.equal(R.me.stops, 1); assert.ok(seen.includes('pitout')); assert.ok(R.me.finish > 170 && R.me.finish < 260); assert.ok(R.me.car.damage < 0.3); });
 test('a pit stop works where the garages are on the left', async () => { const { R, seen } = await race(2, (R) => { R.takeWheel(R.me, 0.95); R.me.auto = true; R.me.wantPit = true; }, 'cota'); assert.equal(R.me.stops, 1); assert.ok(seen.includes('pitout')); assert.ok(R.me.car.damage < 0.3); });
 test('the race ends even if the player never finishes', async () => { const { R, seen } = await race(1, () => {}); assert.equal(R.state, 'done'); assert.ok(R.me.out); assert.ok(seen.includes('late')); });
+
+test('a long slide heats the rear tyres to a limit, costs little grip, and they come back', async () => {
+  const { tempGrip, wearGrip } = await import('../src/sim/car.js'), c = new Car(pad, { assists: { tc: 0, abs: 0, steer: 0 } }); c.reset(0, 0, 20); let peak = 0;
+  for (let i = 0; i < 15 * 120; i++) { c.update(1 / 120, { steer: 1, throttle: 1, brake: 0 }); peak = Math.max(peak, c.w[2].temp, c.w[3].temp); } assert.ok(peak < 170, `peaked at ${peak.toFixed(0)}`); assert.ok(c.w[2].wear < 0.35, `wore ${c.w[2].wear.toFixed(2)}`);
+  assert.ok(tempGrip(peak) > 0.9 && wearGrip(1) > 0.84); c.reset(0, 0, 60); for (let i = 0; i < 12 * 120; i++) c.update(1 / 120, { steer: 0, throttle: 0.3, brake: 0 }); assert.ok(Math.max(c.w[2].temp, c.w[3].temp) < 115, 'cools on a straight');
+});
+test('a controller the browser does not know never holds the pedals half down', async () => {
+  const g = globalThis, keep = Object.getOwnPropertyDescriptor(g, 'navigator'); g.addEventListener ||= () => {}; g.document ||= { addEventListener() {} }; g.localStorage ||= { getItem: () => null }; let P; Object.defineProperty(g, 'navigator', { value: { getGamepads: () => [P] }, configurable: true });
+  try { const { Input } = await import('../src/game/input.js'); for (const axes of [[0.01, 0.01, 0.01, 0.01, 0, 0.01], [0, 0, -1, 0, 0, -1], [0, 0, 1, 0, 0, 1]]) { P = { index: 0, id: 'Pad', connected: true, mapping: '', axes, buttons: [] }; const I = new Input(); let o; for (let i = 0; i < 5; i++) o = I.update(1 / 60, 100); assert.equal(o.throttle, 0); assert.equal(o.brake, 0); } } finally { if (keep) Object.defineProperty(g, 'navigator', keep); }
+});

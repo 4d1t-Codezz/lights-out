@@ -4,6 +4,10 @@ import { CAR, SURFACE, COMPOUNDS, ersCap } from './params.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), G = 9.81, DT = 0.001;
 const P = CAR, TY = P.tyre, TBF = Math.tan(Math.PI / (2 * TY.shape)), TBR = Math.tan(Math.PI / (2 * TY.shapeR)); // peak of the tyre curve sits at slip 1
 export const tyreCurve = (s) => Math.sin(TY.shape * Math.atan(TBF * s)), rearCurve = (s) => Math.sin(TY.shapeR * Math.atan(TBR * s));
+// grip left at a surface temperature: full near 100 C, a few percent down when cold or overheated
+export const tempGrip = (t) => { const d = (t - TY.optTemp) / TY.tempWidth, l = 0.22 * d * d; return 1 - l / (1 + l / 0.11); };
+// grip left as the tread goes: a slow fade, then a steeper drop over the last fifth
+export const wearGrip = (w) => 1 - 0.07 * w - Math.max(0, w - 0.8) * 0.3;
 export const ICE_KW = (rpm) => { const r = clamp(rpm, 3000, P.ice.limit), hi = r > 12000 ? 1 - 0.00008 * (r - 12000) : 1; return (P.fuelFlow(r) / 3.6) * P.ice.efficiency * hi; };
 export const WHEEL_RPM_PER_KMH = 60 / (3.6 * 2 * Math.PI * P.wheelRadius);
 export const gearRatio = (g) => P.rpmPerKmh[g] / WHEEL_RPM_PER_KMH;
@@ -53,7 +57,7 @@ export class Car {
     const u = this.u, v = this.v, r = this.r, sp = Math.hypot(u, v), kmh = Math.abs(u) * 3.6, off = this.wrecked ? 0 : 1;
     // pedals and steering have a little physical travel time
     this.thr += clamp((c.throttle * off) - this.thr, -dt * 12, dt * 9); this.brk += clamp(c.brake - this.brk, -dt * 14, dt * 11);
-    const lock = a.steer && a.steer < 3 ? this.steerLimit() : P.steerMax; let want = clamp(c.steer, -1, 1) * lock;
+    const lock = (a.steer && a.steer < 3) || c.keys ? this.steerLimit() : P.steerMax; let want = clamp(c.steer, -1, 1) * lock;
     if (a.steer && u > 8) { const ar = Math.atan((v + r * W[2].x) / u), over = Math.abs(ar) - TY.peakAngleR * (a.steer === 3 ? 1.12 : 0.85); if (over > 0) want = clamp(want + Math.sign(ar) * over * (a.steer > 1 ? 1.9 : 0.8), -P.steerMax, P.steerMax); } /* assisted hands catch a slide */ this.steer += clamp(want - this.steer, -dt * 1.9, dt * 1.9);
     // ---- aero: Corner Mode to Straight Mode and back
     const open = this.aeroOpen ? 1 : 0; this.aero += clamp(open - this.aero, -dt / P.aero.moveTime * 2.2, dt / P.aero.moveTime);
@@ -92,7 +96,7 @@ export class Car {
     for (let i = 0; i < 4; i++) {
       const w = W[i], S = w.surf, st = w.front; w.steer = st ? this.steer : 0; const vx0 = u - r * w.y, vy0 = v + r * w.x, vx = st ? vx0 * cs + vy0 * sn : vx0, vy = st ? -vx0 * sn + vy0 * cs : vy0;
       const Fz = Math.max(0, w.Fz * (1 + w.bump)), den = Math.max(Math.abs(vx), 3), kap = (w.om * R - vx) / den, tal = -vy / den, pa = st ? TY.peakAngleF : TY.peakAngleR; // sideways slip as a tangent
-      const ls = 1 - TY.loadSens * (Fz / TY.refLoad - 1), dT = (w.temp - TY.optTemp) / TY.tempWidth, grip = ls * S.mu * clamp(1 - 0.22 * dT * dT, 0.7, 1) * (1 - 0.16 * w.wear - (w.wear > 0.75 ? (w.wear - 0.75) * 0.8 : 0)) * this.rubber * (st ? 1 : TY.rearGrip) * (this.gripScale || 1);
+      const ls = 1 - TY.loadSens * (Fz / TY.refLoad - 1), grip = ls * S.mu * tempGrip(w.temp) * wearGrip(0.6 * w.wear + 0.1 * (W[0].wear + W[1].wear + W[2].wear + W[3].wear)) * this.rubber * (st ? 1 : TY.rearGrip) * (this.gripScale || 1);
       const sx = kap / TY.peakSlip, sy = Math.atan(tal) / pa, s = Math.hypot(sx, sy) + 1e-6, f = (st ? tyreCurve(s) : rearCurve(s)) * grip * Fz, sec = (f * TY.muLong) / (s * TY.peakSlip); let fx = (f * TY.muLong * sx) / s; const fy = (f * TY.mu * sy) / s;
       // wheel spin, solved implicitly so it stays stable at any speed
       const I = st ? P.wheelInertiaF : P.wheelInertiaR + 0.5 * P.engineInertia * gr * gr, gain = (sec * R) / den, I2 = I + dt * gain * R; let TQ = st ? 0 : Tw + (i === 2 ? -spread : spread);
@@ -101,7 +105,7 @@ export class Car {
       const rr = (TY.rolling + S.drag * Math.min(1.4, 0.5 + sp / 40)) * Fz * clamp(vx / 2, -1, 1); w.kappa = kap; w.alpha = Math.atan(tal); w.slip = s; w.Fx = fx; w.Fy = fy; const lx = fx - rr, X = st ? lx * cs - fy * sn : lx, Y = st ? lx * sn + fy * cs : fy;
       Fx += X; Fy += Y; Mz += w.x * Y - w.y * X; rollR += rr;
       // heat from sliding and flexing, cooling to air and road
-      const pw = (Math.abs(fx * (w.om * R - vx)) + Math.abs(fy * vy)) / 1000; w.temp += dt * (pw * 0.55 * (S.drag > 0.05 ? 0.3 : 1) + (w.core - w.temp) * 0.55 - (w.temp - 32) * (0.015 + sp * 0.0017)); w.core += dt * ((w.temp - w.core) * 0.05 + Fz * sp * 0.0000022 - (w.core - 30) * 0.0035); w.wear = Math.min(1, w.wear + dt * pw * 0.00004 * wearRate * (1 + Math.max(0, w.temp - 112) * 0.03)); w.temp = clamp(w.temp, 20, 220);
+      const pw0 = (Math.abs(fx * (w.om * R - vx)) + Math.abs(fy * vy)) / 1000, pw = pw0 / (1 + pw0 / TY.heatMax), over = Math.max(0, w.temp - 112); /* a melting surface smears instead of gripping, so a long slide settles at a temperature and never runs away */ w.temp += dt * (pw * TY.heat * (S.drag > 0.05 ? 0.3 : 1) + (w.core - w.temp) * 0.55 - (w.temp - 32) * (0.015 + sp * 0.0017) - over * over * 0.012); w.core += dt * ((w.temp - w.core) * 0.05 + Fz * sp * 0.0000022 - (w.core - 30) * 0.0035); w.wear = Math.min(1, w.wear + dt * pw * TY.wearRate * wearRate * (1 + over * 0.015)); w.temp = clamp(w.temp, 20, 220);
       w.brakeT += dt * ((bt[i] * w.abs * Math.abs(om)) / 1000 * 0.46 - (w.brakeT - 60) * (0.012 + sp * 0.0011));
     }
     // ---- body
@@ -119,7 +123,7 @@ export class Car {
     const c = this.in, a = this.assists, W = this.w, u = this.u, kmh = u * 3.6;
     if (a.autoGears && this.shiftT <= 0 && this.sinceShift > 0.09) { const rp = kmh * P.rpmPerKmh[this.gear]; if (rp > P.shiftUp && this.gear < 8 && this.thr > 0.2 && W[2].slip < 2.2) this.shift(1); else if (this.gear > 1 && kmh * P.rpmPerKmh[this.gear - 1] < (this.brk > 0.1 ? 11300 : 10300)) this.shift(-1); }
     const zone = this.inModeZone(); const ask = a.autoAero ? zone && this.thr > 0.9 && Math.abs(this.ay) < 14 : c.aero && zone; this.aeroOpen = ask && this.brk < 0.05 && u > 20; this.modeZone = zone;
-    if (a.tc) { const s = Math.max(W[2].slip * Math.sign(Math.max(0, W[2].kappa)), W[3].slip * Math.sign(Math.max(0, W[3].kappa))), high = a.tc === 2, tgt = high ? 0.8 : 1.35; this.tcCut = clamp(this.tcCut + dt * (s > tgt ? (s - tgt) * (high ? 42 : 10) : high ? -3.2 : -8), 0, high ? 0.97 : 0.6); } // Low only softens wheelspin, so the throttle can still turn the car round else this.tcCut = 0;
+    if (a.tc) { const s = Math.max(W[2].slip * Math.sign(Math.max(0, W[2].kappa)), W[3].slip * Math.sign(Math.max(0, W[3].kappa))), high = a.tc === 2, tgt = high ? 0.8 : 1.35; this.tcCut = clamp(this.tcCut + dt * (s > tgt ? (s - tgt) * (high ? 42 : 10) : high ? -3.2 : -8), 0, high ? 0.97 : 0.6); } else this.tcCut = 0; // Low only softens wheelspin, so the throttle can still turn the car round
     for (const w of W) { if (!a.abs) { w.abs = 1; continue; }  const s = w.kappa < 0 ? w.slip : 0; w.abs = clamp(w.abs + dt * (s > 1.0 ? -(s - 1.0) * 60 : 7), 0.02, 1); }
   }
   inModeZone() { const s = this.loc.s; for (const [a, b] of this.track.modes) if (a <= b ? s >= a && s <= b : s >= a || s <= b) return true; return false; }

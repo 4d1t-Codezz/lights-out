@@ -143,16 +143,16 @@ export class Race {
       const car = c.car; if (c.remote) continue; let ctl = idle;
       if (c.human && c.out) ctl = idle; else if (c.human) { if (c.visit && (c.auto || c.pilot)) ctl = c.visit.auto(dt, this.unsafe(c)); else if (c.pilot && go) { c.pilot.plan(c, this.cars, dt); ctl = c.pilot.drive(car); } else ctl = control; if (!go && this.state !== 'lights') ctl = idle; c.ghosted = Math.max(0, (c.ghosted || 0) - dt); }
       else if (go && !c.out) { if (c.visit) ctl = c.visit.auto(dt, this.unsafe(c)); else { c.ai.plan(c, this.cars, dt); ctl = this.t < c.ai.react ? idle : c.ai.drive(car); this.rescue(c, dt); if (c.finish != null) c.pace = 0.8; } }
-      this.slipstream(c); car.limiter = c.visit && car.inPit && car.loc.s > this.lane.limit[0] && car.loc.s < this.lane.limit[1] ? this.lane.vmax : false; car.update(dt, ctl);
+      this.slipstream(c, dt); car.limiter = c.visit && car.inPit && car.loc.s > this.lane.limit[0] && car.loc.s < this.lane.limit[1] ? this.lane.vmax : false; car.update(dt, ctl);
       if (this.state === 'lights' && c.human && !c.jumped && Math.abs(car.loc.s - c.last) > 0.25) { c.jumped = true; c.penalty += 5; this.emit('jump', { c }); }
       if (go) this.pits(c, dt);
     }
     for (let i = 0; i < this.cars.length; i++) for (let j = i + 1; j < this.cars.length; j++) { const a = this.cars[i], b = this.cars[j]; if (a.out || b.out || a.ghosted > 0 || b.ghosted > 0 || this.noContact || a.car.inPit !== b.car.inPit || a.visit?.stationary || b.visit?.stationary) continue; let v = 0; if (a.remote && b.remote) continue; if (a.remote || b.remote) v = a.remote ? touch(b.car, a.car, false) : touch(a.car, b.car, false); else { const ai = !a.human && !b.human; if (ai && (a.lost || b.lost)) continue; v = touch(a.car, b.car, true, ai); } if (v > 1) this.hitBetween(a, b, v); }
   }
   hitBetween(a, b, v) { const k = a.i * 64 + b.i, was = (this.hits ||= new Map()).get(k); if (was && this.t - was.t < 0.5 && v < was.v * 1.5) return; this.hits.set(k, { t: this.t, v }); this.emit('contact', { a, b, v }); } // one bang per bump, not one per step
-  slipstream(c) { // the hole in the air behind another car
+  slipstream(c, dt) { // the hole in the air behind another car
     let t = 0; if (!c.car.inPit && c.car.speed > 30) for (const o of this.cars) { if (o === c || o.out || o.car.inPit) continue; const dx = o.car.x - c.car.x, dy = o.car.y - c.car.y; if (dx * dx + dy * dy > 4900) continue; const h = c.car.hd, f = dx * Math.cos(h) + dy * Math.sin(h), s = Math.abs(-dx * Math.sin(h) + dy * Math.cos(h)); if (f > 4 && f < 70) t = Math.max(t, (1 - f / 70) * clamp(1.5 - s / 1.8, 0, 1)); }
-    c.car.tow += (Math.min(1, t * 1.3) - c.car.tow) * 0.1; c.behind = t > 0.2;
+    c.car.tow += (Math.min(1, t * 1.3) - c.car.tow) * Math.min(1, dt * 12); c.behind = t > 0.2;
   }
   unsafe(c) { if (c.visit.phase !== 'out' && !c.visit.stationary) { // queue behind a car in the lane
       for (const o of this.cars) if (o !== c && o.car.inPit && !o.out) { const g = o.car.loc.s - c.car.loc.s; if (g > 0 && g < 7.5 + c.car.speed * 0.3 && Math.abs(o.car.loc.d - c.car.loc.d) < 2) return true; } return false; }
