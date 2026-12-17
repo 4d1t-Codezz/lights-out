@@ -13,6 +13,7 @@ The menu needs 36 to 39 MB, and a first race brings that to roughly 70 MB. It's 
 ![Spa, the climb through Raidillon](docs/img/spa.jpg)
 ![From the cockpit](docs/img/cockpit.jpg)
 ![Pit stop](docs/img/pit.jpg)
+![A race with power-ups](docs/img/powerups.jpg)
 ![The rear view across the top of the screen](docs/img/rear.jpg)
 ![Race start](docs/img/race.jpg)
 ![Driver select](docs/img/drivers.jpg)
@@ -21,7 +22,8 @@ The menu needs 36 to 39 MB, and a first race brings that to roughly 70 MB. It's 
 - **Hot lap:** chase your own ghost with a live gap, or compare with the real 2026 pole lap.
 - **Grand Prix:** three-part knockout qualifying sets the grid, then you race.
 - **Race:** up to 21 AI drivers who attack, defend and leave room. You set their pace, aggression and mistakes, or let the pace follow yours. Five red lights, a standing start, and a penalty for jumping it.
-- **Online:** open a room, send the link, and race up to 8 people with optional AI cars.
+- **Online:** open a room, send the link, and race up to 8 people with optional AI cars. Names float over the cars, points and wins add up from race to race, and the whole room can race again or move to another circuit together. If your connection drops or you reload, you get your place back.
+- **Power-ups, if you want them:** on or off for any race, online or against the AI. Drive through a box to pick one up: boost, super grip, shield, quick repair, foam, power cut or safety car. They leave your steering, brakes and grip alone, so the car still drives like itself.
 - **Practice:** drive as long as you like, with or without traffic.
 - **Four circuits** so far, chosen under Circuit in the menu, each with the kerbs and barriers read off satellite photos and lit as at the real race: afternoon sun, or floodlights in Abu Dhabi.
 - **Any of the 22 drivers and 11 teams**, chosen on a live 3D grid.
@@ -54,6 +56,8 @@ Online rooms need a [Supabase](https://supabase.com) project: put `VITE_RT_URL` 
 | Look back (hold) | B | B |
 | Rear view at the top, on or off | V | D-pad left |
 | Camera (chase, T-cam, cockpit, helmet, TV) | C | Y |
+| Use a power-up | F | Right bumper (automatic gears) or either stick click |
+| Quick message online | 7 8 9 0 | |
 | Pit stop this lap | P | D-pad down |
 | Next tyres | N | D-pad right |
 | Back on track | R | View |
