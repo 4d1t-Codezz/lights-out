@@ -36,6 +36,8 @@ html, body { height: 100%; overflow: hidden; background: #07080b; color: var(--i
 
 #place { left: 50%; top: 22px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 4px 18px; background: var(--panel); border-radius: 6px; }
 #place b { font-size: 34px; line-height: 1.15; } #place span { font-size: 17px; font-weight: 600; }
+#rear { left: 50%; top: 14px; transform: translateX(-50%); width: min(40%, 640px); aspect-ratio: 4.3; border-radius: 10px; box-shadow: 0 0 0 3px #0b0c10, 0 3px 14px rgba(0, 0, 0, .5); }
+.rear { --below: calc(min(40vw / var(--hud, 1), 640px) / 4.3); } .rear #place { top: calc(var(--below) + 26px); } .rear #lights { top: calc(var(--below) + 92px); } .rear #note { top: max(20%, calc(var(--below) + 82px)); }
 #lights { left: 50%; top: 92px; transform: translateX(-50%); display: flex; gap: 14px; padding: 14px 18px; background: #0b0c10; border-radius: 10px; }
 #lights i { width: 50px; height: 50px; border-radius: 50%; background: #260a09; } #lights .on { background: #ff1a10; box-shadow: 0 0 26px #ff2418; }
 #stop { left: 50%; bottom: 60px; transform: translateX(-50%); display: flex; align-items: baseline; gap: 16px; padding: 8px 22px; background: var(--panel); border-radius: 6px; font-size: 18px; font-weight: 600; } #stop b { font-size: 34px; min-width: 92px; text-align: right; } #stop b:empty { display: none; }

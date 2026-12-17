@@ -13,6 +13,7 @@ export class Hud {
     const x0 = Math.min(...T.x), x1 = Math.max(...T.x), y0 = Math.min(...T.y), y1 = Math.max(...T.y), path = (R, n, close) => { let d = ''; for (let i = 0; i < n; i += 4) d += `${i ? 'L' : 'M'}${R.x[i].toFixed(0)} ${(-R.y[i]).toFixed(0)}`; return d + (close ? 'Z' : ''); };
     $('map').setAttribute('viewBox', `${x0} ${-y1} ${x1 - x0} ${y1 - y0}`); $('mapline').setAttribute('d', path(T, T.n, true)); $('mappit').setAttribute('d', path(lane, lane.n)); this.r = (y1 - y0) / 45;
   }
+  get shown() { const s = $('hud').style; return !$('hud').hidden && s.opacity !== '0' && !s.visibility; }
   toggle() { const s = $('hud').style; s.visibility = s.visibility ? '' : 'hidden'; }
   visible(v) { $('hud').style.opacity = v ? 1 : 0; }
   note(msg, secs = 1.6) { text('note', msg); $('note').classList.add('show'); this.noteT = secs; }
