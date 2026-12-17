@@ -82,7 +82,7 @@ html, body { height: 100%; overflow: hidden; background: #07080b; color: var(--i
 #load b { display: block; height: 100%; width: 0; background: var(--red); transition: width .2s; }
 
 dialog { margin: auto auto auto 5vw; border: 0; color: var(--ink); background: rgba(13, 15, 20, .93); border-radius: 10px; padding: 26px 28px 18px; width: min(460px, 94vw); max-height: 94vh; overflow: auto; }
-dialog.wide { width: min(700px, 94vw); } dialog.slim { margin: auto auto 4vh; width: min(560px, 94vw); }
+dialog.wide { width: min(700px, 94vw); } dialog.slim { margin: auto auto 4vh; width: min(560px, 94vw); } dialog.pop { margin: auto; width: min(540px, 94vw); }
 dialog.full { margin: 0; width: 100vw; max-width: none; height: 100vh; max-height: none; border-radius: 0; background: linear-gradient(180deg, rgba(8, 10, 14, .78), rgba(8, 10, 14, 0) 34%, rgba(8, 10, 14, 0) 58%, rgba(8, 10, 14, .9)); padding: 34px 4vw 18px; }
 dialog.full[open] { display: flex; flex-direction: column; } dialog.full #page { flex: 1; display: flex; flex-direction: column; justify-content: space-between; } dialog.full #hint { text-align: center; }
 .who { display: flex; align-items: center; gap: 26px; } .who b { font-size: 120px; line-height: .9; font-weight: 700; color: var(--team); min-width: 130px; text-align: center; } .who h1 { font-size: 46px; } .who p { font-size: 20px; font-weight: 600; } .who .sub { font-size: 15px; font-weight: 400; }
@@ -104,3 +104,4 @@ table { border-collapse: collapse; width: 100%; margin-top: 16px; } tr.gone { op
 :focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
 @media (max-width: 1000px) { .grid { grid-template-columns: repeat(var(--cols), minmax(84px, 1fr)); overflow-x: auto; } .who b { font-size: 64px; min-width: 80px; } .who h1 { font-size: 30px; } }
 @media (max-width: 900px) { #dash { width: 250px; } #power { right: 290px; min-width: 150px; } #power span { display: none; } #feed { top: 210px; } #map { width: 100px; height: 150px; } }
+.news { list-style: none; margin: 14px 0 6px; display: grid; gap: 11px; } .news li { padding-left: 14px; border-left: 3px solid var(--red, #e10600); } .news b { display: block; font-size: 16.5px; } .news span { color: #cbd1da; font-size: 14.5px; line-height: 1.35; }

@@ -10,7 +10,7 @@ export class Menu {
   close() { this.dlg.close(); this.stack = []; this.onShow?.(null); }
   back() { const p = this.pages[this.page]; if (p?.leave?.() === false) return; if (this.stack.length > 1) { this.stack.pop(); this.draw(); this.focus(); this.onShow?.(this.page); } else this.onRoot?.(); }
   draw() { // a page is { title, sub, rows: [...], side } or a function returning one
-    const P = this.pages[this.page], p = P.make(), b = this.box; this.items = []; this.cols = 0; if (p.grid) return this.drawGrid(p); b.replaceChildren(el('h1', { textContent: p.title })); this.dlg.className = p.wide ? 'wide' : p.slim ? 'slim' : ''; if (p.sub) b.append(el('p', { className: 'sub', textContent: p.sub })); if (p.sideFirst) b.append(p.side);
+    const P = this.pages[this.page], p = P.make(), b = this.box; this.items = []; this.cols = 0; if (p.grid) return this.drawGrid(p); b.replaceChildren(el('h1', { textContent: p.title })); this.dlg.className = p.wide ? 'wide' : p.slim ? 'slim' : p.pop ? 'pop' : ''; if (p.sub) b.append(el('p', { className: 'sub', textContent: p.sub })); if (p.sideFirst) b.append(p.side);
     const list = el('div', { className: 'list' }); for (const r of p.rows) { const n = this.row(r); if (n) list.append(n); } b.append(list); if (p.side && !p.sideFirst) b.append(p.side); this.hint.textContent = p.hint ?? (p.rows.some((r) => r?.values || r?.range) ? 'Left and right change a setting. Enter or A selects, Esc or B goes back.' : 'Enter or A selects, Esc or B goes back.');
   }
   drawGrid(p) { // cells in rows of p.grid.cols, with a live panel on top

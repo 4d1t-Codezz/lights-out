@@ -1,0 +1,19 @@
+// What changed, newest first. The first entry is shown once when the game opens after an update.
+import pkg from '../../package.json';
+export const VERSION = pkg.version;
+export const NEWS = [
+  {
+    version: '0.6.0',
+    title: 'Faster and smoother',
+    items: [
+      ['Loads faster', 'The game is ready about a third sooner and downloads much less. The skies went from 20 MB to 2 MB and look the same.'],
+      ['No more freezes', 'Starting a race, switching to the cockpit view and your first pit stop no longer stall for a moment. Everything is ready before you need it.'],
+      ['Time of day in a moment', 'Changing to sunset or night takes a fraction of a second instead of several.'],
+      ['Smarter on slower computers', 'The game only lowers its sharpness when that really helps, and if it switches to Fast graphics, that lasts until you close the game.'],
+      ['This page', 'It shows once after each update. You can open it again from Settings.'],
+    ],
+  },
+];
+const KEY = 'lights-out-seen';
+export const unseen = () => { try { return localStorage.getItem(KEY) !== VERSION; } catch { return false; } };
+export const seen = () => { try { localStorage.setItem(KEY, VERSION); } catch { /* private mode */ } };

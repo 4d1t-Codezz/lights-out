@@ -4,7 +4,7 @@ An F1 driving sim with the 2026 cars on four real circuits: Yas Marina, the Circ
 
 ### [Play it in your browser](https://4d1t-codezz.github.io/lights-out/)
 
-The menu needs 36 to 39 MB, and a first race brings that to roughly 70 MB. It's best in Chrome or Edge on a PC with a graphics card. If it's slow, choose a lower Graphics level in Settings.
+The menu needs 26 to 33 MB. About 10 MB more loads while you're in the menu, so a race starts straight away. It's best in Chrome or Edge on a PC with a graphics card. If it's slow, choose a lower Graphics level in Settings. After each update, a short note says what's new; Settings opens it again.
 
 ![Austin, the climb to Turn 1](docs/img/austin.jpg)
 
@@ -82,7 +82,7 @@ All the numbers: [Yas Marina](docs/VALIDATION.md), [Austin](docs/VALIDATION-cota
 - Satellite imagery: Esri World Imagery (Esri, Maxar, Earthstar Geographics).
 - Buildings, grandstands, trees and track outline: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
 - Pit crew: X Bot and its animations from Adobe [Mixamo](https://www.mixamo.com), reshaped and recoloured.
-- Textures and skies: [Poly Haven](https://polyhaven.com), CC0.
+- Textures and skies: [Poly Haven](https://polyhaven.com), CC0. The skies (Kloofendal 48d Partly Cloudy, Qwantani Sunset and Qwantani Dusk 2, all Pure Sky) are packed from about 20 MB to 2 MB each by `scripts/sky.py`: a JPEG, a coarse brightness map, and the sun's pixels kept exactly. The game rebuilds them at full range.
 - Font: [Titillium Web](https://fonts.google.com/specimen/Titillium+Web), SIL Open Font License.
 - Car figures: FIA 2026 Formula 1 Technical Regulations (issue 21) and Sporting Regulations (issue 09).
 
