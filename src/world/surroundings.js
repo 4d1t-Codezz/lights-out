@@ -2,7 +2,7 @@
 // the hotel over the track, bridges, trees, the marina and its boats.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { W, canvasTexture, geometry, patch, flooded, rng, NOISE, pitBuilding, simplerFar, swapShapes, reindexed } from './util.js';
+import { W, canvasTexture, loadTexture, geometry, patch, flooded, rng, NOISE, pitBuilding, simplerFar, swapShapes, reindexed } from './util.js';
 import { makeCrowd } from './crowd.js';
 import { oaks } from './oaks.js';
 import { PLACE } from './places.js';
@@ -184,8 +184,7 @@ function buildings(C, flood) {
   const mats = STYLES.map((s) => flooded(new THREE.MeshStandardMaterial({ vertexColors: true, ...facade(s), emissive: 0xffffff, emissiveIntensity: 0, roughness: 1, metalness: 1, side: THREE.DoubleSide }), flood, 0.12)); B.forEach((o, k) => add(o, mats[k]));
   const pitMat = flooded(new THREE.MeshStandardMaterial({ ...pitTextures(), emissive: 0xffffff, emissiveIntensity: 0.15, roughness: 0.5, side: THREE.DoubleSide }), flood, 0.5); add(pit, pitMat);
   const sail = sailMaterial(); if (front) g.add(canopy(front, 24, 1.5, sail));
-  const tl = new THREE.TextureLoader();
-  for (const k of ['near', 'far']) { const t = tl.load(C.dir + (k === 'near' ? 'sat.jpg' : 'far.jpg')); t.colorSpace = THREE.SRGBColorSpace; add(roof[k], flooded(new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, side: THREE.DoubleSide }), flood, 0.12), k === 'near'); }
+  for (const k of ['near', 'far']) { const t = loadTexture(C.dir + (k === 'near' ? 'sat.jpg' : 'far.jpg'), { srgb: true, wrap: false, preview: C.dir + (k === 'near' ? 'sat_s.jpg' : 'far_s.jpg') }); /* the same pictures as the ground, loaded once */ add(roof[k], flooded(new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, side: THREE.DoubleSide }), flood, 0.12), k === 'near'); }
   return { group: g, mats, pitMat, sail };
 }
 

@@ -7,7 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { STOP } from '../sim/pit.js';
 import { COMPOUNDS } from '../sim/params.js';
 import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
-import { patch, canvasTexture } from './util.js';
+import { patch, canvasTexture, grab } from './util.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, t) => a + (b - a) * t, ease = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const A = V(), B = V(), C_ = V(), D = V(), E = V(), F = V(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), M4 = new THREE.Matrix4(), UP = V(0, 1, 0);
 
@@ -15,7 +15,7 @@ const A = V(), B = V(), C_ = V(), D = V(), E = V(), F = V(), Q = new THREE.Quate
 let proto = null;
 export function loadPerson(base) { return (proto ||= build(base)); }
 async function build(base) {
-  const gltf = await new GLTFLoader().loadAsync(`${base}models/crew.glb`), scene = gltf.scene, skins = []; scene.traverse((o) => o.isSkinnedMesh && skins.push(o)); scene.updateMatrixWorld(true);
+  const gltf = await new GLTFLoader().parseAsync(await (await grab(`${base}models/crew.glb`)).arrayBuffer(), `${base}models/`), scene = gltf.scene, skins = []; scene.traverse((o) => o.isSkinnedMesh && skins.push(o)); scene.updateMatrixWorld(true);
   const sk = skins[0].skeleton, names = sk.bones.map((b) => b.name.replace('mixamorig', '').replace(':', ''));
   // the character is a slim robot: give it the straight, loose outline of somebody in fireproof overalls
   const rest = names.map((_, i) => V().setFromMatrixPosition(sk.boneInverses[i].clone().invert())), at = (n) => rest[names.indexOf(n)], tube = { Arm: ['ForeArm', 0.066, 0.056], ForeArm: ['Hand', 0.056, 0.044], UpLeg: ['Leg', 0.102, 0.078], Leg: ['Foot', 0.077, 0.066] }, ax = V(), rv = V(), rv2 = V();

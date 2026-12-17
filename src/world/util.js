@@ -10,10 +10,27 @@ export function canvasTexture(w, h, draw, { repeat, srgb = true, wrap = true } =
   const t = new THREE.CanvasTexture(c); if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; if (repeat) t.repeat.set(...repeat);
   t.anisotropy = 16; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-const loader = new THREE.TextureLoader();
-export function loadTexture(url, { srgb = false, wrap = true } = {}) {
-  const t = loader.load(url); if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
+// Every file is fetched once, from the moment it is first asked for: the game asks for all it needs at the start and builds while the rest arrives.
+const files = new Map(), waits = new Set();
+export const grab = (url, priority = 'auto') => { let f = files.get(url); if (!f) files.set(url, (f = fetch(url, { priority }).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.blob(); }))); return f; };
+export const arrived = () => Promise.all([...waits]); // everything asked for so far is in place
+const track = (p) => { waits.add(p); p.catch(() => {}).finally(() => waits.delete(p)); return p; };
+// Pictures are decoded away from the game's own thread where the browser can (older Safari can't flip them, so it gets plain images).
+const safari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent), bitmaps = typeof createImageBitmap === 'function' && !(safari && +(navigator.userAgent.match(/Version\/(\d+)/)?.[1] || 0) < 17);
+export async function picture(blob, flip = true) {
+  if (bitmaps) return { img: await createImageBitmap(blob, { imageOrientation: flip ? 'flipY' : 'from-image', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), flipped: true };
+  const img = new Image(), url = URL.createObjectURL(blob); img.src = url; try { await img.decode(); } finally { URL.revokeObjectURL(url); } return { img, flipped: false };
 }
+const textures = new Map(), web = /^https?:/.test(location.protocol);
+// preview: on the web a small copy comes first, and the full picture replaces it when it arrives (sharp() waits for that)
+export function loadTexture(url, { srgb = false, wrap = true, preview = null } = {}) {
+  const key = `${url} ${srgb} ${wrap}`; if (textures.has(key)) return textures.get(key);
+  const t = new THREE.Texture(); textures.set(key, t); if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  const put = ({ img, flipped }) => { if (t.image) t.dispose(); /* a different size needs fresh room on the card */ t.image = img; t.flipY = !flipped; t.needsUpdate = true; t.onUpdate = () => { img.close?.(); t.onUpdate = null; }; };
+  const full = () => grab(url, preview ? 'low' : 'auto').then((b) => picture(b)).then(put);
+  if (preview && web) { track(grab(preview, 'high').then((b) => picture(b)).then(put)); later.push(full()); } else track(full()); return t;
+}
+const later = []; export const fullPictures = () => Promise.all(later); // the full-size photos that replace the small first ones
 export function geometry(pos, idx, extra = {}) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   for (const [k, [arr, n]] of Object.entries(extra)) g.setAttribute(k, new THREE.Float32BufferAttribute(arr, n));
@@ -67,4 +84,5 @@ export function pitBuilding(C) {
 // Repeated things (trees, tyre walls) swap to a simpler shape once the whole group is `reach` metres away.
 const SWAPS = []; export const simplerFar = (mesh, far, reach) => { SWAPS.push({ mesh, near: mesh.geometry, far, reach }); };
 export const swapShapes = (cam) => { for (const { mesh: m, near, far, reach } of SWAPS) m.geometry = m.boundingSphere.center.distanceTo(cam) - m.boundingSphere.radius > reach ? far : near; };
+export const eachSwap = (fn) => { for (const { mesh, near, far } of SWAPS) fn(mesh, near, far); };
 export const reindexed = (geo, index) => { const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(index); return g; };

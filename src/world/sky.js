@@ -1,23 +1,38 @@
 // Time of day: photographed skies, one shadow-casting key light (the low sun, then the floodlights) and haze.
 import * as THREE from 'three';
-import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { grab, picture } from './util.js';
 
 import { PLACE } from './places.js';
 const SUN_AZIMUTH = PLACE.sun; // degrees clockwise from north, late on race day
 export const TIMES = {
-  day: { label: 'Daylight', file: 'kloofendal_48d_partly_cloudy_puresky_4k.hdr', night: 0, sun: 4.4, color: 0xfff3e2, at: PLACE.day, hemi: 0.35, hemiColor: 0xd6e4f5, env: 1, sky: 0.95, exposure: 0.84, bloom: 0.004, fog: 0xb9c7d6, fogD: 0.00013 },
-  sunset: { label: 'Sunset', file: 'qwantani_sunset_puresky_4k.hdr', night: 0, sun: 3.6, color: 0xffbd80, elev: 13, hemi: 0.95, hemiColor: 0xffe2c4, env: 0.62, sky: 0.75, exposure: 0.85, bloom: 0.006, fog: 0xc7a68c, fogD: 0.00016 },
-  twilight: { label: 'Floodlit dusk', file: 'qwantani_dusk_2_puresky_4k.hdr', night: 0.75, sun: 3.3, second: 2.6, color: 0xfff8ee, elev: 48, hemi: 0.5, env: 0.15, sky: 0.2, exposure: 1.08, bloom: 0.16, fog: 0x2b2b3a, fogD: 0.00022 },
+  day: { label: 'Daylight', file: 'sky_day', night: 0, sun: 4.4, color: 0xfff3e2, at: PLACE.day, hemi: 0.35, hemiColor: 0xd6e4f5, env: 1, sky: 0.95, exposure: 0.84, bloom: 0.004, fog: 0xb9c7d6, fogD: 0.00013 },
+  sunset: { label: 'Sunset', file: 'sky_sunset', night: 0, sun: 3.6, color: 0xffbd80, elev: 13, hemi: 0.95, hemiColor: 0xffe2c4, env: 0.62, sky: 0.75, exposure: 0.85, bloom: 0.006, fog: 0xc7a68c, fogD: 0.00016 },
+  twilight: { label: 'Floodlit dusk', file: 'sky_dusk', night: 0.75, sun: 3.3, second: 2.6, color: 0xfff8ee, elev: 48, hemi: 0.5, env: 0.15, sky: 0.2, exposure: 1.08, bloom: 0.16, fog: 0x2b2b3a, fogD: 0.00022 },
   night: { label: 'Night', file: null, night: 1, sun: 3.2, second: 2.7, color: 0xf3f5ff, elev: 48, hemi: 0.55, env: 0.75, sky: 1, exposure: 1.22, bloom: 0.26, fog: 0x15131c, fogD: 0.0002 },
 };
 
-// Turns the photo so its brightest point sits at the circuit's real sun bearing.
-function alignSun(hdr, azimuth) {
-  const { data, width: w, height: h } = hdr.image, half = data instanceof Uint16Array, v = (k) => (half ? THREE.DataUtils.fromHalfFloat(data[k]) : data[k]);
-  let best = -1, bx = 0;
-  for (let y = 0; y < h; y += 4) for (let x = 0; x < w; x += 4) { const k = (y * w + x) * 4, l = v(k) + v(k + 1) + v(k + 2); if (l > best) { best = l; bx = x; } }
-  const a = THREE.MathUtils.degToRad(azimuth), want = (Math.atan2(-Math.cos(a), Math.sin(a)) / (2 * Math.PI) + 0.5) * w, shift = ((Math.round(want - bx) % w) + w) % w, row = new data.constructor(w * 4);
-  for (let y = 0; y < h; y++) { const o = y * w * 4; row.set(data.subarray(o + (w - shift) * 4, o + w * 4), 0); row.set(data.subarray(o, o + (w - shift) * 4), shift * 4); data.set(row, o); }
+// The photographed skies come packed small (scripts/sky.py): a JPEG, a coarse map of how much brighter each part really is, and the pixels too bright for
+// either, mostly the sun. The graphics card puts them back together at full range, turned so the sun sits at the circuit's real bearing.
+const unpack = { vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `precision highp float; precision highp int; uniform sampler2D tBase, tGain; uniform int uShift, uW, uH, uGW, uGH;
+  float gain(int x, int y) { return texelFetch(tGain, ivec2(x, y), 0).r * 255.0 / 16.0 - 12.0; }
+  void main() {
+    int x = (int(gl_FragCoord.x) - uShift + uW) % uW, y = uH - 1 - int(gl_FragCoord.y); vec3 s = texelFetch(tBase, ivec2(x, y), 0).rgb, c = mix(s / 12.92, pow((s + 0.055) / 1.055, vec3(2.4)), step(0.04045, s));
+    vec2 g = (vec2(x, y) + 0.5) / 16.0 - 0.5; float gy = clamp(g.y, 0.0, float(uGH - 1)); int y0 = int(floor(gy)), y1 = min(y0 + 1, uGH - 1), x0 = int(floor(g.x)), x1 = (x0 + 1) % uGW; float fy = gy - float(y0), fx = g.x - float(x0); x0 = (x0 + uGW) % uGW;
+    gl_FragColor = vec4(c * exp2(mix(mix(gain(x0, y0), gain(x1, y0), fx), mix(gain(x0, y1), gain(x1, y1), fx), fy)), 1.0);
+  }` };
+const dots = { vertexShader: 'attribute vec3 color; varying vec3 vC; void main() { vC = color; gl_PointSize = 1.0; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'varying vec3 vC; void main() { gl_FragColor = vec4(vC, 1.0); }' };
+export async function packedSky(renderer, url, azimuth) {
+  const [{ img }, bin] = await Promise.all([grab(url + '.jpg').then((b) => picture(b, false)), grab(url + '.bin').then((b) => b.arrayBuffer())]);
+  const [w, h, gw, gh, sunX, n] = new Uint32Array(bin, 0, 8), a = THREE.MathUtils.degToRad(azimuth), want = (Math.atan2(-Math.cos(a), Math.sin(a)) / (2 * Math.PI) + 0.5) * w, shift = ((Math.round(want - sunX) % w) + w) % w;
+  const base = new THREE.Texture(img); base.flipY = false; base.generateMipmaps = false; base.minFilter = base.magFilter = THREE.NearestFilter; base.colorSpace = THREE.NoColorSpace; base.needsUpdate = true;
+  const gain = new THREE.DataTexture(new Uint8Array(bin, 32, gw * gh), gw, gh, THREE.RedFormat); gain.needsUpdate = true;
+  const at = new Uint16Array(bin, 32 + gw * gh, n * 2), e = new Uint8Array(bin, 32 + gw * gh + n * 4, n * 4), pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const k = 2 ** (e[i * 4 + 3] - 128) / 255; pos.set([(((at[i * 2] + shift) % w) + 0.5) / w * 2 - 1, (h - at[i * 2 + 1] - 0.5) / h * 2 - 1, 0], i * 3); col.set([e[i * 4] * k, e[i * 4 + 1] * k, e[i * 4 + 2] * k], i * 3); }
+  const out = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), scene = new THREE.Scene(), cam = new THREE.Camera();
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...unpack, uniforms: { tBase: { value: base }, tGain: { value: gain }, uShift: { value: shift }, uW: { value: w }, uH: { value: h }, uGW: { value: gw }, uGH: { value: gh } }, depthTest: false, depthWrite: false }));
+  const pts = new THREE.BufferGeometry(); pts.setAttribute('position', new THREE.BufferAttribute(pos, 3)); pts.setAttribute('color', new THREE.BufferAttribute(col, 3)); const sun = new THREE.Points(pts, new THREE.ShaderMaterial({ ...dots, depthTest: false, depthWrite: false })); sun.renderOrder = 1; quad.frustumCulled = sun.frustumCulled = false; scene.add(quad, sun);
+  const was = renderer.getRenderTarget(), tone = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(out); renderer.render(scene, cam); renderer.setRenderTarget(was); renderer.toneMapping = tone;
+  img.close?.(); for (const d of [base, gain, pts, quad.geometry, quad.material, sun.material]) d.dispose(); out.texture.mapping = THREE.EquirectangularReflectionMapping; out.texture.colorSpace = THREE.LinearSRGBColorSpace; return out;
 }
 // After dark: near-black overhead, a hazy glow of city and track light low down, and a few stars.
 function nightSky() {
@@ -52,8 +67,8 @@ export function makeSky(scene, renderer, base, shadowSize) {
     async set(name) {
       if (name === 'race') name = PLACE.time; const t = TIMES[name]; this.name = name;
       if (!cache[name]) {
-        let bg; if (t.file) { bg = await new HDRLoader().loadAsync(`${base}tex/${t.file}`); alignSun(bg, t.at?.[0] ?? SUN_AZIMUTH); bg.mapping = THREE.EquirectangularReflectionMapping; bg.needsUpdate = true; } else bg = nightSky();
-        cache[name] = { bg, env: pmrem.fromEquirectangular(t.night > 0.9 ? lampSky() : bg).texture };
+        if (t.file) { const flat = await packedSky(renderer, `${base}tex/${t.file}`, t.at?.[0] ?? SUN_AZIMUTH), cube = new THREE.WebGLCubeRenderTarget(flat.height).fromEquirectangularTexture(renderer, flat.texture); cache[name] = { bg: cube.texture, env: pmrem.fromEquirectangular(flat.texture).texture }; flat.dispose(); } // the sky is drawn from the cube; the flat picture is only needed to make it
+        else { const bg = nightSky(); cache[name] = { bg, env: pmrem.fromEquirectangular(lampSky()).texture }; }
       }
       if (this.name !== name) return; // another choice was made while this one loaded
       scene.background = cache[name].bg; scene.environment = cache[name].env; scene.backgroundIntensity = t.sky; scene.environmentIntensity = t.env;

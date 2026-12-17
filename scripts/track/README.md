@@ -8,7 +8,7 @@ Each step reads the one before. Raw downloads go to `data-raw/<id>/` (not commit
 4. `3_section.py`: kerbs, run-off, barriers, height. `4_line.py`: first racing line. `5_build.py`: packs the game files.
 5. `node 6_line.mjs <id>`: shapes the line with the game's own car and patches `track.json`. Run it again after every `5_build.py`.
 6. `7_real.py`: puts the real laps on the track. `8_scenery.py`: stands, buildings, trees. `node 9_pit.mjs <id>`: pit lane.
-7. `node 12_pole.mjs <id>` for the ghost, `node 11_ai.mjs <id>` for AI qualifying times.
+7. `node 12_pole.mjs <id>` for the ghost, `node 11_ai.mjs <id>` for AI qualifying times, `python 13_previews.py <id>` for the small photos the web version shows first.
 8. Add the circuit to `src/world/places.js` and its corners to `scripts/validate.mjs`, then run `node scripts/validate.mjs <id>`.
 
 Once steps 1 to 3 look right, `bash scripts/track/build.sh <id>` runs everything from step 4 on.

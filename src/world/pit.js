@@ -61,7 +61,7 @@ function walls(C, L, flood) {
 
 export async function buildPit(C, flood, base) {
   const L = C.lane, g = new THREE.Group(), solid = new Parts(), shiny = new Parts(), art = teamArt(L.teams), wallArt = new Quads(), tv = new Quads(), people = [], n = L.boxes.length, F = pitBuilding(C), { ux, uy, gap } = F, w = gap / 3;
-  const t = (f, srgb) => loadTexture(`${base}tex/${f}.jpg`, { srgb }), tex = { map: t('asphalt_track_diff', true), normal: t('asphalt_track_nor') }; g.add(laneRoad(L, tex, flood), walls(C, L, flood));
+  const t = (f, srgb) => loadTexture(`${base}tex/${f}.webp`, { srgb }), tex = { map: t('asphalt_track_diff', true), normal: t('asphalt_track_nor') }; g.add(laneRoad(L, tex, flood), walls(C, L, flood));
   const yaw = Math.atan2(uy, ux) + (L.right < 0 ? Math.PI : 0), top = Math.max(C.groundZ(F.ring[0][0], F.ring[0][1]), ...[...L.boxes].map((s) => L.z[Math.round(s)] - 0.02)) + TOP_H - 0.25; // level with the highest garage where the lane climbs
   const frame = (along, y) => new THREE.Matrix4().makeRotationY(yaw).setPosition(F.a[0] + ux * along, y, -(F.a[1] + uy * along)); // +x along the lane, +z into the garage
   const boxes = L.boxes.map((s, k) => { const p = L.posAt(s, L.boxD), i = Math.round(s), along = (p.x - F.a[0]) * ux + (p.y - F.a[1]) * uy, out = Math.abs(-(p.x - F.a[0]) * uy + (p.y - F.a[1]) * ux); return { k, s, x: p.x, y: L.z[i], z: -p.y, yaw: L.hd[i], along, out, side: L.right, face: L.hd[i] + (L.right > 0 ? Math.PI : 0), team: L.teams[k] }; });
@@ -91,6 +91,7 @@ export async function buildPit(C, flood, base) {
   const panels = new THREE.Mesh(wallArt.geometry(), new THREE.MeshStandardMaterial({ map: art.map, emissiveMap: art.map, emissive: 0xffffff, emissiveIntensity: 0.25, roughness: 0.5, side: THREE.DoubleSide })), sets = new THREE.Mesh(tv.geometry(), new THREE.MeshStandardMaterial({ color: 0x000000, emissiveMap: screens.map, emissive: 0xffffff, emissiveIntensity: 0.85, roughness: 0.7, side: THREE.DoubleSide })); g.add(panels, sets);
   const P = await loadPerson(base), bake = await bakePeople(P), folk = crowd(bake, people); g.add(folk); const crews = new Map(), busy = new Map(), gone = new Set(), parked = new Map(), api = { group: g, boxes, gun: null, people, folk, rooms, screens, loan: null, garaged: false, parked, eye: new THREE.Vector3() };
   const crewOf = (team, slot) => { const key = team + slot; if (!crews.has(key)) { if (crews.size >= 4) for (const [q, c] of crews) if (!c.c) { g.remove(c.group); crews.delete(q); break; } crews.set(key, new Crew(P, team, g, (at, long) => api.gun?.(at, long))); } return crews.get(key); };
+  api.ready = (team) => crewOf(team, 0).group; // your own crew is made ahead, so the first stop does not stutter
   const near = new THREE.Vector3(), centre = new THREE.Vector3(boxes[n >> 1].x, boxes[n >> 1].y, boxes[n >> 1].z), dist = (b) => near.set(b.x, b.y, b.z).distanceTo(api.eye);
   // cars standing in the garages while only part of the field is out: borrowed from the pool, a few at a time, the nearest first
   const park = (cars) => {

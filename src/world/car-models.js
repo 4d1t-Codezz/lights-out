@@ -6,7 +6,7 @@ import { addLimbs } from './hands.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { COMPOUNDS } from '../sim/params.js';
-import { patch, NOISE } from './util.js';
+import { patch, NOISE, grab } from './util.js';
 
 const FILE_FOR_TEAM = {
   McLaren: 'mclaren', 'Red Bull Racing': 'redbull', Audi: 'audi', Mercedes: 'mercedes', Ferrari: 'ferrari',
@@ -97,7 +97,7 @@ function splitWheels(root) {
   return root;
 }
 
-export const TEAMS = Object.keys(FILE_FOR_TEAM);
+export const TEAMS = Object.keys(FILE_FOR_TEAM), carFile = (base, team, lod) => `${base}cars/${FILE_FOR_TEAM[team]}${lod ? '-lod' : ''}.glb`;
 
 function repaint(obj, scheme) {
   obj.traverse((o) => {
@@ -165,7 +165,7 @@ function wheelLook(m, tyre) {
 const templates = new Map(), texOf = {};
 // Loads one team's car once and lines its axles up with the physics car. lod: the light version used for other cars.
 async function template(base, team, P, lod) {
-  const gltf = await loader.loadAsync(`${base}cars/${FILE_FOR_TEAM[team]}${lod ? '-lod' : ''}.glb`), root = splitWheels(flatten(gltf.scene)), body = new THREE.Group(), pivots = {};
+  const gltf = await loader.parseAsync(await (await grab(carFile(base, team, lod), lod ? 'low' : 'high')).arrayBuffer(), `${base}cars/`), root = splitWheels(flatten(gltf.scene)), body = new THREE.Group(), pivots = {};
   if (REPAINT[team]) repaint(root, REPAINT[team]);
   for (const o of [...root.children]) if (o.name.startsWith('pivot_')) pivots[o.name.slice(6)] = o; else body.add(o);
   // Teams run satin paint to save weight. The models came with mirror-like paint, which washes out under floodlights.
