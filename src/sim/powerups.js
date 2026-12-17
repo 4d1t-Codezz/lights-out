@@ -3,13 +3,13 @@
 // Every computer runs this for the cars it drives itself and tells the others through tell(). No graphics here.
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const ITEMS = {
-  boost: { name: 'Boost', secs: 4.5, color: '#35c8ff', tip: 'Extra push for 4 seconds' },
+  boost: { name: 'Boost', secs: 4, color: '#35c8ff', tip: 'Extra push for 4 seconds' },
   grip: { name: 'Super grip', secs: 8, color: '#45e08a', tip: 'More grip in the corners for 8 seconds' },
   shield: { name: 'Shield', secs: 12, color: '#ffd23e', tip: 'Blocks the next attack, and no damage' },
   repair: { name: 'Quick repair', secs: 1, color: '#f4f5f7', tip: 'Fixes damage, freshens tyres, fills the battery' },
   foam: { name: 'Foam', secs: 1.8, color: '#ff8fd0', tip: 'Dropped behind you. Slows whoever drives through it' },
-  cut: { name: 'Power cut', secs: 3.5, color: '#ff8a1f', tip: 'Slows the car ahead for 3 seconds' },
-  field: { name: 'Safety car', secs: 3.2, color: '#ff4b3e', tip: 'Slows everyone ahead of you' },
+  cut: { name: 'Power cut', secs: 3, color: '#ff8a1f', tip: 'Slows the car ahead for 3 seconds' },
+  field: { name: 'Safety car', secs: 3, color: '#ff4b3e', tip: 'Slows everyone ahead of you' },
 };
 export const WARN = 1.4; // s between using an attack and it landing, so a shield can still go up
 const BACK = 6, SAFE = 5, CALM = 14, REACH = 1.75, FOAM_R = 2.5, FOAM_LIFE = 45, PUSH = 6.5, GRIP = 1.16, FIRST = 4; // s, s, s, m, m, s, m/s2, -, s
