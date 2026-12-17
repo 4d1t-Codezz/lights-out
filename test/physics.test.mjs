@@ -34,3 +34,9 @@ test('a controller the browser does not know never holds the pedals half down', 
   const g = globalThis, keep = Object.getOwnPropertyDescriptor(g, 'navigator'); g.addEventListener ||= () => {}; g.document ||= { addEventListener() {} }; g.localStorage ||= { getItem: () => null }; let P; Object.defineProperty(g, 'navigator', { value: { getGamepads: () => [P] }, configurable: true });
   try { const { Input } = await import('../src/game/input.js'); for (const axes of [[0.01, 0.01, 0.01, 0.01, 0, 0.01], [0, 0, -1, 0, 0, -1], [0, 0, 1, 0, 0, 1]]) { P = { index: 0, id: 'Pad', connected: true, mapping: '', axes, buttons: [] }; const I = new Input(); let o; for (let i = 0; i < 5; i++) o = I.update(1 / 60, 100); assert.equal(o.throttle, 0); assert.equal(o.brake, 0); } } finally { if (keep) Object.defineProperty(g, 'navigator', keep); }
 });
+test('each corner of a pit stop has its own crew, and a stuck wheel nut holds the car', async () => {
+  const [{ loadPit }, { PitVisit, STOP }] = await Promise.all([import('../scripts/load-track.mjs'), import('../src/sim/pit.js')]), T = loadTrack('yas-marina'), lane = loadPit('yas-marina', T);
+  const stop = (rnd) => { const car = { inPit: true, loc: { s: lane.boxes[0], d: lane.boxD }, speed: 0, damage: 0, w: [{}, {}, {}, {}] }, v = new PitVisit(lane, car, 0, 'H', rnd); let t = 0, held = 0, go = false; while (!go && t < 12) { go = v.update(1 / 60) === 'go'; t += 1 / 60; if (v.held(2)) held++; if (go) assert.equal(car.compound, 'H'); } return { t, held, v }; };
+  const clean = stop(() => 0.5); assert.ok(clean.t > STOP.down && clean.t < 2.8, `${clean.t} s`); assert.equal(clean.held, 0);
+  let n = 0; const jam = stop(() => [0.1, 0.1, 0.1, 0.1, 0.01, 0.6, 0.5, 0.5][n++] ?? 0.5); assert.equal(jam.v.stuck.k, 2); assert.ok(jam.held > 60); assert.ok(jam.t > clean.t + 1.2 && jam.t < 7, `${jam.t} s`);
+});

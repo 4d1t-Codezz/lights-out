@@ -13,6 +13,7 @@ The menu needs 36 to 39 MB, and a first race brings that to roughly 70 MB. It's 
 ![Spa, the climb through Raidillon](docs/img/spa.jpg)
 ![From the cockpit](docs/img/cockpit.jpg)
 ![Pit stop](docs/img/pit.jpg)
+![The rear view across the top of the screen](docs/img/rear.jpg)
 ![Race start](docs/img/race.jpg)
 ![Driver select](docs/img/drivers.jpg)
 
@@ -24,7 +25,8 @@ The menu needs 36 to 39 MB, and a first race brings that to roughly 70 MB. It's 
 - **Practice:** drive as long as you like, with or without traffic.
 - **Four circuits** so far, chosen under Circuit in the menu, each with the kerbs and barriers read off satellite photos and lit as at the real race: afternoon sun, or floodlights in Abu Dhabi.
 - **Any of the 22 drivers and 11 teams**, chosen on a live 3D grid.
-- **Pit stops:** drive in and a crew of 19 changes your tyres (and front wing, if it's broken).
+- **Pit stops:** drive in and a crew of 19 changes your tyres (and front wing, if it's broken). Each corner has its own timing, and now and then a wheel nut sticks. Every team has a furnished garage and engineers on the pit wall.
+- **Rear view:** press V for a mirror across the top of the screen.
 - **Cars that slide and spin.** Three help levels decide how much the car saves you.
 
 The other 2026 tracks are not built yet. [How to add one](scripts/track/README.md).
@@ -50,6 +52,7 @@ Online rooms need a [Supabase](https://supabase.com) project: put `VITE_RT_URL` 
 | Overtake (hold) | Shift | A |
 | Straight mode | Space | X |
 | Look back (hold) | B | B |
+| Rear view at the top, on or off | V | D-pad left |
 | Camera (chase, T-cam, cockpit, helmet, TV) | C | Y |
 | Pit stop this lap | P | D-pad down |
 | Next tyres | N | D-pad right |
