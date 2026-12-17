@@ -13,7 +13,7 @@ export function pack(c, i) {
 // takes in one car's update. Returns true if the car just finished
 export function unpack(c, q, t) {
   if (c.net && t <= c.net.t) return false; const [, x, y, hd, u, v, r, ax, steer, thr, brk, gear, rpm, prog, lap, best, fin, fl, comp, dmg, pit, laps, stops, fx = 0] = q, car = c.car;
-  c.net = { t, x, y, hd, u, v, r, ax, pit, prog, fresh: true }; Object.assign(car, { wantSteer: steer, thr, brk, gear, rpm, compound: comp, damage: dmg }); c.lap = lap; c.best = best || null; c.aeroWant = !!(fl & 1); c.out = c.out || !!(fl & 2); c.inLane = !!(fl & 4); c.boosting = !!(fl & 8); c.off = !!(fl & 16); c.penalty = 0; c.stops = stops; c.show = fx;
+  c.net = { t, x, y, hd, u, v, r, ax, pit, prog, fresh: true }; Object.assign(car, { wantSteer: steer, thr, brk, gear, rpm, compound: comp, damage: dmg }); c.lap = lap; c.best = best || null; c.aeroWant = !!(fl & 1); c.out = !!c.dropped || !!(fl & 2); /* the car's own computer decides, so a mark made while this one briefly drove it clears again */ c.inLane = !!(fl & 4); c.boosting = !!(fl & 8); c.off = !!(fl & 16); c.penalty = 0; c.stops = stops; c.show = fx;
   if (fin && c.finish == null) { c.finish = fin; c.laps = laps; return true; } return false;
 }
 // where a car is age seconds after its last update: same steering and the same pull or braking
