@@ -136,7 +136,7 @@ async function begin(kind, opt = {}) {
     ses = { kind, race, opt, t: 0, over: 0 }; me().nextTyre = kind === 'race' && S.tyre === 'S' ? 'M' : 'S'; laps = new LapTimer(T); ghost.begin(); fx.clear(); boosts.start(race); hud.clearNews(); cams.set(S.view); cams.angle = -me().car.hd + 2.3; applyOpts(); if (kind === 'online') { race.noContact = opt.start.contact === 0; room.attach(race, opt.start.seed); if (race.power) race.power.tell = (e) => room?.tell(e); }
     if (Q.has('auto')) race.takeWheel(me(), +Q.get('auto') || 0.95);
     hud.note({ hot: 'Flying lap starts at the line', practice: 'Practice', quali: opt.q ? `${opt.q.name}: two flying laps. ${opt.q.cut ? `Top ${opt.q.cut} go through` : 'The fastest takes pole'}` : '' }[kind] || '', kind === 'race' ? 0.1 : kind === 'quali' ? 5 : 2.5); closeMenu();
-  } finally { starting = false; }
+  } finally { starting = false; calm = performance.now() + 4000; }
 }
 async function ghostShape() {
   if (ghostModel) return; ghostModel = await loadCar(BASE, 'McLaren', CAR, { lod: true, color: '#8fd3ff' }); const q = ghostGlass = new THREE.MeshStandardMaterial({ color: 0x9fdcff, emissive: 0x2a6f9c, emissiveIntensity: 0.5, transparent: true, opacity: 0.3, roughness: 0.4 });
@@ -303,7 +303,7 @@ function noise(dt) { // the four nearest cars are heard too
 }
 
 // ---------- frame loop
-let last = 0, time = 0, frames = 0, since = 0, fps = 0, slow = 0, tried = null, stuck = false; // tried: a lower resolution being tested, put back if it did not help (the limit is then the processor or the screen)
+let last = 0, time = 0, frames = 0, since = 0, fps = 0, slow = 0, tried = null, stuck = false, calm = 0; // tried: a lower resolution being tested, put back if it did not help (the limit is then the processor or the screen)
 const hot = Array.from({ length: 4 }, () => ({ p: new THREE.Vector3(), size: 0, d: 0 }));
 function hotAir(cars) { // the exhausts of the nearest running cars
   if (!cars.length) return []; const l = cars.filter((c) => c.model?.visible && !c.out).map((c) => [c, c.model.position.distanceToSquared(camera.position)]).sort((a, b) => a[1] - b[1]).slice(0, 4);
@@ -325,9 +325,9 @@ try { // a hidden tab gets no frames: in an online race a small timer keeps this
 function frame(now) {
   requestAnimationFrame(frame); if (!last) { last = now; return; } const real = (now - last) / 1000, dt = Math.min(0.05, real); last = now; time += dt; if (ses?.kind === 'online') catchUp(real); else simulate(dt); if (!hold) { warm.step(ses ? 2 : 5); draw(dt); } noise(dt); if (ses) hud.race(ses.race, me(), ses.kind === 'quali' ? ses.opt.q : null); hud.update(dt, car(), laps, fps, ses?.race.open ? ghost : null);
   frames++; since += real; if (since < 0.5) return; fps = Math.round(frames / since); frames = since = 0;
-  if (document.visibilityState !== 'visible' || Q.has('shot') || starting) return; slow = fps < 57 ? slow + 1 : 0; if (hold) return;
-  if (tried) { if (++tried.n >= 3) { if (fps < tried.fps + 3) { detail = tried.detail; stuck = true; resize(); } tried = null; } }
-  else if (slow > 5 && detail > 0.6 && !stuck) { tried = { fps, detail, n: 0 }; detail -= 0.1; slow = 0; resize(); }
+  if (document.visibilityState !== 'visible' || Q.has('shot') || starting) return; if (hold || now < calm) { slow = 0; return; } slow = fps < 57 ? slow + 1 : 0; // calm: the first seconds of a session are busy, so not judged
+  if (tried) { tried.sum += fps; if (++tried.n >= 4) { if (tried.sum / 4 < tried.fps * 1.04 + 0.5) { detail = tried.detail; stuck = true; resize(); } tried = null; } }
+  else if (slow > 5 && detail > 0.6 && !stuck) { tried = { fps, detail, n: 0, sum: 0 }; detail -= 0.1; slow = 0; resize(); }
   else if (slow > 8 && fps < 45 && S.quality === 'high' && ses && !paused) { slow = 0; S.quality = 'fast'; autoFast = true; resize(); hud.note('Graphics on Fast for now, to keep the game smooth', 4); }
 }
 window.LO = { T, C, lane, cams, camera, scene, renderer, lens, sky, hud, input, draw, setOpt, begin, end, menu, sound, ghost, pits, fx, boosts, act, joinRoom, startOnline, openMenu, closeMenu, S, get car() { return car(); }, get model() { return model; }, get laps() { return laps; }, get ses() { return ses; }, get room() { return room; }, get paused() { return paused; }, get fps() { return fps; }, get detail() { return detail; } };

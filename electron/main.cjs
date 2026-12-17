@@ -11,13 +11,12 @@ const { pathToFileURL } = require('url');
 const REPO = '4d1t-Codezz/lights-out';
 const DIST = path.join(__dirname, '..', 'dist');
 
-protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }]); // codeCache: the game's script is compiled once, not at every start
 
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
 app.commandLine.appendSwitch('enable-gpu-rasterization');
 app.commandLine.appendSwitch('enable-zero-copy');
 app.commandLine.appendSwitch('force_high_performance_gpu'); // discrete GPU on dual-GPU machines
-app.commandLine.appendSwitch('disable-frame-rate-limit'); // let high-refresh monitors run above 60 fps
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 // ---------- Updates via gh ----------

@@ -9,6 +9,7 @@ export const NEWS = [
       ['Loads faster', 'The game is ready about a third sooner and downloads much less. The skies went from 20 MB to 2 MB and look the same.'],
       ['No more freezes', 'Starting a race, switching to the cockpit view and your first pit stop no longer stall for a moment. Everything is ready before you need it.'],
       ['Time of day in a moment', 'Changing to sunset or night takes a fraction of a second instead of several.'],
+      ['Even frames in the app', 'The desktop app now keeps in step with your screen, so pictures arrive evenly instead of in bursts.'],
       ['Smarter on slower computers', 'The game only lowers its sharpness when that really helps, and if it switches to Fast graphics, that lasts until you close the game.'],
       ['This page', 'It shows once after each update. You can open it again from Settings.'],
     ],
