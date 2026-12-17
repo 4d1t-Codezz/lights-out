@@ -2,7 +2,7 @@
 // the hotel over the track, bridges, trees, the marina and its boats.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { W, canvasTexture, geometry, patch, flooded, rng, NOISE } from './util.js';
+import { W, canvasTexture, geometry, patch, flooded, rng, NOISE, pitBuilding } from './util.js';
 import { makeCrowd } from './crowd.js';
 import { oaks } from './oaks.js';
 import { PLACE } from './places.js';
@@ -163,14 +163,14 @@ function buildings(C, flood) {
   const col = new THREE.Color(), G = C.json.ground, F = C.scenery.far; let front = null;
   for (const b of C.scenery.buildings) {
     if (b.k === 'shell') continue;
-    const n = b.p.length / 2, P = []; let a2 = 0; for (let i = 0; i < n; i++) P.push([b.p[2 * i], b.p[2 * i + 1]]);
+    const own = b.k === 'pit' ? pitBuilding(C) : null, n = own ? 4 : b.p.length / 2, P = own ? own.ring : []; let a2 = 0; if (!own) for (let i = 0; i < n; i++) P.push([b.p[2 * i], b.p[2 * i + 1]]);
     P.forEach(([x, y], i) => { const [u, v] = P[(i + 1) % n]; a2 += x * v - u * y; }); const R = a2 > 0 ? P : P.slice().reverse();
     const g0 = C.groundZ(P[0][0], P[0][1]), L = C.lane, z = b.k === 'pit' ? Math.max(g0, ...[...L.boxes].map((s) => L.z[Math.round(s)] - 0.02)) : g0, base = b.b || 0, y0 = (b.k === 'pit' ? g0 : z) + base - (base ? 0 : 1), y1 = z + Math.max(b.h, base + 2.5), hash = Math.abs(Math.round(P[0][0] * 7 + P[0][1] * 3)), st = b.h > 25 ? (hash % 4 ? 0 : 2) : b.k ? 1 : hash % 3;
     const isPit = b.k === 'pit', O = isPit ? pit : B[st]; col.set(b.k === 'storage_tank' ? '#dfe2e4' : st === 0 ? TINT.glass[hash % 5] : TINT.wall[hash % 8]);
     if (b.k !== 'roof' && b.k !== 'carport') {
-      let run = 0; const long = isPit ? Math.max(...R.map(([x, y], i) => Math.hypot(x - R[(i + 1) % n][0], y - R[(i + 1) % n][1]))) : 0;
+      let run = 0;
       R.forEach(([ax, ay], i) => {
-        const [bx, by] = R[(i + 1) % n], l = Math.hypot(bx - ax, by - ay), cut = isPit && l === long ? 5.65 / (y1 - z) : 0, yb = cut ? z + 5.65 : y0, // pit.js builds real garages under the cut
+        const [bx, by] = R[(i + 1) % n], l = Math.hypot(bx - ax, by - ay), cut = isPit && own.ring.indexOf(R[i]) < 2 && own.ring.indexOf(R[(i + 1) % n]) < 2 ? 5.65 / (y1 - z) : 0, yb = cut ? z + 5.65 : y0, // pit.js builds real garages under the cut
           su = isPit ? 1 / 144 : 1 / (WIN * CELLS), V = isPit ? [cut ? (yb - y0) / (y1 - y0) : 0, 1] : [(y0 - z) / FLOOR / CELLS, (y1 - z) / FLOOR / CELLS], u0 = run * su, u1 = (run + l) * su; run += l;
         for (const [x, y, h, u, v] of [[ax, ay, yb, u0, V[0]], [bx, by, yb, u1, V[0]], [bx, by, y1, u1, V[1]], [ax, ay, yb, u0, V[0]], [bx, by, y1, u1, V[1]], [ax, ay, y1, u0, V[1]]]) { O.p.push(x, h, -y); O.uv.push(u, v); if (O.c) O.c.push(col.r, col.g, col.b); }
       });

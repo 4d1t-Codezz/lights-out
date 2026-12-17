@@ -13,7 +13,7 @@ function trackside(T, lane) {
   } return out;
 }
 export class Cameras {
-  constructor(camera, T, lane) { this.spots = trackside(T, lane); this.spot = null; this.angle = 0; this.zoom = 30; this.behind = false; this.aim = new THREE.Vector3(); this.cam = camera; this.mode = 'chase'; this.yaw = null; this.g = 0; this.lat = 0; this.t = 0; this.look = new THREE.Vector3(); }
+  constructor(camera, T, lane) { this.spots = trackside(T, lane); this.spot = null; this.angle = 0; this.zoom = 30; this.behind = false; this.aim = new THREE.Vector3(); this.cam = camera; this.mode = 'chase'; this.yaw = null; this.g = 0; this.lat = 0; this.t = 0; this.look = new THREE.Vector3(); this.stop = 0; this.side = 1; }
   set(mode) { this.mode = mode; this.yaw = null; }
   next() { const i = (CAMERAS.findIndex(([k]) => k === this.mode) + 1) % CAMERAS.length; this.set(CAMERAS[i][0]); return CAMERAS[i][1]; }
   // round the car, for the menus. wide: how far back; side: moves the car to the right of the menu
@@ -33,6 +33,9 @@ export class Cameras {
     if (this.mode === 'chase') {
       const back = 5.6 + 0.012 * v - this.g * 0.018, q = this.yaw + (this.behind ? Math.PI : 0), cy = Math.cos(q), sn = Math.sin(q), slope = (model.userData.pitch || 0) * (this.behind ? -1 : 1);
       c.position.set(p.x - cy * back, p.y + 1.72 + sy * 0.4 - slope * back, p.z + sn * back); look.set(p.x + cy * 7, p.y + 0.72 + slope * 7, p.z - sn * 7); c.up.set(0, 1, 0); fov = 52 + 13 * Math.min(1, v / 92);
+      this.stop = Math.max(0, Math.min(1, this.stop + dt * (this.stopped && !this.behind ? 1.5 : -2.6))); if (this.stop > 0) { // during a pit stop it walks round to the front corner on the pit-wall side, clear of the crew, and is back behind the car for the launch
+        const w = this.stop * this.stop * (3 - 2 * this.stop), a = car.hd + this.side * (Math.PI - 2.28 * w), r = 5.6 + 0.9 * Math.sin(Math.PI * w) + 0.5 * w; this.aim.set(p.x + Math.cos(a) * r, p.y + 1.72 + 0.75 * w, p.z - Math.sin(a) * r); c.position.lerp(this.aim, Math.min(1, w * 6)); this.aim.set(p.x, p.y + 0.55, p.z); look.lerp(this.aim, w); fov += (54 - fov) * w;
+      }
     } else {
       const inside = inCar(this.mode), head = this.mode === 'helmet' ? 2.2 : 1, [ex, ey, ez] = model.userData.eyes[inside ? 'cockpit' : this.mode], body = model.userData.body; body.updateWorldMatrix(true, false);
       body.localToWorld(c.position.set(ex - (inside ? this.g * 0.0006 * head : 0), ey + sy * (inside ? head : 0.5), ez + (inside ? this.lat * 0.0007 * head : 0)));

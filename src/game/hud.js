@@ -17,7 +17,9 @@ export class Hud {
   visible(v) { $('hud').style.opacity = v ? 1 : 0; }
   note(msg, secs = 1.6) { text('note', msg); $('note').classList.add('show'); this.noteT = secs; }
   lights(n) { show('lights', n >= 0); on('bulbs', n, () => this.bulbs.forEach((b, i) => { b.className = i < n ? 'on' : ''; })); } // -1 hides the panel
-  stop(msg, time) { show('stop', msg != null); if (msg != null) { text('stopmsg', msg); text('stoptime', time != null ? `${time.toFixed(1)} s` : ''); } }
+  stop(msg, time, wheels, tyre) { // wheels: for each corner 0 waiting, 1 off, 2 stuck, 3 done
+    show('stop', msg != null); if (msg == null) return; text('stopmsg', msg); text('stoptime', time != null ? `${time.toFixed(1)} s` : ''); on('stopcar', wheels ? wheels.join('') + tyre : '', () => { const e = $('stopcar'); e.hidden = !wheels; if (wheels) { e.style.setProperty('--tyre', tyre); [...e.children].forEach((i, k) => { i.className = ['', 'off', 'stuck', 'done'][wheels[k]]; }); } });
+  }
   race(R, me, q) { // running order, gaps and the dots on the map
     const many = R.cars.length > 1, race = many && !R.open; if (!q) { show('tower', many); show('place', race); } if (race) { text('pos', `P${me.pos}`); text('laps', R.laps - me.lap === 1 && me.lap >= 0 ? 'Last lap' : `Lap ${Math.min(R.laps, Math.max(1, me.lap + 1))} of ${R.laps}`); }
     while (this.dots.length < R.cars.length) { const c = document.createElementNS(NS, 'circle'); $('mapcars').append(c); this.dots.push(c); } while (this.dots.length > R.cars.length) this.dots.pop().remove();

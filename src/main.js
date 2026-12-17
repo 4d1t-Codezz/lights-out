@@ -70,7 +70,7 @@ await step(0.08, `Loading ${PLACE.name}`); await document.fonts.load('700 20px "
 const C = await loadCircuit(BASE, PLACE.id), T = C.track, lane = C.lane, pole = await fetch(`${C.dir}pole.json`).then((r) => r.json()).then((j) => poleLap(j, T.length)).catch(() => null), pace = await fetch(`${C.dir}ai.json`).then((r) => r.json()).then((j) => j.laps).catch(() => null);
 await step(0.3, 'Building the circuit'); const circuit = buildCircuit(C, BASE); scene.add(circuit.group);
 await step(0.45, PLACE.ground); const around = buildSurroundings(C, circuit.flood); scene.add(around.group);
-await step(0.6, 'Opening the garages'); const pits = await buildPit(C, circuit.flood, BASE); scene.add(pits.group); pits.gun = (b) => { const d = camera.position.distanceTo(rel.set(b.x, b.y, b.z)); if (d < 60 && !me()?.visit?.stationary) sound.gun(0, 1 / (1 + d / 12)); };
+await step(0.6, 'Opening the garages'); const pits = await buildPit(C, circuit.flood, BASE); scene.add(pits.group); pits.gun = (at, long) => { const d = camera.position.distanceTo(at); if (d > 70) return; const p = rel.copy(at).project(camera); sound.gun(0, 1 / (1 + d / 9), Math.max(-0.8, Math.min(0.8, p.z > 1 ? -p.x : p.x)), long); };
 await step(0.75, 'Loading the car and sky'); const sky = makeSky(scene, renderer, BASE, S.quality === 'high' ? 4096 : 2048), aid = racingLine(T), fx = new Effects(scene, T); scene.add(aid);
 
 // ---------- car models: full detail for yours, light versions for everyone else, kept for reuse
@@ -80,6 +80,7 @@ async function getModel(team, lod) {
   if (!p) { p = { key, busy: true, model: null }; pool.push(p); p.model = await loadCar(BASE, team, CAR, { lod, color: TEAM_COLOR[team] }); p.model.visible = false; sharp(p.model); scene.add(p.model); }
   p.busy = true; return p.model;
 }
+pits.loan = { take: (team) => getModel(team, true), back: (m) => freeModel(m) };
 function freeModel(m) { const p = pool.find((q) => q.model === m); if (p) { p.busy = false; m.visible = false; } }
 let model = null, myTeam = null, want = null; // your car, also on show behind the menus
 async function setTeam(team) { want = team; if (team === myTeam && model) return; const m = await getModel(team, false); if (want !== team) return freeModel(m); if (model) freeModel(model); model = m; myTeam = team; m.visible = true; }
@@ -216,14 +217,16 @@ function heard(e) { // what the race just told us
   if (e.type === 'light') { if (e.n) { hud.lights(e.n); sound.beep(440, 0.16, 0.14); } }
   else if (e.type === 'go') { hud.lights(0); sound.beep(880, 0.4, 0.12); ses.goT = 1.2; laps.standing(me().car); }
   else if (e.type === 'jump' && my) hud.note('Jump start: 5 seconds added', 4); else if (e.type === 'speeding' && my) hud.note('Speeding in the pit lane: 5 seconds added', 4);
-  else if (e.type === 'pitin' && my) { hud.note('Pit lane: 80 km/h', 2.5); c.wantPit = false; } else if (e.type === 'fitted' && my) sound.thud(); else if (e.type === 'pitgo' && my) { hud.note(`Stop: ${e.time.toFixed(1)} seconds`, 3); sound.thud(); laps.valid = false; }
+  else if (e.type === 'pitin' && my) { hud.note('Pit lane: 80 km/h', 2.5); c.wantPit = false; } else if (e.type === 'fitted' && my) sound.clank(0, 0.5); else if (e.type === 'pitgo' && my) { const best = +(localStorage.getItem('lo-stop') || 99), t = +e.time.toFixed(2); if (t < best) localStorage.setItem('lo-stop', t); hud.note(`Stop: ${t.toFixed(1)} seconds${best < 99 && t < best ? ', your fastest yet' : ''}`, 3); sound.clank(); laps.valid = false; }
   else if (e.type === 'retired') hud.note(`${c.name} is out`, 2.5); else if (e.type === 'lap' && my && !R.open && c.finish == null) hud.note(`${R.laps - c.lap === 1 ? 'Last lap. ' : ''}${clock(e.time)}`, 3);
   else if (e.type === 'finish' && my) { hud.note(`Finished P${c.pos}`, 5); ses.over = 4.5; if (ses.kind === 'race') adapt(); } else if (e.type === 'late') { hud.note('Out of time', 5); ses.over = 3; } else if (e.type === 'flag' && !my) hud.note(`${c.name} wins. Finish within ${LATE / 60} minutes`, 4);
 }
+const CORNER = ['front left', 'front right', 'rear left', 'rear right'];
 function pitInfo(c) { // the panel at the bottom while pitting
-  const v = c.visit, k = c.car; if (!v) return hud.stop(c.wantPit ? 'Pit stop this lap' : null);
-  if (v.stationary) { hud.stop(v.service < v.extra ? 'New front wing' : 'Tyres', v.service); if (!v.rang) { v.rang = true; sound.gun(v.extra + STOP.up * v.slow); sound.gun(v.extra + STOP.on * v.slow); } }
-  else if (k.inPit) hud.stop(v.phase === 'in' ? `Your box: ${Math.max(0, Math.round(v.s - k.loc.s))} m` : c.auto && v.phase === 'out' && k.loc.s > lane.leave - 220 ? 'You drive from the end of the pit lane' : 'Pit exit'); else hud.stop('Pit lane');
+  const v = c.visit, k = c.car; if (!v) return hud.stop(c.wantPit ? `Pit stop this lap, ${COMPOUNDS[c.nextTyre || 'M'].name.toLowerCase()} tyres` : null);
+  const next = COMPOUNDS[v.next], at = (q) => (v.held(q) ? 2 : v.corner(q) >= STOP.gunOn ? 3 : v.corner(q) >= STOP.gunOff ? 1 : 0);
+  if (v.stationary) { hud.stop(v.service < v.extra ? 'New front wing' : [0, 1, 2, 3].some((q) => v.held(q)) ? `Wheel nut stuck, ${CORNER[v.stuck.k]}` : next.name + ' tyres', v.service, [0, 1, 2, 3].map(at), next.color); if (v.progress > STOP.up && !v.up) { v.up = true; sound.clank(); } }
+  else if (k.inPit) hud.stop(v.phase === 'in' ? `Your box: ${Math.max(0, Math.round(v.s - k.loc.s))} m, ${next.name.toLowerCase()} tyres` : c.auto && v.phase === 'out' && k.loc.s > lane.leave - 220 ? 'You drive from the end of the pit lane' : 'Pit exit'); else hud.stop('Pit lane');
 }
 function simulate(dt) {
   input.update(dt, car().kmh, Math.max(...car().w.slice(2).map((w) => (w.kappa > 0 ? w.slip : 0)))); for (const a of input.take()) act(a); for (const n of input.takeNav()) { sound.start(); if (n !== 'start') menu.nav(n); else if (ses && menu.page !== 'results' && menu.page !== 'quali') closeMenu(); }
@@ -243,7 +246,7 @@ function pose(dt) {
 }
 function look(dt) {
   if (!ses) return cams.orbit(dt, model, { wide: menu.page === 'driver' ? 7.4 : 8, high: menu.page === 'driver' ? 1.25 : 1.6, side: menu.page === 'driver' || innerWidth < 900 ? 0 : 1.35, drop: menu.page === 'driver' ? 0.55 : 0 }); if (me().finish != null) return cams.tv(dt, car(), model); if (ses.race.state === 'grid') return cams.orbit(dt, model, { wide: 7.5, high: 2.2, spin: 0.45 });
-  cams.behind = input.lookBack; cams.update(frozen() ? 0 : dt, car(), model);
+  const pv = ses ? me()?.visit : null; cams.side = lane.right; cams.stopped = !!pv?.stationary && pv.progress < STOP.down - 0.28; cams.behind = input.lookBack; cams.update(frozen() ? 0 : dt, car(), model);
 }
 function noise(dt) { // the four nearest cars are heard too
   const k = car(), live = !!ses && !frozen(), list = [], tv = cams.mode === 'tv' ? 0 : 1;
@@ -260,7 +263,7 @@ function hotAir(cars) { // the exhausts of the nearest running cars
 }
 function draw(dt) {
   pose(dt); look(dt); const p = model.position, lit = ses ? ses.race.lights : 0, cars = ses ? ses.race.cars : [], run = frozen() ? 0 : dt; wheelSpin.value = ses ? Math.min(1, car().speed / 35) : 0; sky.follow(p); circuit.flood.uNight.value = sky.night; circuit.lampGlow.emissiveIntensity = 5 * sky.night; circuit.masts.visible = !!PLACE.masts || sky.night > 0; lens.strength = sky.bloom; const R = ses?.race, live = R && R.state === 'race'; circuit.panels.update(time, live && R.t > 15 ? cars.filter((c) => !c.out && !c.car.inPit && c.finish == null && c.car.speed < 14).map((c) => c.car.lapS) : [], live && !R.open && R.t < 8); circuit.startLights?.forEach((m, i) => { m.emissiveIntensity = i < lit ? 7 : 0; });
-  fx.update(run, cars, sky.night, camera); pits.update(run, time, sky.night, cars, me(), camera); around.update(time, sky.night, camera.position, p); if (aid.visible) aid.userData.update(car().lapS, car().speed); const on = !!ses && (inCar(cams.mode) || cams.mode === 'tcam'), in_ = on && inCar(cams.mode) && !cams.behind && ses.race.state !== 'grid' && me().finish == null; cockpit.attach(model); model.userData.driver.visible = !in_; cockpit.clear(in_ && S.pillar !== 'solid'); lens.visor = in_ && cams.mode === 'helmet'; cockpit.update(dt, on, car(), laps, ses?.race.open ? ghost.delta(car(), laps.time) : null, [aid, ...(ghostModel ? [ghostModel] : [])]); lens.heat = hotAir(cars); lens.render(run);
+  fx.update(run, cars, sky.night, camera); pits.garaged = !!ses && ses.kind !== 'race' && ses.kind !== 'online'; pits.update(run, time, sky.night, cars, me(), camera); around.update(time, sky.night, camera.position, p); if (aid.visible) aid.userData.update(car().lapS, car().speed); const on = !!ses && (inCar(cams.mode) || cams.mode === 'tcam'), in_ = on && inCar(cams.mode) && !cams.behind && ses.race.state !== 'grid' && me().finish == null; cockpit.attach(model); model.userData.driver.visible = !in_; cockpit.clear(in_ && S.pillar !== 'solid'); lens.visor = in_ && cams.mode === 'helmet'; cockpit.update(dt, on, car(), laps, ses?.race.open ? ghost.delta(car(), laps.time) : null, [aid, ...(ghostModel ? [ghostModel] : [])]); lens.heat = hotAir(cars); lens.render(run);
 }
 function catchUp(real) { for (let left = Math.min(1.5, real); left > 1e-4 && ses; left -= 0.05) simulate(Math.min(0.05, left)); } // online time never slows down, however slow the computer
 try { // a hidden tab gets no frames: in an online race a small timer keeps this player's cars and the host's AI cars going

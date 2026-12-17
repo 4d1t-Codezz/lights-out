@@ -55,3 +55,12 @@ export const flooded = (mat, flood, floor = 0.05) => patch(mat, 'flood' + floor,
   fragHead: 'varying vec2 vFloodXZ; uniform sampler2D uFloodMask; uniform vec3 uFloodBox; uniform float uNight;',
   frag: { opaque_fragment: `outgoingLight *= mix(1.0, clamp(texture2D(uFloodMask, (vFloodXZ - uFloodBox.xy) / uFloodBox.z).r * 1.35, ${floor.toFixed(3)}, 1.0), uNight);\n@` },
 });
+
+// The pit building as the pit lane sees it: its front stands exactly on the line of the garages, so the wall, the doors and the crews agree.
+// Real footprints have notches, and at Monza the longest side is the back, so the ends and the depth come from the footprint and the rest is straight.
+export function pitBuilding(C) {
+  if (C.pitBuilding) return C.pitBuilding; const L = C.lane, n = L.boxes.length, G = L.garages - L.fastLane, at = (s) => { const p = L.posAt(s, G); return [p.x, p.y]; }, a = at(L.boxes[0]), b = at(L.boxes[n - 1]), l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, out = L.right > 0 ? [uy, -ux] : [-uy, ux], gap = l / (n - 1);
+  const b0 = C.scenery.buildings.find((q) => q.k === 'pit'), along = [], deep = []; for (let i = 0; i < b0.p.length; i += 2) { const x = b0.p[i] - a[0], y = b0.p[i + 1] - a[1]; along.push(x * ux + y * uy); deep.push(x * out[0] + y * out[1]); }
+  const s0 = Math.min(-gap / 2 - 0.4, ...along), s1 = Math.max(l + gap / 2 + 0.4, ...along), D = Math.max(14, ...deep), pt = (s, d) => [a[0] + ux * s + out[0] * d, a[1] + uy * s + out[1] * d], A = pt(s0, 0), B = pt(s1, 0);
+  return (C.pitBuilding = { a: A, b: B, l: s1 - s0, ux, uy, gap, depth: D, ring: [A, B, pt(s1, D), pt(s0, D)] });
+}

@@ -37,7 +37,7 @@ export const STOP = { up: 0.28, gunOff: 0.62, off: 1.05, on: 1.6, gunOn: 2.02, d
 
 // Takes one car through the lane. `auto` drives it; without it the player drives and only the stop is timed.
 export class PitVisit {
-  constructor(lane, car, box, next = 'M', rnd = Math.random) { Object.assign(this, { lane, car, box, next, t: 0, phase: 'in', service: 0, extra: 0 }); this.s = lane.boxes[box]; this.total = STOP.down + rnd() * 0.5; this.slow = this.total / STOP.down; this.drv = new Driver(lane, null); this.want = { steer: 0, throttle: 0, brake: 0, up: false, down: false, aero: false, overtake: false }; }
+  constructor(lane, car, box, next = 'M', rnd = Math.random) { Object.assign(this, { lane, car, box, next, t: 0, phase: 'in', service: 0, extra: 0 }); this.s = lane.boxes[box]; this.lag = [0, 1, 2, 3].map(() => rnd() * 0.25); this.stuck = rnd() < 0.08 ? { k: Math.min(3, Math.floor(rnd() * 4)), t: 0.8 + 3.4 * rnd() ** 2 } : null; this.ends = STOP.gunOn + Math.max(...this.lag.map((l, k) => l + (this.stuck?.k === k ? this.stuck.t : 0))); this.total = this.ends + STOP.down - STOP.gunOn + rnd() * 0.12; /* four crews, each a little quicker or slower; now and then a wheel nut jams */ this.drv = new Driver(lane, null); this.want = { steer: 0, throttle: 0, brake: 0, up: false, down: false, aero: false, overtake: false }; }
   // sideways target and speed for a position in the lane
   path(s) { const b = this.s, L = this.lane, out = this.phase === 'in' || this.phase === 'stop'; return L.boxD * (out ? smooth(b - 17, b - 4, s) : 1 - smooth(b + 2, b + 15, s)); }
   auto(dt, hold = false) {
@@ -50,9 +50,12 @@ export class PitVisit {
   update(dt) { // returns 'fitted' on the frame the new tyres go on, 'go' on release
     const car = this.car, s = car.inPit ? car.loc.s : -99; this.t += dt;
     if (this.phase === 'in' && Math.abs(s - this.s) < 2.2 && car.speed < 0.6 && Math.abs(car.loc.d - this.lane.boxD) < 1.6) { this.phase = 'stop'; this.service = 0; if (car.damage > 0.08) this.extra = 3 + 4 * car.damage; }
-    if (this.phase === 'stop') { const b = this.service, end = this.total + this.extra, mid = STOP.on * this.slow; this.service += dt; if (b < mid && this.service >= mid) { fitTyres(car, this.next); this.done = true; } if (this.service >= end) { if (this.extra) car.damage = 0; this.phase = 'out'; return 'go'; } if (b < mid && this.service >= mid) return 'fitted'; }
+    if (this.phase === 'stop') { const b = this.service, end = this.total + this.extra, mid = this.extra + STOP.on + Math.min(...this.lag); this.service += dt; if (b < mid && this.service >= mid) { fitTyres(car, this.next); this.done = true; } if (this.service >= end) { if (this.extra) car.damage = 0; this.phase = 'out'; return 'go'; } if (b < mid && this.service >= mid) return 'fitted'; }
     return null;
   }
   get stationary() { return this.phase === 'stop'; }
-  get progress() { return this.phase === 'stop' ? Math.max(0, this.service - this.extra) / this.slow : this.phase === 'out' ? 99 : -1; } // the clock the mechanics follow (wing changes come first)
+  get clock() { return Math.max(0, this.service - this.extra); } // wing changes come first
+  get progress() { const t = this.clock, g = STOP.gunOn - 0.01; return this.phase === 'stop' ? (t < g ? t : t < this.ends ? g : STOP.gunOn + t - this.ends) : this.phase === 'out' ? 99 : -1; } // the clock the mechanics follow: the car stays up until the last corner is done
+  corner(k) { if (this.phase !== 'stop') return this.progress; const t = Math.max(0, this.clock - this.lag[k]), h = STOP.gunOn - 0.06, b = this.stuck?.k === k ? this.stuck.t : 0; return t < h ? t : t < h + b ? h : t - b; }
+  held(k) { return this.phase === 'stop' && this.stuck?.k === k && this.corner(k) === STOP.gunOn - 0.06; }
 }
