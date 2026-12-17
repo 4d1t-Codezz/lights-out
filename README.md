@@ -23,7 +23,7 @@ The menu needs 36 to 39 MB, and a first race brings that to roughly 70 MB. It's 
 - **Grand Prix:** three-part knockout qualifying sets the grid, then you race.
 - **Race:** up to 21 AI drivers who attack, defend and leave room. You set their pace, aggression and mistakes, or let the pace follow yours. Five red lights, a standing start, and a penalty for jumping it.
 - **Online:** open a room, send the link, and race up to 8 people with optional AI cars. Names float over the cars, points and wins add up from race to race, and the whole room can race again or move to another circuit together. If your connection drops or you reload, you get your place back.
-- **Power-ups, if you want them:** on or off for any race, online or against the AI. Drive through a box to pick one up: boost, super grip, shield, quick repair, foam, power cut or safety car. They leave your steering, brakes and grip alone, so the car still drives like itself.
+- **Power-ups, if you want them:** on or off for any race, online or against the AI. Drive through a box to pick one up: boost, super grip, shield, quick repair, foam, power cut or safety car. None of them take away steering, braking or grip, so the car still drives like itself.
 - **Practice:** drive as long as you like, with or without traffic.
 - **Four circuits** so far, chosen under Circuit in the menu, each with the kerbs and barriers read off satellite photos and lit as at the real race: afternoon sun, or floodlights in Abu Dhabi.
 - **Any of the 22 drivers and 11 teams**, chosen on a live 3D grid.
