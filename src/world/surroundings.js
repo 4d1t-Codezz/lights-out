@@ -2,7 +2,7 @@
 // the hotel over the track, bridges, trees, the marina and its boats.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { W, canvasTexture, geometry, patch, flooded, rng, NOISE, pitBuilding } from './util.js';
+import { W, canvasTexture, geometry, patch, flooded, rng, NOISE, pitBuilding, simplerFar, swapShapes, reindexed } from './util.js';
 import { makeCrowd } from './crowd.js';
 import { oaks } from './oaks.js';
 import { PLACE } from './places.js';
@@ -234,13 +234,13 @@ function bridges(C, flood) {
 function palms(C, flood) {
   const trunk = new THREE.CylinderGeometry(0.17, 0.25, 8, 9, 8), p = trunk.attributes.position; trunk.translate(0, 4, 0); for (let i = 0; i < p.count; i++) { const h = p.getY(i) / 8, w = 1 + 0.35 * Math.max(0, h - 0.86) / 0.14 + 0.25 * Math.max(0, 0.08 - h) / 0.08; p.setX(i, p.getX(i) * w + h * h * 0.5); p.setZ(i, p.getZ(i) * w); } trunk.computeVertexNormals(); // swells at the foot, and under the crown where old stems were cut
   // a date palm's crown is a full ball of long, feathery fronds: young ones upright, the oldest hanging below the top of the trunk
-  const fronds = [], N = 64;
+  const fronds = [], N = 64, far = []; // far: the same fronds in two pieces each instead of seven
   for (let k = 0; k < N; k++) {
     const age = (k + 0.5) / N, up = 1.42 - 2.1 * age ** 1.1 + between(-0.12, 0.12), len = (3.2 + 1.0 * Math.sin(Math.PI * Math.min(1, age * 0.8 + 0.2))) * between(0.9, 1.08), bend = 0.9 + 0.7 * Math.sin(Math.PI * Math.min(1, age + 0.15)), J = 7, pos = [], uv = [], idx = [], roll = between(-0.5, 0.5); let x = 0.1, y = 0;
     for (let j = 0; j <= J; j++) { // follow the stem outward, each step drooping a little more
       const t = j / J, a = Math.max(-1.5, up - bend * t ** 1.6), w = 0.52 * Math.sin(Math.PI * Math.min(1, 0.16 + t * 0.9)) ** 0.7 + 0.04; if (j) { x += (Math.cos(a) * len) / J; y += (Math.sin(a) * len) / J; }
       const nx = -Math.sin(a), ny = Math.cos(a), tw = roll * t; for (const [sd, u] of [[-1, 0], [0, 0.5], [1, 1]]) { const lift = Math.abs(sd) * w * 0.55 + sd * tw * w; pos.push(x + nx * lift, y + ny * lift, sd * w); uv.push(u, t); } // leaflets stand up in a V along the stem
-      if (j) for (const q of [0, 1]) { const c = j * 3 + q, d = c - 3; idx.push(d, c, d + 1, d + 1, c, c + 1); }
+      if (j) for (const q of [0, 1]) { const c = j * 3 + q, d = c - 3; idx.push(d, c, d + 1, d + 1, c, c + 1); if (j === 3 || j === J) { const a0 = j === 3 ? q : 9 + q, o = k * (J + 1) * 3; far.push(o + a0, o + c, o + a0 + 1, o + a0 + 1, o + c, o + c + 1); } }
     }
     const f = geometry(pos, idx, { uv: [uv, 2] }), shade = []; const n = f.attributes.normal; for (let i = 0; i < n.count; i++) { const px = pos[i * 3], py = pos[i * 3 + 1] + 0.6, l = Math.hypot(px, py, 0.6); n.setXYZ(i, n.getX(i) * 0.35 + (px / l) * 0.65, Math.abs(n.getY(i)) * 0.35 + (py / l) * 0.65, n.getZ(i) * 0.5); const c = (0.42 + 0.58 * Math.min(1, px / 2.2)) * (age > 0.88 ? 1.15 : 1), dry = Math.max(0, age - 0.8) * 2.6; shade.push(c * (1 + dry * 0.9), c * (1 + dry * 0.25), c * (1 - dry * 0.3)); }
     f.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3)); f.rotateY(k * 2.39996 + between(-0.2, 0.2)); f.translate(0.5, 7.85, 0); fronds.push(f);
@@ -251,11 +251,11 @@ function palms(C, flood) {
     const g = c.createLinearGradient(0, h, 0, 0); g.addColorStop(0, '#9a8c52'); g.addColorStop(1, '#7c8c4a'); c.strokeStyle = g; c.lineWidth = 8; c.beginPath(); c.moveTo(w / 2, h); c.lineTo(w / 2, 0); c.stroke();
   }, { wrap: false });
   const bark = canvasTexture(128, 512, (c, w, h) => { c.fillStyle = '#6f5f4a'; c.fillRect(0, 0, w, h); for (let r = 0; r < 26; r++) for (let q = -1; q < 5; q++) { const x = (q + (r % 2) / 2) * 32, y = r * 20, v = 78 + ((r * 31 + q * 17) % 40); c.fillStyle = `rgb(${v + 26},${v + 8},${v - 16})`; c.beginPath(); c.moveTo(x, y + 18); c.lineTo(x + 16, y - 4); c.lineTo(x + 32, y + 18); c.closePath(); c.fill(); c.strokeStyle = 'rgba(30,22,14,.75)'; c.lineWidth = 3; c.stroke(); } });
-  const wood = flooded(new THREE.MeshStandardMaterial({ map: bark, roughness: 1 }), flood, 0.1), green = flooded(new THREE.MeshStandardMaterial({ map: leaf, vertexColors: true, alphaTest: 0.32, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.62 }), flood, 0.1), crown = mergeGeometries(fronds), g = new THREE.Group();
+  const wood = flooded(new THREE.MeshStandardMaterial({ map: bark, roughness: 1 }), flood, 0.1), green = flooded(new THREE.MeshStandardMaterial({ map: leaf, vertexColors: true, alphaTest: 0.32, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.62 }), flood, 0.1), crown = mergeGeometries(fronds), distant = reindexed(crown, far), g = new THREE.Group();
   patch(green, 'palm', { frag: { normal_fragment_begin: 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;' } }); // light the crown as one soft ball, whichever side of a leaf faces us
   const t = C.scenery.trees, cells = new Map(), q = new THREE.Quaternion(), e = new THREE.Euler(), tint = new THREE.Color(); // planted in 250 m squares, so the ones out of view cost nothing
   for (let k = 0; k < t.length; k += 2) { const x = t[k], y = t[k + 1], s = between(0.7, 1.2), key = `${Math.floor(x / 250)},${Math.floor(y / 250)}`; if (!cells.has(key)) cells.set(key, []); cells.get(key).push(new THREE.Matrix4().compose(W(x, y, C.groundZ(x, y) - 0.1), q.setFromEuler(e.set(between(-0.035, 0.035), rand() * 6.28, between(-0.035, 0.035))), new THREE.Vector3(s, s * between(0.85, 1.15), s))); }
-  for (const list of cells.values()) for (const [geo, mat] of [[trunk, wood], [crown, green]]) { const m = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((M, k) => { m.setMatrixAt(k, M); const v = 0.82 + ((k * 37) % 23) / 60; m.setColorAt(k, tint.setRGB(v * (1 + ((k * 13) % 7) * 0.02), v, v * 0.94)); }); m.computeBoundingSphere(); m.castShadow = true; g.add(m); }
+  for (const list of cells.values()) for (const [geo, mat] of [[trunk, wood], [crown, green]]) { const m = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((M, k) => { m.setMatrixAt(k, M); const v = 0.82 + ((k * 37) % 23) / 60; m.setColorAt(k, tint.setRGB(v * (1 + ((k * 13) % 7) * 0.02), v, v * 0.94)); }); m.computeBoundingSphere(); m.castShadow = true; g.add(m); if (geo === crown) simplerFar(m, distant, 130); }
   return g;
 }
 
@@ -279,10 +279,10 @@ function marina(C) {
 }
 
 export function buildSurroundings(C, flood) {
-  const g = new THREE.Group(), st = grandstands(C, flood), bl = buildings(C, flood), ho = hotel(C), ma = marina(C); g.add(st.group, bl.group, bridges(C, flood), PLACE.trees === 'oak' ? oaks(C, flood) : palms(C, flood)); if (PLACE.sea) g.add(ma.group); if (ho) g.add(ho.group);
+  const g = new THREE.Group(), st = grandstands(C, flood), bl = buildings(C, flood), ho = hotel(C), ma = marina(C), woods = PLACE.trees === 'oak' ? oaks(C, flood) : palms(C, flood); g.add(st.group, bl.group, bridges(C, flood), woods); if (PLACE.sea) g.add(ma.group); if (ho) g.add(ho.group);
   return { group: g, update(time, night, cam, car) {
     st.time.value = time; ma.time.value = time; if (st.chunks[0]) st.chunks[0].material.userData.uniforms.uFocus.value.copy(car);
-    for (const c of st.chunks) { const d = c.center.distanceTo(cam) - c.radius; c.setDetail(d < 20 ? 0 : d < 110 ? 1 : 2); }
+    swapShapes(cam); for (const c of st.chunks) { const d = c.center.distanceTo(cam) - c.radius; c.setDetail(d < 20 ? 0 : d < 110 ? 1 : d < 240 ? 2 : 3); }
     for (const m of bl.mats) { m.emissiveIntensity = 0.75 * night; m.color.setScalar(0.8 - 0.35 * night); }
     bl.pitMat.emissiveIntensity = 0.25 + 0.5 * night; bl.sail.emissiveIntensity = st.sail.emissiveIntensity = 0.2 * night; ma.glass.emissiveIntensity = 0.6 * night;
     if (ho) { ho.shell.emissive.setHSL((0.72 + time * 0.012) % 1, 0.85, 0.5); ho.shell.emissiveIntensity = 0.15 + 1.3 * night; ho.body.emissiveIntensity = 0.7 * night; }

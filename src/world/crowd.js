@@ -52,6 +52,11 @@ function farGeometry() {
     box(0.08, 0.36, 0.08, 0.23, 0.36, 0.02, SHIRT, LEFT_ARM), box(0.08, 0.36, 0.08, -0.23, 0.36, 0.02, SHIRT, RIGHT_ARM),
   ]);
 }
+// On the other side of the circuit a person is a few pixels tall: shoulders, lap, head and hair in 19 faces.
+function tinyGeometry() {
+  const at = (g, x, y, z, part, rig = 0) => { g.translate(x, y, z); return tag(g, part, rig).toNonIndexed(); }, torso = new THREE.CylinderGeometry(0.2, 0.2, 0.5, 4, 1, true, Math.PI / 4); torso.scale(1.75, 1, 0.75); const lap = new THREE.PlaneGeometry(0.32, 0.5); lap.rotateX(-0.75);
+  return mergeGeometries([at(torso, 0, 0.32, -0.02, SHIRT), at(lap, 0, 0.0, 0.3, PANTS), at(new THREE.CylinderGeometry(0.11, 0.11, 0.2, 3, 1, true), 0, 0.75, 0, SKIN, HEAD), at(new THREE.CylinderGeometry(0.02, 0.135, 0.1, 3, 1, true), 0, 0.88, -0.01, HAIR, HEAD)]);
+}
 // Across the track: the same person with far fewer faces.
 function midGeometry() {
   const V3 = (g, x, y, z, part, rig = 0) => { g.translate(x, y, z); const t = tag(g, part, rig); return t.index ? t.toNonIndexed() : t; }, cap = (r, l, sx, sz) => { const g = new THREE.CapsuleGeometry(r, l, 1, 6, 1); g.scale(sx, 1, sz); return g; }, parts = [];
@@ -61,7 +66,7 @@ function midGeometry() {
   for (const s of [1, -1]) { const arm = s > 0 ? LEFT_ARM : RIGHT_ARM; parts.push(open(0.075, V(0.1 * s, 0.09, 0), V(0.11 * s, 0.11, 0.45), PANTS), open(0.06, V(0.11 * s, 0.11, 0.43), V(0.11 * s, -0.36, 0.47), PANTS), open(0.055, V(0.2 * s, 0.52, -0.02), V(0.24 * s, 0.26, 0.06), SHIRT, arm), open(0.045, V(0.24 * s, 0.27, 0.06), V(0.14 * s, 0.19, 0.35), SKIN, arm)); }
   return mergeGeometries(parts);
 }
-let HI = null, MID = null, LO = null, MAT = null;
+let HI = null, MID = null, LO = null, TINY = null, MAT = null;
 
 const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 const SKINS = ['#f1c7a5', '#e0ac85', '#c68863', '#a86b47', '#8d5524', '#5c3a21', '#f6d3b8', '#d49b74'];
@@ -110,7 +115,7 @@ function crowdMaterial(timeUniform) {
 
 // Builds the crowd for one stand from seat transforms. Returns an object the stand and the frame loop use.
 export function makeCrowd(seats, timeUniform) {
-  HI ||= personGeometry(5); MID ||= midGeometry(); LO ||= farGeometry();
+  HI ||= personGeometry(5); MID ||= midGeometry(); LO ||= farGeometry(); TINY ||= tinyGeometry();
   const n = seats.length;
   const attr = (k) => new THREE.InstancedBufferAttribute(new Float32Array(n * k), k);
   const shirt = attr(3), pants = attr(3), skin = attr(3), hair = attr(3), phase = attr(1);
@@ -132,7 +137,7 @@ export function makeCrowd(seats, timeUniform) {
     mesh.computeBoundingSphere(); mesh.castShadow = mesh.receiveShadow = false;
     return mesh;
   };
-  const levels = [build(HI), build(MID), build(LO)], hi = levels[0];
+  const levels = [build(HI), build(MID), build(LO), build(TINY)], hi = levels[0];
   for (const m of levels) m.instanceMatrix = hi.instanceMatrix; // every level of detail shares the same transforms
   const group = new THREE.Group(); group.add(...levels);
   return { group, material, center: hi.boundingSphere.center.clone(), radius: hi.boundingSphere.radius, setDetail(k) { levels.forEach((m, i) => { m.visible = i === k; }); } };

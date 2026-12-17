@@ -1,6 +1,6 @@
 // What stands at the edge of the circuit: steel rails or concrete walls, tyre walls where a car would hit hard, sponsor boards in runs, debris fences and light panels.
 import * as THREE from 'three';
-import { canvasTexture, geometry, patch, rng } from './util.js';
+import { canvasTexture, geometry, patch, rng, simplerFar } from './util.js';
 import { PLACE } from './places.js';
 
 const BOARDS = [['#ffffff', '#00843d', 'aramco'], ['#ffd100', '#111', 'PIRELLI'], ['#00573f', '#c9a84c', 'ROLEX'], ['#0d1b3d', '#fff', 'crypto.com'], ['#bd8b4a', '#fff', 'ETIHAD'], ['#ffcc00', '#d40511', 'DHL'], ['#205527', '#fff', 'Heineken'], ['#e2231a', '#fff', 'Lenovo'], ['#232f3e', '#ff9900', 'aws'], ['#e10600', '#fff', 'F1']];
@@ -81,8 +81,8 @@ export function barriers(C, lines) {
   const cm = new THREE.Mesh(geometry(cap, capI), conc); cm.receiveShadow = true; g.add(cm);
   const M = new THREE.Matrix4(), pg = new THREE.BoxGeometry(0.08, 2.65, 0.08); pg.translate(0, 1.3, 0); const pm = new THREE.InstancedMesh(pg, new THREE.MeshStandardMaterial({ color: 0x777c82, metalness: 0.6, roughness: 0.5 }), posts.length); posts.forEach(([x, y, z], k) => pm.setMatrixAt(k, M.makeTranslation(x, y, z))); g.add(pm);
   // stacks of five tyres, bolted together, every other group painted white; in chunks so that the ones out of view cost nothing
-  const prof = [new THREE.Vector2(0.14, 1.04)]; for (let k = 4; k >= 0; k--) prof.push(new THREE.Vector2(0.27, k * 0.21 + 0.2), new THREE.Vector2(0.335, k * 0.21 + 0.155), new THREE.Vector2(0.335, k * 0.21 + 0.055), new THREE.Vector2(0.27, k * 0.21 + 0.01)); const tg = new THREE.LatheGeometry(prof.reverse(), 10), rubber = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), paint = [new THREE.Color(0x17181a), new THREE.Color(PLACE.tyres || 0xd9d9d6)];
-  for (let a = 0; a < tyres.length; a += 90) { const part = tyres.slice(a, a + 90), m = new THREE.InstancedMesh(tg, rubber, part.length); part.forEach(([x, y, z, c], k) => { m.setMatrixAt(k, M.makeRotationY(rnd() * 6).setPosition(x, y, z)); m.setColorAt(k, paint[c]); }); m.computeBoundingSphere(); m.receiveShadow = true; m.castShadow = true; g.add(m); }
+  const prof = [new THREE.Vector2(0.14, 1.04)]; for (let k = 4; k >= 0; k--) prof.push(new THREE.Vector2(0.27, k * 0.21 + 0.2), new THREE.Vector2(0.335, k * 0.21 + 0.155), new THREE.Vector2(0.335, k * 0.21 + 0.055), new THREE.Vector2(0.27, k * 0.21 + 0.01)); const tg = new THREE.LatheGeometry(prof.reverse(), 10), tf = new THREE.LatheGeometry([new THREE.Vector2(0.325, 0.01), new THREE.Vector2(0.325, 1.04), new THREE.Vector2(0.14, 1.04)], 6), rubber = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), paint = [new THREE.Color(0x17181a), new THREE.Color(PLACE.tyres || 0xd9d9d6)];
+  for (let a = 0; a < tyres.length; a += 90) { const part = tyres.slice(a, a + 90), m = new THREE.InstancedMesh(tg, rubber, part.length); part.forEach(([x, y, z, c], k) => { m.setMatrixAt(k, M.makeRotationY(rnd() * 6).setPosition(x, y, z)); m.setColorAt(k, paint[c]); }); m.computeBoundingSphere(); m.receiveShadow = true; m.castShadow = true; simplerFar(m, tf, 50); g.add(m); }
   const panels = lightPanels(C, lines); g.add(panels.group);
   return { group: g, mats: [boards, bare, conc, fence, rubber, ...panels.mats], tyres: tyres.length, panels };
 }

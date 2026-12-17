@@ -64,3 +64,7 @@ export function pitBuilding(C) {
   const s0 = Math.min(-gap / 2 - 0.4, ...along), s1 = Math.max(l + gap / 2 + 0.4, ...along), D = Math.max(14, ...deep), pt = (s, d) => [a[0] + ux * s + out[0] * d, a[1] + uy * s + out[1] * d], A = pt(s0, 0), B = pt(s1, 0);
   return (C.pitBuilding = { a: A, b: B, l: s1 - s0, ux, uy, gap, depth: D, ring: [A, B, pt(s1, D), pt(s0, D)] });
 }
+// Repeated things (trees, tyre walls) swap to a simpler shape once the whole group is `reach` metres away.
+const SWAPS = []; export const simplerFar = (mesh, far, reach) => { SWAPS.push({ mesh, near: mesh.geometry, far, reach }); };
+export const swapShapes = (cam) => { for (const { mesh: m, near, far, reach } of SWAPS) m.geometry = m.boundingSphere.center.distanceTo(cam) - m.boundingSphere.radius > reach ? far : near; };
+export const reindexed = (geo, index) => { const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(index); return g; };
