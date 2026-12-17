@@ -1,0 +1,78 @@
+// Power-ups, as an option for races. Boxes hang over the road; driving through one gives you something to use when you like.
+// The rule for all of them: steering, brakes and tyre grip always stay yours. What slows a car only takes engine power and adds drag, and it fades in and out.
+// Every computer runs this for the cars it drives itself and tells the others through tell(). No graphics here.
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+export const ITEMS = {
+  boost: { name: 'Boost', secs: 4.5, color: '#35c8ff', tip: 'Extra push for 4 seconds' },
+  grip: { name: 'Super grip', secs: 8, color: '#45e08a', tip: 'More grip in the corners for 8 seconds' },
+  shield: { name: 'Shield', secs: 12, color: '#ffd23e', tip: 'Blocks the next attack, and no damage' },
+  repair: { name: 'Quick repair', secs: 1, color: '#f4f5f7', tip: 'Fixes damage, freshens tyres, fills the battery' },
+  foam: { name: 'Foam', secs: 1.8, color: '#ff8fd0', tip: 'Dropped behind you. Slows whoever drives through it' },
+  cut: { name: 'Power cut', secs: 3.5, color: '#ff8a1f', tip: 'Slows the car ahead for 3 seconds' },
+  field: { name: 'Safety car', secs: 3.2, color: '#ff4b3e', tip: 'Slows everyone ahead of you' },
+};
+export const WARN = 1.4; // s between using an attack and it landing, so a shield can still go up
+const BACK = 6, SAFE = 5, CALM = 14, REACH = 1.75, FOAM_R = 2.5, FOAM_LIFE = 45, PUSH = 6.5, GRIP = 1.16, FIRST = 4; // s, s, s, m, m, s, m/s2, -, s
+
+// rows of boxes: on stretches where cars are already accelerating in a straight line, well before the next braking point and at least 400 m apart
+export function boxSpots(T) {
+  const n = T.n, rows = [], out = [], at = (a, i) => a[((i % n) + n) % n], span = Math.round(60 / T.step), room = Math.round(130 / T.step); let last = -1e9;
+  for (let i = 0; i < n; i++) {
+    const s = i * T.step; if (s - last < 400 || (rows.length && T.length - s + rows[0] < 400)) continue; let ok = T.speed[i] > 40; for (let q = -span; q <= span && ok; q += 3) if (Math.abs(at(T.rl.k, i + q)) > 0.0042) ok = false; for (let q = 0; q <= room && ok; q += 3) if (at(T.speed, i + q) < T.speed[i] - 1.5) ok = false; if (!ok) continue; last = s; rows.push(s);
+    const lo = -T.wr[i] + 1.5, hi = T.wl[i] - 1.5, m = clamp(Math.floor((hi - lo) / 3) + 1, 2, 4); for (let k = 0; k < m; k++) out.push({ s, d: lo + ((hi - lo) * k) / (m - 1), row: rows.length - 1 });
+  } return out;
+}
+export class PowerUps {
+  constructor(R, { items = true, catchUp = false } = {}) {
+    this.R = R; this.items = items; this.catchUp = catchUp; this.boxes = items ? boxSpots(R.T).map((b) => ({ ...b, gone: 0 })) : []; this.foam = []; this.due = []; this.n = 0; this.tell = null;
+    for (const c of R.cars) { c.fx = { boost: 0, grip: 0, shield: 0, hold: 0, floor: 0, safe: 0, catch: 0 }; c.item = null; c.itemT = 0; c.hurt = -99; c.was = c.car.lapS; }
+  }
+  // what a box gives: help for those behind, defence for those in front, and repairs when there is something to repair
+  draw(c) {
+    const R = this.R, run = R.order.filter((o) => !o.out), p = run.length > 1 ? run.indexOf(c) / (run.length - 1) : 0.5, worn = Math.max(...c.car.w.map((w) => w.wear)), w = { boost: 2.4 + 1.2 * p, grip: 1.8, shield: 2.2 - p, repair: clamp(c.car.damage * 8 + worn * 2, 0, 4), foam: run.length > 1 ? 2.6 * (1 - p) + 0.2 : 0, cut: p > 0 ? 1 + 1.2 * p : 0, field: p > 0.4 && run.length > 2 ? 1.1 * p : 0 };
+    let sum = 0; for (const k in w) sum += w[k]; let r = R.rnd() * sum; for (const k in w) if ((r -= w[k]) <= 0) return k; return 'boost';
+  }
+  // the nearest running car ahead, or behind for the leader
+  rival(c) { const run = this.R.order.filter((o) => !o.out && o.finish == null), k = run.indexOf(c); return run[k - 1] || run[k + 1] || null; }
+  targets(c, item) { if (item === 'cut') { const o = this.rival(c); return o ? [o] : []; } const ahead = this.R.order.filter((o) => o.pos < c.pos && !o.out && o.finish == null); return ahead.length ? ahead : this.targets(c, 'cut'); }
+  ready(c) { return !!c.item && this.R.state === 'race' && !c.out && c.finish == null && !c.car.inPit; }
+  use(c) { // returns what was used
+    if (!this.ready(c)) return null; const it = c.item, I = ITEMS[it], fx = c.fx, car = c.car; c.item = null; let to = null;
+    if (it === 'boost' || it === 'grip' || it === 'shield') fx[it] = I.secs; else if (it === 'repair') { car.damage = 0; car.soc = 4; for (const w of car.w) { w.wear *= 0.35; w.temp = clamp(w.temp, 85, 105); } }
+    else if (it === 'foam') { const f = { id: `${c.i}.${++this.n}`, by: c.i, s: car.loc.s, d: clamp(car.loc.d, 1.6 - car.loc.wr, car.loc.wl - 1.6), t: 0 }; this.foam.push(f); this.tell?.({ k: 'foam', c: c.i, f: [f.id, Math.round(f.s * 10) / 10, Math.round(f.d * 10) / 10] }); this.R.emit('used', { c, item: it }); return it; }
+    else { to = this.targets(c, it); for (const o of to) this.aim(o, it, c); }
+    this.tell?.({ k: 'use', c: c.i, it, to: to?.map((o) => o.i) }); this.R.emit('used', { c, item: it, to }); return it;
+  }
+  aim(o, item, by) { if (!o.remote) { this.due.push({ t: WARN, o, item, by }); this.R.emit('warn', { c: o, item, by }); } }
+  land(o, item, by) { // an attack arrives at a car driven here
+    const fx = o.fx; if (o.out || o.finish != null || o.car.inPit || fx.safe > 0) return; const block = fx.shield > 0; if (block) fx.shield = 0; else { fx.hold = ITEMS[item].secs; fx.floor = item === 'field' ? 58 : item === 'foam' ? 38 : 46; fx.boost = 0; o.hurt = this.R.t; } fx.safe = SAFE + (block ? 0 : fx.hold);
+    this.R.emit(block ? 'blocked' : 'struck', { c: o, item, by }); this.tell?.({ k: 'land', c: o.i, it: item, by: by?.i ?? -1, x: block ? 1 : 0 });
+  }
+  got(d) { // news from another computer
+    const R = this.R, c = R.cars[d.c]; if (!c) return; if (d.k === 'box') { const b = this.boxes[d.b]; if (b) { b.gone = BACK; b.took = c; } }
+    else if (d.k === 'use') { const to = d.to?.map((i) => R.cars[i]).filter(Boolean); R.emit('used', { c, item: d.it, to }); if (d.it === 'cut' || d.it === 'field') for (const o of to || []) this.aim(o, d.it, c); }
+    else if (d.k === 'foam') { this.foam.push({ id: d.f[0], by: c.i, s: d.f[1], d: d.f[2], t: 0 }); R.emit('used', { c, item: 'foam' }); } else if (d.k === 'wipe') this.foam = this.foam.filter((f) => f.id !== d.f); else if (d.k === 'land') R.emit(d.x ? 'blocked' : 'struck', { c, item: d.it, by: R.cars[d.by] });
+  }
+  passed(a, b, s) { const N = this.R.T.length; let m = b - a; if (m < -N / 2) m += N; let q = s - a; if (q < -N / 2) q += N; else if (q > N / 2) q -= N; return m > 0 && m < 60 && q > 0 && q <= m; } // did a car that went from a to b cross s
+  step(dt) {
+    const R = this.R, T = R.T, go = R.state === 'race' || R.state === 'done', lead = R.order[0]; if (!go) return;
+    for (const b of this.boxes) if (b.gone > 0) b.gone -= dt; for (const f of this.foam) f.t += dt; if (this.foam.some((f) => f.t > FOAM_LIFE)) this.foam = this.foam.filter((f) => f.t <= FOAM_LIFE);
+    for (const d of this.due) if ((d.t -= dt) <= 0) this.land(d.o, d.item, d.by); this.due = this.due.filter((d) => d.t > 0);
+    for (const c of R.cars) {
+      if (c.remote) continue; const car = c.car, fx = c.fx, s = car.lapS, was = c.was, d = car.loc.d; c.was = s; for (const k of ['boost', 'grip', 'shield', 'hold', 'safe']) if (fx[k] > 0) fx[k] = Math.max(0, fx[k] - dt); const run = !c.out && c.finish == null && !car.inPit;
+      if (run && this.items && R.t > FIRST) {
+        if (!c.item) for (let i = 0; i < this.boxes.length; i++) { const b = this.boxes[i]; if (b.gone > 0 || Math.abs(d - b.d) > REACH || !this.passed(was, s, b.s)) continue; b.gone = BACK; b.took = c; c.item = this.draw(c); c.itemT = 1.2 + R.rnd() * 3.5; this.tell?.({ k: 'box', c: c.i, b: i }); R.emit('got', { c, item: c.item }); break; }
+        for (const f of this.foam) if ((f.by !== c.i || f.t > 6) && Math.abs(d - f.d) < FOAM_R && this.passed(was, s, f.s)) { f.t = 1e9; this.tell?.({ k: 'wipe', c: c.i, f: f.id }); this.land(c, 'foam', R.cars[f.by]); }
+        if (c.ai && c.item) this.think(c, dt);
+      }
+      // what the car feels. The push only works on the throttle and not while cornering hard; a held-back car keeps its brakes and grip
+      const behind = this.catchUp && c.human && lead !== c && run ? clamp((c.gap - 1.5) / 8, 0, 1) : 0; fx.catch = behind; car.push = run ? Math.max(fx.boost > 0 ? PUSH : 0, behind * 2.6) : 0; car.hold = run && fx.hold > 0 ? 1 : 0; car.holdTo = fx.floor; car.gripScale = fx.grip > 0 && run ? GRIP : 1; car.armor = fx.shield > 0; if (c.ai) c.pace = c.finish != null ? c.pace : fx.grip > 0 ? 1.05 : 1;
+    }
+  }
+  think(c, dt) { // an AI driver decides when. They leave a person they have just hit alone for a while
+    c.itemT -= dt; if (c.itemT > 0) return; const R = this.R, P = c.ai.prof, i = c.car.loc.i, bend = P.corner[i], it = c.item, late = -c.itemT, o = this.rival(c), gap = (a, b) => (a.prog - b.prog) / Math.max(20, b.car.speed), next = R.order[c.pos]; let go = false;
+    if (it === 'boost') go = bend > 260 && c.car.speed > 25; else if (it === 'grip') go = bend < 120; else if (it === 'shield') go = this.due.some((d) => d.o === c) || late > 12; else if (it === 'repair') go = c.car.damage > 0.08 || late > 15; else if (it === 'foam') go = (next && !next.out && gap(c, next) < 1.4) || late > 14; else if (it === 'cut') go = !!o && o.pos < c.pos && gap(o, c) < 3 && this.kind(o); else go = this.targets(c, it).every((q) => this.kind(q));
+    if (go) this.use(c);
+  }
+  kind(o) { return !(o.human || (o.owner && !o.bot)) || this.R.t - o.hurt > CALM; }
+}

@@ -5,6 +5,7 @@ const $ = (id) => document.getElementById(id), seen = new Map();
 const on = (key, v, fn) => { if (seen.get(key) !== v) { seen.set(key, v); fn(v); } };
 const text = (id, v) => on(id, v, () => { $(id).textContent = v; }), cls = (id, v) => on(id + '.', v, () => { $(id).className = v; }), show = (id, v) => on(id + '?', !!v, () => { $(id).hidden = !v; }), bar = (id, axis, v) => on(id + '~', Math.round(v * 200) / 200, (q) => { $(id).style.transform = `scale${axis}(${q})`; });
 export const clock = (t) => (t == null ? '-:--.---' : `${Math.floor(t / 60)}:${(t % 60).toFixed(3).padStart(6, '0')}`);
+const ICON = { boost: 'M5 18 12 11l7 7M5 11l7-7 7 7', grip: 'M12 2a10 10 0 1 0 .01 0M12 8a4 4 0 1 0 .01 0M12 2v6M12 16v6M2 12h6M16 12h6', shield: 'M12 2 4 5v6c0 5.5 3.5 9 8 11 4.5-2 8-5.500 8-11V5z', repair: 'M20 6.500a5 5 0 0 1-6.800 5.600L6.500 19a2.100 2.100 0 0 1-3-3l7-6.600A5 5 0 0 1 16.500 3l-2.800 3 .6 2.700 2.700.6z', foam: 'M8 10a4.500 4.500 0 1 0 .01 0M16.500 4a3.500 3.500 0 1 0 .01 0M17.500 14a3 3 0 1 0 .01 0', cut: 'M13 2 5 13.500h5.500L9 22l9-12h-6z', field: 'M12 3 2 20h20zM12 9.500v5M12 17v.4', none: 'M4 4h16v16H4z' };
 const LEDS = 15, tyreColor = (t) => (t < 70 ? '#3a8ad8' : t < 85 ? '#37b5a0' : t < 115 ? '#27c46a' : t < 130 ? '#f5b82e' : '#e8202a'), NS = 'http://www.w3.org/2000/svg';
 
 export class Hud {
@@ -18,6 +19,17 @@ export class Hud {
   visible(v) { $('hud').style.opacity = v ? 1 : 0; }
   note(msg, secs = 1.6) { text('note', msg); $('note').classList.add('show'); this.noteT = secs; }
   lights(n) { show('lights', n >= 0); on('bulbs', n, () => this.bulbs.forEach((b, i) => { b.className = i < n ? 'on' : ''; })); } // -1 hides the panel
+  // the power-up slot. v: null to hide it, or { item, key, fill (0 to 1), name, tip, color, hurt }
+  power(v) {
+    show('power', v); if (!v) return; on('pw', [v.item, v.key, v.name, v.tip, v.hurt].join(), () => { $('powericon').setAttribute('d', ICON[v.item || 'none']); $('powername').textContent = v.name; $('powertip').textContent = v.tip; $('powerkey').textContent = v.key || ''; const e = $('power'); e.className = (v.item ? '' : 'empty') + (v.hurt ? ' hurt' : ''); e.style.setProperty('--item', v.color || '#5b6370'); }); bar('powerbar', 'X', v.fill || 0);
+  }
+  // one line of race news. who: { name, team }; say: a message a player sent
+  news(who, msg, say = false) { const li = document.createElement('li'), b = document.createElement('b'); if (who) { b.textContent = who.name; li.style.setProperty('--who', TEAM_COLOR[who.team] || '#fff'); } li.className = say ? 'say' : ''; li.append(b, ` ${msg}`); const f = $('feed'); f.append(li); while (f.children.length > 5) f.firstChild.remove(); setTimeout(() => li.remove(), say ? 8000 : 6000); }
+  clearNews() { $('feed').replaceChildren(); }
+  // names floating over the other players' cars. list: [{ text, team, x, y, fade }] in screen pixels
+  tags(list) {
+    const t = $('tags'); while (t.children.length < list.length) t.append(document.createElement('span')); [...t.children].forEach((e, i) => { const v = list[i]; on('tag?' + i, !!v, () => { e.hidden = !v; }); if (!v) return; on('tag' + i, v.text + v.team, () => { e.textContent = v.text; e.style.setProperty('--team', TEAM_COLOR[v.team] || '#999'); }); e.style.transform = `translate(${v.x.toFixed(1)}px, ${v.y.toFixed(1)}px) translate(-50%, -100%)`; e.style.opacity = v.fade.toFixed(2); });
+  }
   stop(msg, time, wheels, tyre) { // wheels: for each corner 0 waiting, 1 off, 2 stuck, 3 done
     show('stop', msg != null); if (msg == null) return; text('stopmsg', msg); text('stoptime', time != null ? `${time.toFixed(1)} s` : ''); on('stopcar', wheels ? wheels.join('') + tyre : '', () => { const e = $('stopcar'); e.hidden = !wheels; if (wheels) { e.style.setProperty('--tyre', tyre); [...e.children].forEach((i, k) => { i.className = ['', 'off', 'stuck', 'done'][wheels[k]]; }); } });
   }
@@ -26,7 +38,7 @@ export class Hud {
     while (this.dots.length < R.cars.length) { const c = document.createElementNS(NS, 'circle'); $('mapcars').append(c); this.dots.push(c); } while (this.dots.length > R.cars.length) this.dots.pop().remove();
     R.cars.forEach((c, i) => { const d = this.dots[i], mine = c === me; d.setAttribute('cx', c.car.x.toFixed(1)); d.setAttribute('cy', (-c.car.y).toFixed(1)); on('dot' + i, c.team + mine + c.out + R.cars.length, () => { d.setAttribute('r', this.r * (mine ? 1.25 : 0.8)); d.setAttribute('fill', mine ? '#fff' : TEAM_COLOR[c.team] || '#999'); d.style.stroke = mine ? '#e8202a' : '#000'; d.style.display = c.out ? 'none' : ''; }); });
     if (q) return this.quali(q); if (!many || (this.tick = (this.tick + 1) % 15)) return;
-    this.tower(R.order.map((c, i) => ({ code: c.code, team: c.team, me: c === me, out: c.out, tyre: c.car.compound, text: c.out ? 'Out' : c.car.inPit ? 'Pit' : i === 0 ? (R.state === 'race' ? 'Leader' : '') : R.open ? (c.best ? clock(c.best) : '') : R.t < 3 ? '' : c.lap < R.order[0].lap - 1 ? `+${R.order[0].lap - c.lap} laps` : `+${c.gap.toFixed(1)}` })));
+    this.tower(R.order.map((c, i) => ({ code: c.code, team: c.team, me: c === me, out: c.out && c.finish == null, tyre: c.car.compound, text: c.finish != null ? (i === 0 ? 'Finished' : `+${c.gap.toFixed(1)}`) : c.out ? 'Out' : c.car.inPit ? 'Pit' : i === 0 ? (R.state === 'race' ? 'Leader' : '') : R.open ? (c.best ? clock(c.best) : '') : R.t < 3 ? '' : c.lap < R.order[0].lap - 1 ? `+${R.order[0].lap - c.lap} laps` : `+${c.gap.toFixed(1)}` })));
   }
   quali(q) { // times so far, and a line above the cars that would be knocked out
     show('tower', true); show('place', true); text('pos', q.name); text('laps', q.me.time == null ? `Lap ${Math.min(2, q.used + 1)} of 2` : `P${q.place()}`); if ((this.tick = (this.tick + 1) % 15)) return; const best = q.cars[0].time;

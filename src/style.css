@@ -69,6 +69,12 @@ html, body { height: 100%; overflow: hidden; background: #07080b; color: var(--i
 #hud { transition: opacity .25s; }
 #fps { right: 24px; top: 262px; font-size: 13px; padding: 1px 8px; background: var(--panel); border-radius: 4px; } #fps:empty { display: none; }
 
+#power { right: 384px; bottom: 24px; display: flex; align-items: center; gap: 12px; min-width: 232px; min-height: 66px; padding: 8px 14px 12px; background: var(--panel); border-radius: 8px; overflow: hidden; --item: #8a929f; }
+#power svg { width: 38px; height: 38px; fill: none; stroke: var(--item); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; flex: none; } #power div { display: grid; flex: 1; } #power b { font-size: 19px; line-height: 1.2; } #power span { font-size: 13px; color: var(--dim); max-width: 220px; }
+#power kbd { font: 700 16px 'Titillium Web'; color: #0c0e13; background: #f4f5f7; border-radius: 5px; padding: 3px 9px; } #power kbd:empty { display: none; } #power i { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: var(--item); transform-origin: left; transform: scaleX(0); } #power.empty b { color: var(--dim); font-size: 16px; } #power.hurt { box-shadow: inset 0 0 0 2px #ff8a1f; }
+#feed { right: 24px; top: 290px; display: grid; gap: 4px; justify-items: end; list-style: none; padding: 0; } #feed li { padding: 3px 10px; font-size: 15px; font-weight: 600; background: var(--panel); border-radius: 4px; max-width: 320px; } #feed b { color: var(--who, #fff); } #feed .say { background: rgba(244, 245, 247, .94); color: #0c0e13; } #feed .say b { color: #0c0e13; }
+#tags { position: fixed; inset: 0; pointer-events: none; overflow: hidden; } #tags span { position: absolute; left: 0; top: 0; font-size: 15px; font-weight: 700; white-space: nowrap; padding: 1px 9px 1px 8px; border-left: 4px solid var(--team); border-radius: 3px; background: rgba(13, 15, 20, .72); will-change: transform; }
+
 #load { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; gap: 10px; background: #07080b; }
 #load h1 { font-size: 64px; font-weight: 700; }
 #load p { color: var(--dim); font-size: 17px; }
@@ -97,4 +103,4 @@ table { border-collapse: collapse; width: 100%; margin-top: 16px; } tr.gone { op
 .row:hover { filter: brightness(1.12); }
 :focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
 @media (max-width: 1000px) { .grid { grid-template-columns: repeat(var(--cols), minmax(84px, 1fr)); overflow-x: auto; } .who b { font-size: 64px; min-width: 80px; } .who h1 { font-size: 30px; } }
-@media (max-width: 900px) { #dash { width: 250px; } #map { width: 100px; height: 150px; } }
+@media (max-width: 900px) { #dash { width: 250px; } #power { right: 290px; min-width: 150px; } #power span { display: none; } #feed { top: 210px; } #map { width: 100px; height: 150px; } }

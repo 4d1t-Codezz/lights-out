@@ -4,6 +4,7 @@ import { Car } from './car.js';
 import { Driver } from './driver.js';
 import { speedProfile } from './profile.js';
 import { PitVisit, fitTyres } from './pit.js';
+import { PowerUps } from './powerups.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const seeded = (s) => () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
 
@@ -93,7 +94,7 @@ export function touch(a, b, both = true, soft = false) {
   const ca = Math.cos(a.hd), sa = Math.sin(a.hd), cb = Math.cos(b.hd), sb = Math.sin(b.hd), fix = Math.max(0, pen - SLOP) * (both ? 0.5 : 0.35), lim = both ? 0.12 : 0.05, mv = Math.min(fix, lim); a.x -= nx * mv; a.y -= ny * mv; if (both) { b.x += nx * mv; b.y += ny * mv; }
   const V = (c, cs, sn, rx, ry) => [c.u * cs - c.v * sn - c.r * ry, c.u * sn + c.v * cs + c.r * rx], rax = px - a.x, ray = py - a.y, rbx = px - b.x, rby = py - b.y, [avx, avy] = V(a, ca, sa, rax, ray), [bvx, bvy] = V(b, cb, sb, rbx, rby), rvx = bvx - avx, rvy = bvy - avy; let vn = rvx * nx + rvy * ny; if (vn >= 0) return 0; if (!both) vn = Math.max(vn, -12);
   const I = P.yawInertia * (soft ? 4 : 1.5), im = 1 / a.mass + 1 / b.mass, ra = rax * ny - ray * nx, rb = rbx * ny - rby * nx, j = (-(1 + REST) * vn) / (im + (ra * ra + rb * rb) / I), tx = -ny, ty = nx, vt = rvx * tx + rvy * ty, ta = rax * ty - ray * tx, tb = rbx * ty - rby * tx, jt = clamp(-vt / (im + (ta * ta + tb * tb) / I), -MU * j, MU * j), ix = j * nx + jt * tx, iy = j * ny + jt * ty, hard = Math.max(0, -vn - 2.5) * (soft ? 0.004 : 0.014);
-  const push = (c, cs, sn, s, rx, ry) => { c.u += (s * (ix * cs + iy * sn)) / c.mass; c.v += (s * (-ix * sn + iy * cs)) / c.mass; c.r += (s * (rx * iy - ry * ix)) / I; c.damage = Math.min(0.95, c.damage + hard); c.hit = Math.max(c.hit, -vn * 0.7); };
+  const push = (c, cs, sn, s, rx, ry) => { c.u += (s * (ix * cs + iy * sn)) / c.mass; c.v += (s * (-ix * sn + iy * cs)) / c.mass; c.r += (s * (rx * iy - ry * ix)) / I; if (!c.armor) c.damage = Math.min(0.95, c.damage + hard); c.hit = Math.max(c.hit, -vn * 0.7); };
   push(a, ca, sa, -1, rax, ray); if (both) push(b, cb, sb, 1, rbx, rby); return -vn;
 }
 
@@ -111,7 +112,7 @@ export const GRID_GAP = 8;
 const AIDS = { tc: 1, abs: 1, autoGears: true, autoAero: true, steer: 3 }; // the AI's hands and feet
 export class Race {
   // entries: [{ name, team, human?, remote?, skill? }] in grid order
-  constructor(T, lane, entries, { laps = 5, seed = 1, wear = 1, strategy = true, open = false, fuel = null, start = null } = {}) { // open: no lights and no finish, for practice and hot laps
+  constructor(T, lane, entries, { laps = 5, seed = 1, wear = 1, strategy = true, open = false, fuel = null, start = null, power = false, catchUp = false } = {}) { // open: no lights and no finish, for practice and hot laps
     this.T = T; this.lane = lane; this.laps = open ? Infinity : laps; this.open = open; this.fuel0 = fuel ?? Math.min(100, 4 + laps * 1.6); this.rnd = seeded(seed * 7919 + 13); this.t = 0; this.state = 'grid'; this.lights = 0; this.lightT = 0; this.hold = 0.6 + this.rnd() * 2.2; this.events = []; this.seed = seed;
     const bank = (this.bank = bankFor(T, this.fuel0)), boxOf = (team) => Math.max(0, lane.teams.indexOf(team));
     this.cars = entries.map((e, k) => {
@@ -120,19 +121,20 @@ export class Race {
       if (!e.human && !e.remote) { Object.assign(car.assists, AIDS); c.ai = new Racer(T, bank, e.skill ?? 0.96, this.rnd, e); const b = c.ai; b.off = car.loc.d - T.line[car.loc.i]; b.want = car.loc.d; if (strategy && laps >= 4) c.stopLap = Math.max(1, Math.min(laps - 2, Math.round(laps * (0.35 + this.rnd() * 0.3)))); }
       return c;
     });
-    this.me = this.cars.find((c) => c.human) || null; this.order = [...this.cars]; if (open) this.state = 'race';
+    this.me = this.cars.find((c) => c.human) || null; this.order = [...this.cars]; if (open) this.state = 'race'; this.power = power || catchUp ? new PowerUps(this, { items: !!power, catchUp: !!catchUp }) : null;
   }
   startLights(hold) { if (this.state === 'grid') { this.state = 'lights'; this.lightT = 0; if (hold) this.hold = hold; } }
   // the AI drives a human's car: the cool-down lap after the flag, and test runs
   takeWheel(c, skill = 0.85) { const b = (c.pilot = new Racer(this.T, this.bank, skill, this.rnd, { mistakes: 0 })); Object.assign(c.car.assists, AIDS); b.off = c.car.loc.d - this.T.line[c.car.loc.i]; b.want = c.car.loc.d; b.react = 0; }
   // an AI car whose computer left the room is driven here from now on
   adopt(c) { const car = c.car, L = car.loc, keep = [car.damage, car.compound]; c.remote = false; car.reset(L.s, clamp(L.d, 1.2 - L.wr, L.wl - 1.2), car.u); [car.damage, car.compound] = keep; car.lane = this.lane; Object.assign(car.assists, AIDS); c.last = car.lapS; c.net = null; c.visit = null; c.ghosted = 1; c.ai = new Racer(this.T, this.bank, c.skill ?? 0.9, this.rnd, c); c.ai.off = car.loc.d - this.T.line[car.loc.i]; c.ai.want = car.loc.d; c.ai.react = 0; }
+  hand(c) { Object.assign(c, { remote: true, ai: null, visit: null, net: null, from: null }); } // and goes back when that computer turns out to be there after all
   // back to the racing line at walking pace, for a human who is stuck
   recover(c) { const car = c.car, s = car.lapS, v = car.wrecked || car.speed < 15 || car.inPit ? 0 : 15, keep = [car.t, car.soc, car.damage], i = Math.round(s / this.T.step) % this.T.n, W = car.w.map((w) => [w.temp, w.core, w.wear]); car.reset(s, this.T.line[i], v); [car.t, car.soc] = keep; car.damage = this.open ? 0 : Math.min(0.6, keep[2]); car.w.forEach((w, k) => { [w.temp, w.core, w.wear] = W[k]; }); car.pitted = false; c.visit = null; c.ghosted = 2; if (c.pilot) { c.pilot.i = -1; c.pilot.dT = null; c.pilot.off = 0; } }
   emit(type, o = {}) { this.events.push({ type, ...o }); }
   // control: what the human is doing. Returns nothing; read .events afterwards.
   // Steps of at most 1/120 s, so cars never pass into each other at speed and the result hardly depends on the frame rate.
-  update(dt, control) { const n = Math.max(1, Math.ceil(dt * 120 - 0.01)); for (let k = 0; k < n; k++) this.tick(dt / n, control); this.score(dt); }
+  update(dt, control) { const n = Math.max(1, Math.ceil(dt * 120 - 0.01)); for (let k = 0; k < n; k++) this.tick(dt / n, control); this.score(dt); this.power?.step(dt); }
   tick(dt, control) {
     const T = this.T, go = this.state === 'race' || this.state === 'done';
     if (this.state === 'lights') { this.lightT += dt; const n = Math.min(5, Math.floor(this.lightT)); if (n !== this.lights) { this.lights = n; this.emit('light', { n }); } if (this.lightT > 5 + this.hold) { const over = this.lightT - 5 - this.hold; this.lights = 0; this.state = 'race'; this.t = over > 0.2 ? over : 0; /* joined the start late */ this.emit('go'); for (const c of this.cars) c.lapStart = 0; } }

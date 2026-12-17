@@ -8,6 +8,7 @@
 </head>
 <body>
 <canvas id="view"></canvas>
+<div id="tags"></div>
 <div id="hud" hidden>
   <div id="left">
     <section id="times"><h1 id="track"></h1><div class="big" id="lap"></div><div id="delta"></div><dl><dt>Last</dt><dd id="last"></dd><dt>Best</dt><dd id="best"></dd><dt id="refname"></dt><dd id="ref"></dd></dl><div id="sectors"><i></i><i></i><i></i></div></section>
@@ -25,6 +26,8 @@
   <div id="place" hidden><b id="pos"></b><span id="laps"></span></div>
   <div id="lights" hidden><i></i><i></i><i></i><i></i><i></i></div>
   <div id="stop" hidden><span id="stopcar" hidden><i></i><i></i><i></i><i></i></span><span id="stopmsg"></span><b id="stoptime"></b></div>
+  <div id="power" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path id="powericon"/></svg><div><b id="powername"></b><span id="powertip"></span></div><kbd id="powerkey"></kbd><i id="powerbar"></i></div>
+  <ol id="feed"></ol>
   <div id="note"></div><div id="fps"></div>
 </div>
 <div id="load"><h1>LIGHTS OUT</h1><p id="loadmsg">Loading the circuit</p><div><b id="loadbar"></b></div></div>

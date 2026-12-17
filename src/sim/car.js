@@ -21,7 +21,7 @@ export class Car {
   }
   reset(s, d = 0, v = 0) {
     this.track = this.main; this.tow = 0; this.limiter = false;
-    const p = this.track.posAt(s, d); Object.assign(this, { x: p.x, y: p.y, z: p.z, hd: p.hd, u: v, v: 0, r: 0, ax: 0, ay: 0, axS: 0, ayS: 0, gear: v > 5 ? 1 : 1, shiftT: 0, sinceShift: 1, rpm: P.ice.idle, soc: P.ers.store, harvested: 0, deployed: 0, ersKw: 0, aero: 0, aeroWant: false, damage: 0, steer: 0, thr: 0, brk: 0, tcCut: 0, launched: v > 14, odo: 0, t: 0, hit: 0, hitSide: 0, overtake: false, tick: 0, onTrack: true, wrecked: false });
+    const p = this.track.posAt(s, d); Object.assign(this, { x: p.x, y: p.y, z: p.z, hd: p.hd, u: v, v: 0, r: 0, ax: 0, ay: 0, axS: 0, ayS: 0, gear: v > 5 ? 1 : 1, shiftT: 0, sinceShift: 1, rpm: P.ice.idle, soc: P.ers.store, harvested: 0, deployed: 0, ersKw: 0, aero: 0, aeroWant: false, damage: 0, steer: 0, thr: 0, brk: 0, tcCut: 0, launched: v > 14, odo: 0, t: 0, hit: 0, hitSide: 0, overtake: false, tick: 0, pushS: 0, holdS: 0, onTrack: true, wrecked: false });
     for (const w of this.w) { w.om = v / P.wheelRadius; w.kappa = w.alpha = w.slip = 0; w.abs = 1; }
     this.track.locate(this.x, this.y, p.i, this.loc); if (v > 5) while (this.gear < 8 && (v * 3.6) * P.rpmPerKmh[this.gear] > 11000) this.gear++;
   }
@@ -38,7 +38,7 @@ export class Car {
   get mass() { return P.mass + this.fuel; }
   // steering lock that just reaches the front tyres' best angle at this speed; keyboards and pads steer within it
   steerLimit() {
-    const v = Math.max(this.u, 4), A = P.aero.corner, m = this.mass, ay = TY.mu * (G + (0.5 * P.aero.rho * A.cla * this.wing[0] * v * v) / m); const k = Math.min(ay / (v * v), 0.085);
+    const v = Math.max(this.u, 4), A = P.aero.corner, m = this.mass, ay = TY.mu * (G + (0.5 * P.aero.rho * A.cla * this.wing[0] * v * v) / m); const k = Math.min(((this.gripScale || 1) * ay) / (v * v), 0.085);
     return Math.min(P.steerMax, P.wheelbase * k + TY.peakAngleF * 0.92 + Math.max(0, Math.abs(this.v / v) - 0.03)); // and more when catching a slide
   }
   // c: { steer -1..1 (left positive), throttle 0..1, brake 0..1, up, down, aero, overtake, deploy }
@@ -87,7 +87,7 @@ export class Car {
       else if (k > 0) { const kw = k * cap * (1 - this.tcCut); drive += tq(kw, spinning); this.soc = Math.max(0, this.soc - kw * dt / 1000); this.deployed += kw * dt / 1000; this.ersKw = kw; }
       else if (this.thr < 0.05 && this.brk < 0.05 && kmh > 60 && this.soc < P.ers.store) { const kw = P.ers.offThrottle * ease; drive -= tq(kw, spinning); this.soc += kw * dt / 1000; this.harvested += kw * dt / 1000; this.ersKw = -kw; }
     }
-    if (drive > 0) drive *= 1 - this.tcCut; const Tw = (drive * gr * (drive > 0 ? P.driveline : 1)) / 2;
+    if (drive > 0) drive *= (1 - this.tcCut) * (1 - 0.62 * (this.holdS || 0)); const Tw = (drive * gr * (drive > 0 ? P.driveline : 1)) / 2;
     // ---- brakes, with hybrid recovery on the rear axle
     const hold = this.thr < 0.02 && Math.abs(u) < 1.2 ? 0.12 : 0; /* standing on a slope: the brakes hold the car until the throttle is pressed */ const BF = Math.max(this.brk, hold) * P.brake.maxForce * P.wheelRadius, bt = [BF * this.bias / 2, BF * this.bias / 2, BF * (1 - this.bias) / 2, BF * (1 - this.bias) / 2]; const spread = clamp(60 * (W[2].om - W[3].om), -1, 1) * (70 + 0.3 * Math.abs(Tw)); // limited-slip differential
     if (this.brk > 0.03 && kmh > 25 && this.soc < P.ers.store) { const kw = Math.min(P.ers.power, (bt[2] * W[2].om * W[2].abs + bt[3] * W[3].om * W[3].abs) / 1000) * 0.95; if (kw > 0) { this.soc = Math.min(P.ers.store, this.soc + kw * dt / 1000); this.harvested += kw * dt / 1000; this.ersKw = -kw; } }
@@ -110,6 +110,10 @@ export class Car {
     }
     // ---- body
     const along = G * L.slope * m, hx = Math.cos(this.hd), hy = Math.sin(this.hd), sx = L.tx * hx + L.ty * hy, sy = -L.tx * hy + L.ty * hx; Fx -= along * sx; Fy -= along * sy; const dv = drag / Math.max(sp, 0.1); Fx -= dv * u; Fy -= dv * v;
+    if (this.push || this.hold || this.pushS || this.holdS) { // power-ups: a shove or a drag through the centre of the car, so it never upsets the tyres
+      this.pushS = (this.pushS || 0) + clamp((this.push || 0) - (this.pushS || 0), -dt * 14, dt * 14); this.holdS = (this.holdS || 0) + clamp((this.hold || 0) - (this.holdS || 0), -dt * 1.6, dt * 2.4);
+      Fx += m * this.pushS * this.thr * (this.brk < 0.02 ? 1 : 0) * clamp(1.35 - Math.abs(this.ayS) / 14, 0, 1) * clamp((100 - u) / 32, 0, 1) - m * 5.5 * this.holdS * clamp((u - (this.holdTo || 40)) / 14, 0, 1);
+    }
     const ax = Fx / m, ay = Fy / m; this.ax = ax; this.ay = ay; this.u += dt * (ax + v * r); this.v += dt * (ay - u * r); this.r += (dt * (Mz - Math.sign(r) * Math.min(Math.abs(r) * 900, 40) - r * sp * 34)) / P.yawInertia;
     this.x += dt * (this.u * hx - this.v * hy); this.y += dt * (this.u * hy + this.v * hx); this.hd += dt * this.r; this.z = L.z; this.odo += sp * dt; this.fuel = Math.max(0, this.fuel - dt * this.thr * 0.0194);
     if (this.tick % 4 === 0) this.contact();
@@ -136,7 +140,7 @@ export class Car {
       const vx = this.u * c - this.v * s - this.r * ry, vy = this.u * s + this.v * c + this.r * rx, vn = vx * o.nx + vy * o.ny; if (vn >= 0) continue;
       const m = this.mass, rn = rx * o.ny - ry * o.nx, jn = (-(1 + 0.12) * vn) / (1 / m + (rn * rn) / P.yawInertia), tx = -o.ny, ty = o.nx, vt = vx * tx + vy * ty, rt = rx * ty - ry * tx, jt = clamp(-vt / (1 / m + (rt * rt) / P.yawInertia), -0.55 * jn, 0.55 * jn), ix = jn * o.nx + jt * tx, iy = jn * o.ny + jt * ty;
       this.u += (ix * c + iy * s) / m; this.v += (-ix * s + iy * c) / m; this.r += (rx * iy - ry * ix) / P.yawInertia;
-      this.hit = Math.max(this.hit, -vn); this.hitSide = ly; this.damage = Math.min(1, this.damage + Math.max(0, -vn - 1.2) * 0.045 + (sp_(this) > 8 ? 0.0004 : 0)); if (-vn > 17 || this.damage >= 1) this.wrecked = true;
+      this.hit = Math.max(this.hit, -vn); this.hitSide = ly; if (!this.armor) this.damage = Math.min(1, this.damage + Math.max(0, -vn - 1.2) * 0.045 + (sp_(this) > 8 ? 0.0004 : 0)); if (-vn > 17 || this.damage >= 1) this.wrecked = true;
     }
   }
 }

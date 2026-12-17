@@ -55,6 +55,9 @@ export class Sound {
     const n = c.createBufferSource(), nf = c.createBiquadFilter(), ng = c.createGain(), beat = c.createOscillator(), bg = c.createGain(); n.buffer = this.noise; n.loop = true; nf.type = 'bandpass'; nf.frequency.value = 2900; nf.Q.value = 0.9; ng.gain.value = 0.55; beat.type = 'square'; beat.frequency.value = 43; bg.gain.value = 0.45; beat.connect(bg); bg.connect(ng.gain); n.connect(nf); nf.connect(ng); ng.connect(out); n.start(t, Math.random()); n.stop(e + 0.2); beat.start(t); beat.stop(e + 0.2);
   }
   clank(at = 0, vol = 1) { for (const [f, g] of [[620, 0.5], [1480, 0.3], [2350, 0.18]]) this.burst(0.11, f, 9, g * vol, 'bandpass', at); this.burst(0.1, 160, 0.8, 0.5 * vol, 'lowpass', at); } // jack
+  chime(up = true) { (up ? [660, 880, 1320] : [520, 390, 260]).forEach((f, k) => this.beep(f, up ? 0.1 : 0.2, 0.1, k * (up ? 0.06 : 0.11))); }
+  warn() { for (const k of [0, 0.22, 0.44]) this.beep(1150, 0.11, 0.1, k); }
+  whoosh() { this.burst(0.7, 700, 0.6, 0.5); this.burst(0.45, 2200, 0.7, 0.16, 'bandpass', 0.05); }
   thud(at = 0) { this.burst(0.16, 130, 0.8, 0.6, 'lowpass', at); }
   // car: the player's; others: [{ car, dist, pan, speed towards us }], near to far; view: 'cockpit' | 'tcam' | 'chase' | 'tv'
   update(dt, car, others, view, { running, tunnel = 0, crowd = 0.3 } = {}) {
