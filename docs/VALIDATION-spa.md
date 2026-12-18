@@ -79,4 +79,4 @@ Positive means the sim brakes later.
 | 6750 | 104 | 83 | -21 |
 | 7000 | 214 | 234 | +19 |
 
-Peak braking 5.2 g, peak cornering 6.1 g. Battery used 0.0 MJ, recovered 0.0 MJ.
+Peak braking 5.2 g, peak cornering 6.1 g. Battery used 8.3 MJ, recovered 5.7 MJ.

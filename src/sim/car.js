@@ -38,7 +38,7 @@ export class Car {
   get mass() { return P.mass + this.fuel; }
   // steering lock that just reaches the front tyres' best angle at this speed; keyboards and pads steer within it
   steerLimit() {
-    const v = Math.max(this.u, 4), A = P.aero.corner, m = this.mass, ay = TY.mu * (G + (0.5 * P.aero.rho * A.cla * this.wing[0] * v * v) / m); const k = Math.min(((this.gripScale || 1) * ay) / (v * v), 0.085);
+    const v = Math.max(this.u, 4), A = P.aero.corner, m = this.mass, ay = TY.mu * (G + (0.5 * P.aero.rho * A.cla * this.wing[0] * v * v) / m); const k = Math.min(((this.gripScale || 1) * (this.main.grip || 1) * ay) / (v * v), 0.085);
     return Math.min(P.steerMax, P.wheelbase * k + TY.peakAngleF * 0.92 + Math.max(0, Math.abs(this.v / v) - 0.03)); // and more when catching a slide
   }
   // c: { steer -1..1 (left positive), throttle 0..1, brake 0..1, up, down, aero, overtake, deploy }
@@ -96,7 +96,7 @@ export class Car {
     for (let i = 0; i < 4; i++) {
       const w = W[i], S = w.surf, st = w.front; w.steer = st ? this.steer : 0; const vx0 = u - r * w.y, vy0 = v + r * w.x, vx = st ? vx0 * cs + vy0 * sn : vx0, vy = st ? -vx0 * sn + vy0 * cs : vy0;
       const Fz = Math.max(0, w.Fz * (1 + w.bump)), den = Math.max(Math.abs(vx), 3), kap = (w.om * R - vx) / den, tal = -vy / den, pa = st ? TY.peakAngleF : TY.peakAngleR; // sideways slip as a tangent
-      const ls = 1 - TY.loadSens * (Fz / TY.refLoad - 1), grip = ls * S.mu * tempGrip(w.temp) * wearGrip(0.6 * w.wear + 0.1 * (W[0].wear + W[1].wear + W[2].wear + W[3].wear)) * this.rubber * (st ? 1 : TY.rearGrip) * (this.gripScale || 1);
+      const ls = 1 - TY.loadSens * (Fz / TY.refLoad - 1), grip = ls * S.mu * tempGrip(w.temp) * wearGrip(0.6 * w.wear + 0.1 * (W[0].wear + W[1].wear + W[2].wear + W[3].wear)) * this.rubber * (st ? 1 : TY.rearGrip) * (this.gripScale || 1) * (this.main.grip || 1);
       const sx = kap / TY.peakSlip, sy = Math.atan(tal) / pa, s = Math.hypot(sx, sy) + 1e-6, f = (st ? tyreCurve(s) : rearCurve(s)) * grip * Fz, sec = (f * TY.muLong) / (s * TY.peakSlip); let fx = (f * TY.muLong * sx) / s; const fy = (f * TY.mu * sy) / s;
       // wheel spin, solved implicitly so it stays stable at any speed
       const I = st ? P.wheelInertiaF : P.wheelInertiaR + 0.5 * P.engineInertia * gr * gr, gain = (sec * R) / den, I2 = I + dt * gain * R; let TQ = st ? 0 : Tw + (i === 2 ? -spread : spread);

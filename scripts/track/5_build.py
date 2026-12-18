@@ -58,7 +58,7 @@ np.round(T * 100).astype('<i2').tofile(f'{c.out}/terrain.bin')
 r = lambda a, p=3: [round(float(v), p) for v in a]
 kc = {'L': q['kerbL'], 'R': q['kerbR']}; sec = [(s - cfg['finishS']) % L for s in cfg['sectors']]
 json.dump(dict(id=c.id, name=cfg['name'], event=cfg['event'], officialLength=cfg['officialLength'], length=round(L, 2), n=N, step=h, x=r(C[:, 0]), y=r(C[:, 1]), z=r(z), wl=r(wl), wr=r(wr), kerbL=r(kc['L'], 2), kerbR=r(kc['R'], 2), line=r(line),
-    startS=round((cfg['startS'] - cfg['finishS']) % L, 1), slot=dict(s=round((cfg['firstSlot']['s'] - cfg['finishS']) % L, 1), side=cfg['firstSlot']['side']), sectors=r(sec, 1), gantries=cfg.get('gantries', []), modes=cfg.get('straightMode', []), wing=cfg.get('wing', [1, 1]),
+    startS=round((cfg['startS'] - cfg['finishS']) % L, 1), slot=dict(s=round((cfg['firstSlot']['s'] - cfg['finishS']) % L, 1), side=cfg['firstSlot']['side']), sectors=r(sec, 1), gantries=cfg.get('gantries', []), modes=cfg.get('straightMode', []), wing=cfg.get('wing', [1, 1]), grip=cfg.get('grip', 1),
     farZ=round(float(far), 2), walls=[r(P.ravel(), 2) for P in walls], ground=dict(x0=x0, y0=y0, w=gw, h=gh, g=G), terrain=dict(x0=tx0, y0=ty0, w=tw, h=th, g=TG), lat0=c.lat0, lon0=c.lon0, utc=cfg['utcOffset']), open(f'{c.out}/track.json', 'w'), separators=(',', ':'))
 # ---- satellite, cropped to the ground grid at full resolution, plus a wider low-resolution version
 RES = .3; W_, H_ = int((x1 - x0) / RES), int((y1 - y0) / RES); X, Y = np.meshgrid(x0 + (np.arange(W_) + .5) * RES, y1 - (np.arange(H_) + .5) * RES); sx, sy = c.m2px(X, Y)

@@ -6,7 +6,7 @@ c = Circuit(sys.argv[1]); Z = 19; PAD = 250; UA = {'User-Agent': 'track-builder'
 def overpass(q, out):
     if os.path.exists(out): return
     for k in range(12):
-        srv = ['https://overpass-api.de', 'https://overpass.kumi.systems', 'https://overpass.private.coffee'][k % 3]
+        srv = ['https://overpass.private.coffee', 'https://overpass-api.de', 'https://overpass.kumi.systems'][k % 3]
         try:
             d = urllib.request.urlopen(urllib.request.Request(srv + '/api/interpreter', urllib.parse.urlencode({'data': q}).encode(), UA), timeout=200).read()
             if json.loads(d)['elements']: open(out, 'wb').write(d); return
@@ -19,11 +19,13 @@ overpass('[out:json][timeout:180];(' + ''.join(f'{t}[{k}]({bb});' for t, k in [(
 overpass(f'[out:json][timeout:180];(way[building]({bb});way["building:part"]({bb}););out tags geom;', f'{c.raw}/buildings.json')
 n = 2 ** Z; X = lambda l: int((l + 180) / 360 * n); Y = lambda l: int((1 - math.asinh(math.tan(math.radians(l))) / math.pi) / 2 * n)
 tx0, tx1, ty0, ty1 = X(lo(x0)), X(lo(x1)), Y(la(y1)), Y(la(y0)); os.makedirs(f'{c.raw}/tiles', exist_ok=True)
+# "wayback": an older Esri World Imagery release, for a circuit whose current photo is clouded (release numbers: s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json)
+IMG = f"https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/{c.cfg['wayback']}" if c.cfg.get('wayback') else 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile'
 def get(t):
     f = f'{c.raw}/tiles/{Z}_{t[0]}_{t[1]}.jpg'
     for _ in range(5):
         if os.path.exists(f): return f
-        try: open(f, 'wb').write(urllib.request.urlopen(urllib.request.Request(f'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{Z}/{t[1]}/{t[0]}', headers=UA), timeout=30).read())
+        try: open(f, 'wb').write(urllib.request.urlopen(urllib.request.Request(f'{IMG}/{Z}/{t[1]}/{t[0]}', headers=UA), timeout=30).read())
         except Exception: time.sleep(1)
     sys.exit(f'tile failed {t}')
 ts = [(x, y) for x in range(tx0, tx1 + 1) for y in range(ty0, ty1 + 1)]
