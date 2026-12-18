@@ -79,7 +79,17 @@ export function pitBuilding(C) {
   if (C.pitBuilding) return C.pitBuilding; const L = C.lane, n = L.boxes.length, G = L.garages - L.fastLane, at = (s) => { const p = L.posAt(s, G); return [p.x, p.y]; }, a = at(L.boxes[0]), b = at(L.boxes[n - 1]), l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, out = L.right > 0 ? [uy, -ux] : [-uy, ux], gap = l / (n - 1);
   const b0 = C.scenery.buildings.find((q) => q.k === 'pit'), along = [], deep = []; for (let i = 0; i < b0.p.length; i += 2) { const x = b0.p[i] - a[0], y = b0.p[i + 1] - a[1]; along.push(x * ux + y * uy); deep.push(x * out[0] + y * out[1]); }
   const s0 = Math.min(-gap / 2 - 0.4, ...along), s1 = Math.max(l + gap / 2 + 0.4, ...along), D = Math.max(14, ...deep), pt = (s, d) => [a[0] + ux * s + out[0] * d, a[1] + uy * s + out[1] * d], A = pt(s0, 0), B = pt(s1, 0);
-  return (C.pitBuilding = { a: A, b: B, l: s1 - s0, ux, uy, gap, depth: D, ring: [A, B, pt(s1, D), pt(s0, D)] });
+  return (C.pitBuilding = { a: A, b: B, l: s1 - s0, ux, uy, gap, depth: D, ring: [A, B, ...clearOfTrack(C.track, pt, s0, s1, D)] });
+}
+// The back of the pit building as a rectangle can reach the track where it bends round the building's end (Las Vegas, Turn 1), so cut its far corners at an angle, as little as keeps them 3 m outside the barriers.
+function clearOfTrack(T, pt, s0, s1, D0) {
+  const o = {}, ok = (p, q) => { for (let k = 0; k <= 16; k++) { T.wall(p[0] + ((q[0] - p[0]) * k) / 16, p[1] + ((q[1] - p[1]) * k) / 16, o); if (o.d > -3) return false; } return true; };
+  const corner = (end, dir, D, far) => { /* best cut at one end: e is the depth kept at that end, c how far the back edge starts in from it */
+    let best = null; for (let c = 0; c <= (s1 - s0) / 2; c += 4) for (let e = D; e >= 0; e -= 3) { const E = pt(end, e), F = pt(end + dir * c, D), loss = c * (D - e); if (best && loss >= best.loss) continue; if (ok(pt(end, 0), E) && ok(E, F) && ok(F, far)) best = { loss, pts: c || e < D ? [E, F] : [F] }; }
+    return best;
+  };
+  for (let D = D0; D >= 14; D -= 3) { const b = corner(s1, -1, D, pt((s0 + s1) / 2, D)), a = corner(s0, 1, D, pt((s0 + s1) / 2, D)); if (a && b) return [...b.pts, ...a.pts.reverse()]; }
+  return [pt(s1, 14), pt(s0, 14)];
 }
 // Repeated things (trees, tyre walls) swap to a simpler shape once the whole group is `reach` metres away.
 const SWAPS = []; export const simplerFar = (mesh, far, reach) => { SWAPS.push({ mesh, near: mesh.geometry, far, reach }); };

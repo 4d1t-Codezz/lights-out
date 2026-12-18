@@ -3,6 +3,15 @@ import pkg from '../../package.json';
 export const VERSION = pkg.version;
 export const NEWS = [
   {
+    version: '0.7.1',
+    title: 'Las Vegas fixes',
+    items: [
+      ['Turn 1 is clear', 'The corner of the pit building no longer sticks out onto the track at Turn 1 in Las Vegas. It now ends at an angle behind the wall, and the same check trimmed Spa's too.'],
+      ['Lit footbridges', 'The footbridges over the Strip glow from inside at night.'],
+      ['Real race times', 'Each circuit opens at the time its real race is run: Las Vegas at night, Abu Dhabi at dusk, the rest in daylight. A time you pick yourself still sticks for that circuit.'],
+    ],
+  },
+  {
     version: '0.7.0',
     title: 'Las Vegas',
     items: [
