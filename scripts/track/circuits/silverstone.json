@@ -1,0 +1,163 @@
+{
+ "id": "silverstone",
+ "name": "Silverstone Circuit",
+ "event": "British Grand Prix",
+ "osmNames": [],
+ "lat0": 52.0733,
+ "lon0": -1.0147,
+ "qualifyingSession": 11322,
+ "officialLength": 5891,
+ "farRadius": 3600,
+ "utcOffset": 1,
+ "osmWays": [
+  55224167,
+  55224168,
+  169609611,
+  169618240,
+  169618241,
+  169618242,
+  169618245,
+  169730585,
+  169730586,
+  169730587,
+  169730588,
+  169733766,
+  169733768,
+  169733769,
+  169733770,
+  169800222,
+  169800223,
+  169800224,
+  169800225,
+  169800226,
+  169848880,
+  169848881,
+  169848882,
+  169848884,
+  169854842,
+  430075118,
+  3571477
+ ],
+ "edgeStop": 60,
+ "maxHalf": 17.5,
+ "finishS": 3236,
+ "startS": 3345,
+ "firstSlot": {
+  "s": 3342.6,
+  "side": 1
+ },
+ "sectors": [
+  5058,
+  1637
+ ],
+ "barriers": [
+  {
+   "side": -1,
+   "from": 5860,
+   "to": 345,
+   "d": 6.9,
+   "note": "pit wall"
+  }
+ ],
+ "noKerb": [
+  {
+   "side": -1,
+   "from": 5840,
+   "to": 360
+  }
+ ],
+ "gantries": [
+  125,
+  900,
+  1900,
+  2900,
+  3700,
+  4700,
+  5400
+ ],
+ "straightMode": [
+  [
+   5860,
+   340
+  ],
+  [
+   1430,
+   1750
+  ],
+  [
+   4220,
+   4940
+  ]
+ ],
+ "paint": {
+  "kerb": [
+   "#2e2e2c",
+   "#e6e6e2"
+  ],
+  "block": 2.4,
+  "verge": [
+   "#e6e6e2",
+   "#e6e6e2"
+  ],
+  "vergeWidth": 0.5
+ },
+ "pit": {
+  "ways": [
+   227902927
+  ],
+  "half": 3.4,
+  "gore": [
+   5250,
+   665
+  ],
+  "straight": [
+   5875,
+   330
+  ],
+  "wall": -15.4,
+  "fastLane": -19.2,
+  "box": -24.4,
+  "garages": -29.6,
+  "boxes": [
+   0,
+   325
+  ],
+  "limit": [
+   5820,
+   380
+  ],
+  "speed": 80,
+  "teams": [
+   "McLaren",
+   "Mercedes",
+   "Red Bull Racing",
+   "Ferrari",
+   "Williams",
+   "Racing Bulls",
+   "Aston Martin",
+   "Haas F1 Team",
+   "Audi",
+   "Alpine",
+   "Cadillac"
+  ]
+ },
+ "photoTrees": 6000,
+ "wing": [
+  0.88,
+  1
+ ],
+ "hold": [
+  [
+   1500,
+   1760,
+   0.5
+  ],
+  [
+   2950,
+   3700,
+   0
+  ]
+ ],
+ "wayback": 27982,
+ "waybackNote": "Pictures from Esri World Imagery as of 2025-04-24, because the current photo has cloud over Copse to Chapel. That one was taken mid-resurfacing, so the track edges were traced on the current photo and the 2025 one shifted 0.6 m onto it."
+}

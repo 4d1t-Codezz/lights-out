@@ -1,6 +1,6 @@
 # Lights Out
 
-An F1 driving sim with the 2026 cars on five real circuits: Yas Marina, the Circuit of the Americas, Monza, Spa-Francorchamps and the Las Vegas Strip. It runs in a browser or as a desktop app.
+An F1 driving sim with the 2026 cars on six real circuits: Yas Marina, the Circuit of the Americas, Monza, Spa-Francorchamps, the Las Vegas Strip and Silverstone. It runs in a browser or as a desktop app.
 
 ### [Play it in your browser](https://4d1t-codezz.github.io/lights-out/)
 
@@ -13,6 +13,8 @@ The menu needs 26 to 33 MB. About 10 MB more loads while you're in the menu, so 
 ![Spa, the climb through Raidillon](docs/img/spa.jpg)
 
 ![Las Vegas at night, past the Sphere](docs/img/vegas.jpg)
+
+![Silverstone, into Luffield](docs/img/silverstone.jpg)
 ![From the cockpit](docs/img/cockpit.jpg)
 ![Pit stop](docs/img/pit.jpg)
 ![A race with power-ups](docs/img/powerups.jpg)
@@ -27,7 +29,7 @@ The menu needs 26 to 33 MB. About 10 MB more loads while you're in the menu, so 
 - **Online:** open a room, send the link, and race up to 8 people with optional AI cars. Names float over the cars, points and wins add up from race to race, and the whole room can race again or move to another circuit together. If your connection drops or you reload, you get your place back.
 - **Power-ups, if you want them:** on or off for any race, online or against the AI. Drive through a box to pick one up: boost, super grip, shield, quick repair, foam, power cut or safety car. None of them take away steering, braking or grip, so the car still drives like itself.
 - **Practice:** drive as long as you like, with or without traffic.
-- **Four circuits** so far, chosen under Circuit in the menu, each with the kerbs and barriers read off satellite photos and lit as at the real race: afternoon sun, or floodlights in Abu Dhabi.
+- **Six circuits** so far, chosen under Circuit in the menu, each with the kerbs and barriers read off satellite photos and lit at the time of day the real race is run: afternoon sun, twilight in Abu Dhabi, night in Las Vegas.
 - **Any of the 22 drivers and 11 teams**, chosen on a live 3D grid.
 - **Pit stops:** drive in and a crew of 19 changes your tyres (and front wing, if it's broken). Each corner has its own timing, and now and then a wheel nut sticks. Every team has a furnished garage and engineers on the pit wall.
 - **Rear view:** press V for a mirror across the top of the screen.
@@ -76,16 +78,18 @@ Monza was fitted, not predicted: the cars run a smaller wing there (14% less dow
 
 Spa-Francorchamps laps in 104.97 s against a real 104.36 s pole, and tops out at 329 against 333 km/h. Corner speeds miss by 6 km/h on average and braking points by 10 m. The wing level and the battery use on four stretches were set from real telemetry. The two do not match everywhere: the sim is 1.3 s slower in the first sector and 1.0 s quicker in the second.
 
-Las Vegas laps in 93.47 s against a real 93.89 s pole, at night as the real race is run. The car is unchanged from Yas Marina. The satellite photo shows open road junctions, not the race barriers, so five street corners were redrawn along the published circuit outline (bacinger/f1-circuits), and their width between the barriers was set from the real laps. The slow corners are partly a fit. Corner speeds miss by 9 km/h on average and braking points by 18 m.
+Las Vegas laps in 93.83 s against a real 93.89 s pole, at night as the real race is run, and tops out at 341 against 339 km/h. The car is unchanged from Yas Marina, but three things are fitted for the track: a smaller wing, 3% less road grip (the Strip is a cold, smooth street surface that is barely driven on), and where the battery is spent on Koval Lane and the pit straight. The satellite photo shows open road junctions, not the race barriers, so five street corners were redrawn along the published circuit outline (bacinger/f1-circuits), and their width between the barriers was set from the real laps. The slow corners are partly a fit. Corner speeds miss by 2.5 km/h on average and braking points by 13 m.
 
-All the numbers: [Yas Marina](docs/VALIDATION.md), [Austin](docs/VALIDATION-cota.md), [Monza](docs/VALIDATION-monza.md), [Spa](docs/VALIDATION-spa.md), [Las Vegas](docs/VALIDATION-las-vegas.md). The plan: [docs/PLAN.md](docs/PLAN.md).
+Silverstone laps in 88.50 s against a real 88.11 s pole and tops out at 318 against 316 km/h. Copse is taken flat at 281 against 282 km/h. Two things are fitted: a wing with 12% less downforce, and where the battery is saved, because the real cars lift the electric power through Copse and Maggotts and spend it down the Wellington Straight. The fastest change of direction, Becketts, is still 16 km/h too quick, and Village 14 km/h. Corner speeds miss by 5 km/h on average and braking points by 13 m. The current satellite photo has cloud over Copse to Chapel, so the track is drawn on a clear one from April 2025.
+
+All the numbers: [Yas Marina](docs/VALIDATION.md), [Austin](docs/VALIDATION-cota.md), [Monza](docs/VALIDATION-monza.md), [Spa](docs/VALIDATION-spa.md), [Las Vegas](docs/VALIDATION-las-vegas.md), [Silverstone](docs/VALIDATION-silverstone.md). The plan: [docs/PLAN.md](docs/PLAN.md).
 
 ## Credits
 - 2026 car models by [Tyler_Dave](https://sketchfab.com/Tyler_Dave) on Sketchfab, CC BY 4.0. Alpine and Racing Bulls are repainted stand-ins.
 - Telemetry and car positions: [OpenF1](https://openf1.org), CC BY-NC-SA 4.0.
-- Satellite imagery: Esri World Imagery (Esri, Maxar, Earthstar Geographics).
+- Satellite imagery: Esri World Imagery (Esri, Maxar, Earthstar Geographics). Silverstone uses the April 2025 release from the Esri World Imagery Wayback archive, because the current photo has cloud over half the circuit.
 - Buildings, grandstands, trees and track outline: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
-- Las Vegas circuit outline: [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits), MIT. It is the starting shape that the OpenF1 positions were fitted to, and it shows where the street corners turn.
+- Las Vegas and Silverstone circuit outlines: [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits), MIT. At Las Vegas it is the starting shape that the OpenF1 positions were fitted to, and it shows where the street corners turn. At Silverstone it picked out which OpenStreetMap roads make up the Grand Prix lap.
 - Pit crew: X Bot and its animations from Adobe [Mixamo](https://www.mixamo.com), reshaped and recoloured.
 - Textures and skies: [Poly Haven](https://polyhaven.com), CC0. The skies (Kloofendal 48d Partly Cloudy, Qwantani Sunset and Qwantani Dusk 2, all Pure Sky) are packed from about 20 MB to 2 MB each by `scripts/sky.py`: a JPEG, a coarse brightness map, and the sun's pixels kept exactly. The game rebuilds them at full range.
 - Font: [Titillium Web](https://fonts.google.com/specimen/Titillium+Web), SIL Open Font License.

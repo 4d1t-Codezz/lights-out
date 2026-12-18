@@ -3,6 +3,15 @@ import pkg from '../../package.json';
 export const VERSION = pkg.version;
 export const NEWS = [
   {
+    version: '0.8.0',
+    title: 'Silverstone, and Las Vegas revised',
+    items: [
+      ['New circuit: Silverstone', 'The British Grand Prix circuit in the afternoon sun: flat out through Copse, the Maggotts and Becketts swerves, Stowe and Club, with the Wing pit building and its garages. The lap is 88.5 s against the real 88.1 s pole from 2026 qualifying.'],
+      ['Las Vegas revised', 'The slow street corners are no longer taken too fast: the Strip now has a little less grip, as the real cold, smooth street surface does, and a smaller wing. The lap is within 0.1 s of the real pole.'],
+      ['Battery like the real cars', 'At Las Vegas the battery is now spent where the real cars spend it, down Koval Lane and the pit straight, so the top speeds match.'],
+    ],
+  },
+  {
     version: '0.7.1',
     title: 'Las Vegas fixes',
     items: [

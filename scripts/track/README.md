@@ -24,6 +24,8 @@ Options added for Monza and Spa, in the circuit's json:
 - `narrow`: `[side, from, to, full width]` where the edge trace jumped to an outer line on the grass. Always draw the traced edges over the straightened photo before trusting a lap time: a road 5 m too wide gives the racing line a shortcut.
 - `wing`: `[downforce, drag]` relative to the normal wing, for low-downforce circuits.
 - `hold`: `[[from, to, level], ...]` fixes the battery use on a stretch where real telemetry shows it: 1 is full power, 0 is none, negative is charging.
+- `grip`: road grip relative to a normal circuit (Las Vegas 0.97: cold, smooth, little-used street surface). Leave it out unless corner speeds are off at both slow and fast corners.
+- `wayback`: an older Esri World Imagery release number, for a circuit whose current photo is clouded. The list of releases is at `s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json`. Check that the older photo still shows the current layout and surface, and trace the edges on whichever photo shows the white lines best (see the note in `silverstone.json`).
 - `careful`: `[from, to, factor]` lowers the target speed through a corner. Use it last, once the widths are right.
 - `edge`: `[side, [[s, offset], ...]]` sets the edge of the road by hand where painted run-off hides it (Raidillon).
 - `wallPath`: `[side, [[distance from the finish, metres beyond the edge], ...]]` traces the barriers by hand. `kerbs`: `[[side, from, to, width], ...]` lists the kerbs by hand; `paint` gives their 2 or 4 colours and the metres per colour. Both replace what the photo suggests.
