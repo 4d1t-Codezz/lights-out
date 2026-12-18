@@ -102,7 +102,7 @@ async function setTeam(team) { want = team; if (team === myTeam && model) return
 await Promise.all([setTeam(seat().team), sky.set(S.time)]);
 
 // ---------- session
-const input = new Input(), ctl = input.out, cams = new Cameras(camera, T, lane), hud = new Hud(T, lane), sound = new Sound(), ghost = new Ghost(T, pole);
+const input = new Input(), ctl = input.out, cams = new Cameras(camera, T, lane, C.scenery.bridges), hud = new Hud(T, lane), sound = new Sound(), ghost = new Ghost(T, pole);
 const still = { steer: 0, throttle: 0, brake: 0, up: false, down: false, aero: false, overtake: false };
 const show = new Car(T, {}); show.reset(T.slot.s, T.slot.side * 3.3, 0); // the car on the grid behind the menus
 let ses = null, laps = new LapTimer(T), room = null, paused = false, ghostModel = null, ghostGlass = null, starting = false; const ghostCar = new Car(T, {}); cams.set(S.view);

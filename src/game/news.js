@@ -3,6 +3,15 @@ import pkg from '../../package.json';
 export const VERSION = pkg.version;
 export const NEWS = [
   {
+    version: '0.7.0',
+    title: 'Las Vegas',
+    items: [
+      ['New circuit: Las Vegas', 'The Strip Circuit, raced at night as in the real Grand Prix: down Koval Lane, round the Sphere, along Sands Avenue and flat out down the Las Vegas Strip under the footbridges.'],
+      ['Checked against the real lap', 'The simulated lap is 93.5 s against the real 93.9 s pole from 2026 qualifying, with the slow street corners within a few km/h of the real cars.'],
+      ['TV cameras', 'Cameras next to a footbridge now stand below it instead of looking into it.'],
+    ],
+  },
+  {
     version: '0.6.0',
     title: 'Faster and smoother',
     items: [

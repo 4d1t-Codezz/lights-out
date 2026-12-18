@@ -6,14 +6,15 @@ export const inCar = (mode) => mode === 'cockpit' || mode === 'helmet'; // looki
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 // TV cameras: one every 180 m or so, just behind the barrier on the outside of the bend, 5 to 9 m up.
-function trackside(T, lane) {
-  const out = [], o = {}; for (let s = 60; s < T.length - 60; s += 180) {
+function trackside(T, lane, bridges = []) {
+  const out = [], o = {}, low = (s) => bridges.some((b) => Math.abs(((s - b.s + T.length * 1.5) % T.length) - T.length / 2) < 120); /* near a footbridge the camera stands below its deck, or it would see only the bridge */
+  for (let s = 60; s < T.length - 60; s += 180) {
     const i = Math.round(s / T.step) % T.n; let k = 0; for (let q = -20; q <= 20; q++) k += T.k[(i + q + T.n) % T.n]; const side = k > 0 ? -1 : 1; let d = (side > 0 ? T.wl : T.wr)[i]; for (; d < 34; d += 0.5) { const p = T.posAt(s, side * d); T.wall(p.x, p.y, o); if (o.d < 0.3) break; }
-    const p = T.posAt(s, side * (d + 0.6)); out.push({ s, p: new THREE.Vector3(p.x, p.z + 4.6 + ((out.length * 7) % 5), -p.y) });
+    const p = T.posAt(s, side * (d + 0.6)); out.push({ s, p: new THREE.Vector3(p.x, p.z + (low(s) ? 3 : 4.6 + ((out.length * 7) % 5)), -p.y) });
   } return out;
 }
 export class Cameras {
-  constructor(camera, T, lane) { this.spots = trackside(T, lane); this.spot = null; this.angle = 0; this.zoom = 30; this.behind = false; this.aim = new THREE.Vector3(); this.cam = camera; this.mode = 'chase'; this.yaw = null; this.g = 0; this.lat = 0; this.t = 0; this.look = new THREE.Vector3(); this.stop = 0; this.side = 1; }
+  constructor(camera, T, lane, bridges) { this.spots = trackside(T, lane, bridges); this.spot = null; this.angle = 0; this.zoom = 30; this.behind = false; this.aim = new THREE.Vector3(); this.cam = camera; this.mode = 'chase'; this.yaw = null; this.g = 0; this.lat = 0; this.t = 0; this.look = new THREE.Vector3(); this.stop = 0; this.side = 1; }
   set(mode) { this.mode = mode; this.yaw = null; }
   next() { const i = (CAMERAS.findIndex(([k]) => k === this.mode) + 1) % CAMERAS.length; this.set(CAMERAS[i][0]); return CAMERAS[i][1]; }
   // round the car, for the menus. wide: how far back; side: moves the car to the right of the menu

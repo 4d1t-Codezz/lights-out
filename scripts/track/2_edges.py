@@ -27,7 +27,35 @@ for sg, pts in c.cfg.get('edge', []):  # an edge set by hand: [side, [[s, offset
 if c.cfg.get('narrow'):  # stretches [side, from, to, full width] where the trace jumped to an outer line on the grass
     st = np.arange(len(C)) * resample(C, STEP)[1] / len(C)
     for sg, a, b, full in c.cfg['narrow']:
-        m = np.clip(np.minimum(st - a, b - st) / 12, 0, 1); m = m * m * (3 - 2 * m); w, o = (wl, wr) if sg > 0 else (wr, wl); w += m * np.minimum(full - o - w, 0)
+        m = np.clip(np.minimum(st - a, b - st) / 12, 0, 1); m = m * m * (3 - 2 * m)
+        if sg == 0: x = m * np.minimum(full - wl - wr, 0) / 2; wl += x; wr += x; continue  # both sides alike
+        w, o = (wl, wr) if sg > 0 else (wr, wl); w += m * np.minimum(full - o - w, 0)
     _, n = frame(C); C = C + n * ((wl - wr) / 2)[:, None]; wl = wr = (wl + wr) / 2
+def fillet(V, rs):  # a path through corner points, each rounded off at its own radius
+    out = [V[0]]
+    for k in range(1, len(V) - 1):
+        p, K, q = V[k - 1], V[k], V[k + 1]; ta, tb = (K - p) / np.linalg.norm(K - p), (q - K) / np.linalg.norm(q - K); th = np.arccos(np.clip(ta @ tb, -1, 1)); r = rs[k - 1]
+        dk = min(r * np.tan(th / 2), .48 * np.linalg.norm(K - p), .48 * np.linalg.norm(q - K)); r = dk / max(np.tan(th / 2), 1e-6); P, Q = K - ta * dk, K + tb * dk
+        if th < 1e-3: out.append(K); continue
+        m = (P + Q) / 2 - K; O = K + m / np.linalg.norm(m) * r / np.cos(th / 2); a0, a1 = np.arctan2(*(P - O)[::-1]), np.arctan2(*(Q - O)[::-1]); a1 = a0 + (a1 - a0 + np.pi) % (2 * np.pi) - np.pi
+        out += [P, *(O + r * np.c_[np.cos(np.linspace(a0, a1, 30)), np.sin(np.linspace(a0, a1, 30))]), Q]
+    out.append(V[-1]); out = np.array(out); seg = np.hypot(*np.diff(out, axis=0).T); keep = np.r_[True, seg > 1e-6]; out = out[keep]
+    cum = np.r_[0, np.cumsum(np.hypot(*np.diff(out, axis=0).T))]; u = np.linspace(0, cum[-1], max(3, int(cum[-1] / .5))); return np.c_[np.interp(u, cum, out[:, 0]), np.interp(u, cum, out[:, 1])]
+def splice(C, wl, wr, i, j, new, full):
+    run = np.r_[0, np.cumsum(np.hypot(*np.diff(new, axis=0).T))][1:-1]; m = np.clip(np.minimum(run, run[-1] - run) / 20, 0, 1); m = m * m * (3 - 2 * m); near = run < run[-1] / 2  # from the road's own width at each end to the corner's
+    hl, hr = [(1 - m) * np.where(near, w[i], w[j]) + m * full / 2 for w in (wl, wr)]; X = np.vstack([np.c_[C[:i + 1], wl[:i + 1], wr[:i + 1]], np.c_[new[1:-1], hl, hr], np.c_[C[j:], wl[j:], wr[j:]]]); X, _ = resample(X, STEP)
+    a = i * STEP; e = a + np.hypot(*np.diff(new, axis=0).T).sum(); st = np.arange(len(X)) * STEP; ramp = np.clip(np.minimum(st - a + 15, e + 15 - st) / 15, 0, 1)
+    return X[:, :2], X[:, 2] + ramp * (np.minimum(X[:, 2], full / 2) - X[:, 2]), X[:, 3] + ramp * (np.minimum(X[:, 3], full / 2) - X[:, 3])
+for a, b, full, vias in sorted(c.cfg.get('via', []), reverse=True):  # corners redrawn through given points [from, to, full width, [[x, y, radius], ...]], where the photo shows only an open junction
+    i, j = int(a / STEP), int(b / STEP); V = np.array([C[i], *[v[:2] for v in vias], C[j]], float); C, wl, wr = splice(C, wl, wr, i, j, fillet(V, [v[2] for v in vias]), full)
+    print(f'corner {a:.0f}-{b:.0f} redrawn through {len(vias)} points')
+for a, b, r, full in sorted(c.cfg.get('square', []), reverse=True):  # street corners [from, to, radius, full width]: the photo shows an open junction, the race has barriers. Both roads run straight to where they meet, rounded off at the given radius
+    st = np.arange(len(C)) * STEP; t, _ = frame(C); i, j = int(a / STEP), int(b / STEP); A, B, ta, tb = C[i], C[j], t[i], t[j]
+    u, v = np.linalg.solve(np.c_[ta, -tb], B - A); K = A + u * ta; th = np.arccos(np.clip(ta @ tb, -1, 1)); dk = r * np.tan(th / 2); P, Q = K - ta * dk, K + tb * dk
+    m = (P + Q) / 2 - K; O = K + m / np.linalg.norm(m) * r / np.cos(th / 2); a0, a1 = np.arctan2(*(P - O)[::-1]), np.arctan2(*(Q - O)[::-1]); a1 = a0 + (a1 - a0 + np.pi) % (2 * np.pi) - np.pi
+    arc = O + r * np.c_[np.cos(np.linspace(a0, a1, 40)), np.sin(np.linspace(a0, a1, 40))]
+    leg = lambda X, Y: X + np.linspace(0, 1, max(2, int(np.linalg.norm(Y - X) / .5)))[:, None] * (Y - X)
+    new = np.vstack([A[None], leg(A, P)[1:], arc[1:-1], leg(Q, B)[:-1], B[None]]); C, wl, wr = splice(C, wl, wr, i, j, new, full)
+    print(f'square corner {a:.0f}-{b:.0f}: turn {np.degrees(th):.0f} deg, legs {u:.0f} / {v:.0f} m')
 print(f'length {resample(C, STEP)[1]:.0f} m (official {c.cfg["officialLength"]}), mean width {(wl + wr).mean():.1f} m, unclear line {(ql < 15).mean() * 100:.1f}% / {(qr < 15).mean() * 100:.1f}%')
 np.savez(f'{c.raw}/edges.npz', C=C, wl=wl, wr=wr)

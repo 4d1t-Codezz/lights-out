@@ -1,6 +1,6 @@
 # Lights Out
 
-An F1 driving sim with the 2026 cars on four real circuits: Yas Marina, the Circuit of the Americas, Monza and Spa-Francorchamps. It runs in a browser or as a desktop app.
+An F1 driving sim with the 2026 cars on five real circuits: Yas Marina, the Circuit of the Americas, Monza, Spa-Francorchamps and the Las Vegas Strip. It runs in a browser or as a desktop app.
 
 ### [Play it in your browser](https://4d1t-codezz.github.io/lights-out/)
 
@@ -11,6 +11,8 @@ The menu needs 26 to 33 MB. About 10 MB more loads while you're in the menu, so 
 ![Monza, the start](docs/img/monza.jpg)
 
 ![Spa, the climb through Raidillon](docs/img/spa.jpg)
+
+![Las Vegas at night, past the Sphere](docs/img/vegas.jpg)
 ![From the cockpit](docs/img/cockpit.jpg)
 ![Pit stop](docs/img/pit.jpg)
 ![A race with power-ups](docs/img/powerups.jpg)
@@ -74,13 +76,16 @@ Monza was fitted, not predicted: the cars run a smaller wing there (14% less dow
 
 Spa-Francorchamps laps in 104.97 s against a real 104.36 s pole, and tops out at 329 against 333 km/h. Corner speeds miss by 6 km/h on average and braking points by 10 m. The wing level and the battery use on four stretches were set from real telemetry. The two do not match everywhere: the sim is 1.3 s slower in the first sector and 1.0 s quicker in the second.
 
-All the numbers: [Yas Marina](docs/VALIDATION.md), [Austin](docs/VALIDATION-cota.md), [Monza](docs/VALIDATION-monza.md), [Spa](docs/VALIDATION-spa.md). The plan: [docs/PLAN.md](docs/PLAN.md).
+Las Vegas laps in 93.47 s against a real 93.89 s pole, at night as the real race is run. The car is unchanged from Yas Marina. The satellite photo shows open road junctions, not the race barriers, so five street corners were redrawn along the published circuit outline (bacinger/f1-circuits), and their width between the barriers was set from the real laps. The slow corners are partly a fit. Corner speeds miss by 9 km/h on average and braking points by 18 m.
+
+All the numbers: [Yas Marina](docs/VALIDATION.md), [Austin](docs/VALIDATION-cota.md), [Monza](docs/VALIDATION-monza.md), [Spa](docs/VALIDATION-spa.md), [Las Vegas](docs/VALIDATION-las-vegas.md). The plan: [docs/PLAN.md](docs/PLAN.md).
 
 ## Credits
 - 2026 car models by [Tyler_Dave](https://sketchfab.com/Tyler_Dave) on Sketchfab, CC BY 4.0. Alpine and Racing Bulls are repainted stand-ins.
 - Telemetry and car positions: [OpenF1](https://openf1.org), CC BY-NC-SA 4.0.
 - Satellite imagery: Esri World Imagery (Esri, Maxar, Earthstar Geographics).
 - Buildings, grandstands, trees and track outline: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
+- Las Vegas circuit outline: [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits), MIT. It is the starting shape that the OpenF1 positions were fitted to, and it shows where the street corners turn.
 - Pit crew: X Bot and its animations from Adobe [Mixamo](https://www.mixamo.com), reshaped and recoloured.
 - Textures and skies: [Poly Haven](https://polyhaven.com), CC0. The skies (Kloofendal 48d Partly Cloudy, Qwantani Sunset and Qwantani Dusk 2, all Pure Sky) are packed from about 20 MB to 2 MB each by `scripts/sky.py`: a JPEG, a coarse brightness map, and the sun's pixels kept exactly. The game rebuilds them at full range.
 - Font: [Titillium Web](https://fonts.google.com/specimen/Titillium+Web), SIL Open Font License.

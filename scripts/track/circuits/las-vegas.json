@@ -1,0 +1,253 @@
+{
+ "id": "las-vegas",
+ "name": "Las Vegas Strip Circuit",
+ "event": "Las Vegas Grand Prix",
+ "osmNames": [
+  "Las Vegas Strip Circuit"
+ ],
+ "lat0": 36.1164,
+ "lon0": -115.1657,
+ "qualifyingSession": 11416,
+ "officialLength": 6201,
+ "farRadius": 4200,
+ "utcOffset": -8,
+ "osmWays": [
+  1
+ ],
+ "edgeStop": 0,
+ "maxHalf": 14,
+ "finishS": 6187.2,
+ "startS": 76.0,
+ "firstSlot": {
+  "s": 74.0,
+  "side": 1
+ },
+ "sectors": [
+  1677.8,
+  3413.6
+ ],
+ "gantries": [
+  105,
+  1400,
+  2700,
+  3700,
+  4600,
+  5600
+ ],
+ "straightMode": [
+  [
+   5350,
+   220
+  ],
+  [
+   640,
+   1340
+  ],
+  [
+   3300,
+   4880
+  ]
+ ],
+ "narrow": [
+  [
+   1,
+   5550,
+   5950,
+   18
+  ]
+ ],
+ "barriers": [
+  {
+   "side": 1,
+   "from": 5120,
+   "to": 150,
+   "d": 1.6,
+   "note": "street wall"
+  },
+  {
+   "side": 1,
+   "from": 360,
+   "to": 1420,
+   "d": 1.6,
+   "note": "street wall"
+  },
+  {
+   "side": 1,
+   "from": 1600,
+   "to": 1960,
+   "d": 1.6,
+   "note": "street wall"
+  },
+  {
+   "side": 1,
+   "from": 2120,
+   "to": 3050,
+   "d": 1.6,
+   "note": "street wall"
+  },
+  {
+   "side": 1,
+   "from": 3260,
+   "to": 4900,
+   "d": 1.6,
+   "note": "street wall"
+  },
+  {
+   "side": -1,
+   "from": 5120,
+   "to": 150,
+   "d": 1.6,
+   "note": "street wall"
+  },
+  {
+   "side": -1,
+   "from": 360,
+   "to": 1420,
+   "d": 1.6,
+   "note": "street wall"
+  },
+  {
+   "side": -1,
+   "from": 1600,
+   "to": 1960,
+   "d": 1.6,
+   "note": "street wall"
+  },
+  {
+   "side": -1,
+   "from": 2120,
+   "to": 3050,
+   "d": 1.6,
+   "note": "street wall"
+  },
+  {
+   "side": -1,
+   "from": 3260,
+   "to": 4900,
+   "d": 1.6,
+   "note": "street wall"
+  }
+ ],
+ "paint": {
+  "kerb": [
+   "#b8342b",
+   "#e8e8e4"
+  ],
+  "block": 2.0,
+  "verge": [
+   "#5d5c59",
+   "#5d5c59"
+  ],
+  "vergeWidth": 0.6
+ },
+ "pit": {
+  "ways": [
+   1223479152
+  ],
+  "half": 3.4,
+  "gore": [
+   6045,
+   340
+  ],
+  "straight": [
+   6170,
+   295
+  ],
+  "wall": 9.4,
+  "fastLane": 13.0,
+  "box": 19.0,
+  "garages": 26.5,
+  "boxes": [
+   5,
+   270
+  ],
+  "limit": [
+   6080,
+   320
+  ],
+  "speed": 80,
+  "teams": [
+   "McLaren",
+   "Mercedes",
+   "Red Bull Racing",
+   "Ferrari",
+   "Williams",
+   "Racing Bulls",
+   "Aston Martin",
+   "Haas F1 Team",
+   "Audi",
+   "Alpine",
+   "Cadillac"
+  ]
+ },
+ "square": [
+  [
+   1450,
+   1620,
+   12,
+   14
+  ],
+  [
+   3125,
+   3275,
+   5,
+   10.5
+  ]
+ ],
+ "via": [
+  [
+   1960,
+   2257,
+   13,
+   [
+    [
+     503,
+     493,
+     10
+    ],
+    [
+     449,
+     500,
+     12
+    ],
+    [
+     449,
+     548,
+     30
+    ],
+    [
+     489,
+     621,
+     15
+    ],
+    [
+     481,
+     646,
+     15
+    ]
+   ]
+  ],
+  [
+   5020,
+   5300,
+   13,
+   [
+    [
+     -671,
+     -877,
+     10
+    ],
+    [
+     -631,
+     -880,
+     30
+    ],
+    [
+     -592,
+     -920,
+     35
+    ]
+   ]
+  ]
+ ]
+}

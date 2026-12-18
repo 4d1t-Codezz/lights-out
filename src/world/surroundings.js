@@ -162,7 +162,7 @@ function buildings(C, flood) {
   const g = new THREE.Group(), B = STYLES.map(() => ({ p: [], uv: [], c: [] })), pit = { p: [], uv: [] }, roof = { near: { p: [], uv: [] }, far: { p: [], uv: [] } };
   const col = new THREE.Color(), G = C.json.ground, F = C.scenery.far; let front = null;
   for (const b of C.scenery.buildings) {
-    if (b.k === 'shell') continue;
+    if (b.k === 'shell' || b.name === 'Sphere') continue; /* the Sphere in Las Vegas is drawn as a ball by sphere() */
     const own = b.k === 'pit' ? pitBuilding(C) : null, n = own ? 4 : b.p.length / 2, P = own ? own.ring : []; let a2 = 0; if (!own) for (let i = 0; i < n; i++) P.push([b.p[2 * i], b.p[2 * i + 1]]);
     P.forEach(([x, y], i) => { const [u, v] = P[(i + 1) % n]; a2 += x * v - u * y; }); const R = a2 > 0 ? P : P.slice().reverse();
     const g0 = C.groundZ(P[0][0], P[0][1]), L = C.lane, z = b.k === 'pit' ? Math.max(g0, ...[...L.boxes].map((s) => L.z[Math.round(s)] - 0.02)) : g0, base = b.b || 0, y0 = (b.k === 'pit' ? g0 : z) + base - (base ? 0 : 1), y1 = z + Math.max(b.h, base + 2.5), hash = Math.abs(Math.round(P[0][0] * 7 + P[0][1] * 3)), st = b.h > 25 ? (hash % 4 ? 0 : 2) : b.k ? 1 : hash % 3;
@@ -186,6 +186,19 @@ function buildings(C, flood) {
   const sail = sailMaterial(); if (front) g.add(canopy(front, 24, 1.5, sail));
   for (const k of ['near', 'far']) { const t = loadTexture(C.dir + (k === 'near' ? 'sat.jpg' : 'far.jpg'), { srgb: true, wrap: false, preview: C.dir + (k === 'near' ? 'sat_s.jpg' : 'far_s.jpg') }); /* the same pictures as the ground, loaded once */ add(roof[k], flooded(new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, side: THREE.DoubleSide }), flood, 0.12), k === 'near'); }
   return { group: g, mats, pitMat, sail };
+}
+
+// ---------- the Sphere in Las Vegas: a ball 157 m across and 112 m tall, its whole skin a screen made of LEDs
+function sphere(C) {
+  const b = C.scenery.buildings.find((q) => q.name === 'Sphere'); if (!b) return null;
+  let x = 0, y = 0, n = b.p.length / 2, r = 0; for (let i = 0; i < n; i++) { x += b.p[2 * i] / n; y += b.p[2 * i + 1] / n; } for (let i = 0; i < n; i++) r = Math.max(r, Math.hypot(b.p[2 * i] - x, b.p[2 * i + 1] - y));
+  const skin = canvasTexture(1024, 512, (c, w) => { /* a slow wash of colour seen through the grid of LED pucks */
+    const h = 512, g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#0b1a4a'); g.addColorStop(0.35, '#2a5bd7'); g.addColorStop(0.55, '#b13fd0'); g.addColorStop(0.75, '#ff8a3d'); g.addColorStop(1, '#3a0f2a'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    for (let k = 0; k < 9; k++) { const cx = (k + 0.5) * w / 9, rg = c.createRadialGradient(cx, h * 0.45, 4, cx, h * 0.45, 70); rg.addColorStop(0, 'rgba(255,255,255,0.55)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = rg; c.fillRect(cx - 80, h * 0.45 - 80, 160, 160); }
+    c.fillStyle = 'rgba(0,0,0,0.55)'; for (let i = 0; i < w; i += 4) c.fillRect(i, 0, 1.5, h); for (let j = 0; j < h; j += 4) c.fillRect(0, j, w, 1.5);
+  }, { wrap: true });
+  const R = Math.max(r, 70), mat = new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.55, metalness: 0.3, emissive: 0xffffff, emissiveMap: skin, emissiveIntensity: 0.3 }), m = new THREE.Mesh(new THREE.SphereGeometry(R, 96, 64), mat);
+  m.position.set(x, C.groundZ(x, y) + (b.h || 112) - R, -y); m.castShadow = m.receiveShadow = true; return { mesh: m, mat, skin };
 }
 
 // ---------- the hotel: two towers under a steel grid that changes colour at night, joined over the track
@@ -278,12 +291,13 @@ function marina(C) {
 }
 
 export function buildSurroundings(C, flood) {
-  const g = new THREE.Group(), st = grandstands(C, flood), bl = buildings(C, flood), ho = hotel(C), ma = marina(C), woods = PLACE.trees === 'oak' ? oaks(C, flood) : palms(C, flood); g.add(st.group, bl.group, bridges(C, flood), woods); if (PLACE.sea) g.add(ma.group); if (ho) g.add(ho.group);
+  const g = new THREE.Group(), st = grandstands(C, flood), bl = buildings(C, flood), ho = hotel(C), sp = sphere(C), ma = marina(C), woods = PLACE.trees === 'oak' ? oaks(C, flood) : palms(C, flood); g.add(st.group, bl.group, bridges(C, flood), woods); if (PLACE.sea) g.add(ma.group); if (ho) g.add(ho.group); if (sp) g.add(sp.mesh);
   return { group: g, update(time, night, cam, car) {
     st.time.value = time; ma.time.value = time; if (st.chunks[0]) st.chunks[0].material.userData.uniforms.uFocus.value.copy(car);
     swapShapes(cam); for (const c of st.chunks) { const d = c.center.distanceTo(cam) - c.radius; c.setDetail(d < 20 ? 0 : d < 110 ? 1 : d < 240 ? 2 : 3); }
     for (const m of bl.mats) { m.emissiveIntensity = 0.75 * night; m.color.setScalar(0.8 - 0.35 * night); }
     bl.pitMat.emissiveIntensity = 0.25 + 0.5 * night; bl.sail.emissiveIntensity = st.sail.emissiveIntensity = 0.2 * night; ma.glass.emissiveIntensity = 0.6 * night;
+    if (sp) { sp.mat.emissiveIntensity = 0.35 + 1.5 * night; sp.skin.offset.x = (time * 0.004) % 1; }
     if (ho) { ho.shell.emissive.setHSL((0.72 + time * 0.012) % 1, 0.85, 0.5); ho.shell.emissiveIntensity = 0.15 + 1.3 * night; ho.body.emissiveIntensity = 0.7 * night; }
   } };
 }
