@@ -4,24 +4,50 @@ import { KeyPedals } from '../sim/keys.js';
 const HOLD = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', ShiftLeft: 'overtake', ShiftRight: 'overtake', KeyB: 'back' };
 const TAP = { KeyE: 'up', KeyQ: 'down', Space: 'aero', KeyR: 'reset', KeyC: 'camera', KeyV: 'rear', KeyT: 'time', KeyH: 'hud', KeyM: 'mute', KeyP: 'pit', KeyN: 'tyre', Escape: 'menu', Digit1: 'tc', Digit2: 'abs', Digit3: 'autoGears', Digit4: 'line', Digit5: 'steer', Digit6: 'autoAero', KeyF: 'use', Digit7: 'say0', Digit8: 'say1', Digit9: 'say2', Digit0: 'say3' };
 // X, Y, LB, RB, Back, Start, the two stick clicks, D-pad down, D-pad left, D-pad right, D-pad up. A is held for overtake, B to look back.
-const PAD = { 2: 'aero', 3: 'camera', 4: 'down', 5: 'up', 8: 'reset', 9: 'menu', 10: 'use', 11: 'use', 12: 'hud', 13: 'pit', 14: 'rear', 15: 'tyre' };
+const PAD = { 0: 'overtake', 1: 'back', 2: 'aero', 3: 'camera', 4: 'down', 5: 'up', 8: 'reset', 9: 'menu', 10: 'use', 11: 'mute', 12: 'hud', 13: 'pit', 14: 'rear', 15: 'tyre' };
 const NAV = { 12: 'up', 13: 'down', 14: 'left', 15: 'right', 0: 'ok', 1: 'back', 9: 'start' };
 const deadzone = (v, d) => (Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d)), clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const tidy = (id) => id.replace(/\s*\((?:STANDARD GAMEPAD|Vendor).*$/i, '').trim() || 'Controller';
 
+const defaults = { keys: { ...HOLD, ...TAP }, pad: PAD };
+const storage = 'lights-out-controls-v1';
 export class Input {
+  resetBindings(device) {
+    this.bindings[device] = structuredClone(defaults[device]);
+    this.saveBindings();
+  }
+  saveBindings() {
+    try { localStorage.setItem(storage, JSON.stringify(this.bindings)); } catch { /* private mode */ }
+  }
+  swap(device, old, next) {
+    const map = this.bindings[device], other = map[next];
+    if (device === 'pad' && !other) return;
+    map[next] = map[old];
+    if (other) map[old] = other;
+    else if (old !== next) delete map[old];
+    this.saveBindings();
+  }
+  button(action) { return Object.keys(this.bindings.pad).find(k => this.bindings.pad[k] === action); }
+  key(action) { return Object.keys(this.bindings.keys).find(k => this.bindings.keys[k] === action); }
+
   constructor() {
+    this.bindings = structuredClone(defaults);
+    try {
+      const saved = JSON.parse(localStorage.getItem(storage));
+      if (saved && ['keys','pad'].every(k => Object.values(saved[k]).sort().join() === Object.values(defaults[k]).sort().join()))
+        this.bindings = saved;
+    } catch { /* use defaults */ }
     this.k = {}; this.pedals = new KeyPedals(); this.taps = []; this.navs = []; this.prev = {}; this.seen = new Map(); this.device = 'keyboard'; this.locked = false; this.lookBack = false; this.onPad = null; this.rumbleOn = true; this.rT = 0; this.active = null; this.navT = 0; this.navDir = null; this.calib = null;
     try { this.wheels = JSON.parse(localStorage.getItem('lights-out-wheels') || '{}'); } catch { this.wheels = {}; }
     this.out = { steer: 0, throttle: 0, brake: 0, up: false, down: false, aero: false, overtake: false };
     addEventListener('keydown', (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return; const a = HOLD[e.code], t = TAP[e.code]; if (!a && !t) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return; const action = this.bindings.keys[e.code], a = Object.values(HOLD).includes(action) && action, t = !a && action; if (!a && !t) return;
       if (this.locked) return; // the menu handles its own keys
-      e.preventDefault(); if (a) { this.k[a] = true; this.device = 'keyboard'; } if (t && !e.repeat) this.taps.push(t);
+      e.preventDefault(); if (a) { this.k[a] = true; this.device = 'keyboard'; } if (t && !e.repeat) { this.taps.push(t); this.device = 'keyboard'; }
     });
-    addEventListener('keyup', (e) => { if (e.key === 'Meta') this.k = {}; /* a Mac never reports keys let go while Cmd is down, which would leave the throttle stuck */ const a = HOLD[e.code]; if (a) this.k[a] = false; });
+    addEventListener('keyup', (e) => { if (e.key === 'Meta') this.k = {}; /* a Mac never reports keys let go while Cmd is down, which would leave the throttle stuck */ const a = this.bindings.keys[e.code]; if (a) this.k[a] = false; });
     addEventListener('gamepadconnected', (e) => { this.seen.set(e.gamepad.index, performance.now()); this.onPad?.(true, this.nameOf(e.gamepad), e.gamepad.mapping !== 'standard' && !this.wheels[e.gamepad.id]); });
-    addEventListener('gamepaddisconnected', (e) => { this.seen.delete(e.gamepad.index); if (this.active === e.gamepad.index) { this.active = null; if (this.device !== 'keyboard') { this.device = 'keyboard'; this.onPad?.(false, this.nameOf(e.gamepad)); } } });
+    addEventListener('gamepaddisconnected', (e) => { this.seen.delete(e.gamepad.index); delete this.prev[e.gamepad.index]; if (this.active === e.gamepad.index) { this.active = null; if (this.device !== 'keyboard') { this.device = 'keyboard'; this.onPad?.(false, this.nameOf(e.gamepad)); } } });
     const clear = () => { this.k = {}; }; addEventListener('blur', clear); document.addEventListener('visibilitychange', clear);
   }
   nameOf(p) { return /xbox|xinput|045e/i.test(p.id) ? 'Xbox controller' : /dualsense|054c.*0ce6/i.test(p.id) ? 'DualSense controller' : /dualshock|wireless controller|054c/i.test(p.id) ? 'PlayStation controller' : tidy(p.id); }
@@ -45,9 +71,13 @@ export class Input {
   update(dt, kmh, slip = 0) {
     const o = this.out, p = this.pad(), K = this.pedals.update(dt, this.k, kmh, slip); let steer = K.steer, gas = K.throttle, brake = K.brake, boost = !!this.k.overtake, back = !!this.k.back;
     if (p) {
-      const std = p.mapping === 'standard', [s, g, b] = this.read(p), was = this.prev[p.index]; if (std) { boost ||= !!p.buttons[0]?.pressed; back ||= !!p.buttons[1]?.pressed; }
+      const std = p.mapping === 'standard', [s, g, b] = this.read(p), was = this.prev[p.index]; if (std) { boost ||= !!p.buttons[this.button('overtake')]?.pressed; back ||= !!p.buttons[this.button('back')]?.pressed; }
       if (Math.abs(s) > 0.1 || g > 0.1 || b > 0.1) this.device = std ? 'gamepad' : 'wheel'; if (this.device !== 'keyboard') { steer = s; gas = g; brake = b; }
-      p.buttons.forEach((q, i) => { if (q.pressed && !was.b[i]) { if (this.locked) { if (NAV[i]) this.navs.push(NAV[i]); if (i < 4 || i > 11) this.device = std ? 'gamepad' : 'wheel'; } else if (std && PAD[i]) this.taps.push(PAD[i]); else if (!std && (i === 4 || i === 5)) this.taps.push(i === 4 ? 'up' : 'down'); } was.b[i] = q.pressed; });
+      p.buttons.forEach((q, i) => { if (q.pressed && !was.b[i]) { if (this.locked) { if (NAV[i]) this.navs.push(NAV[i]); if (i < 4 || i > 11) this.device = std ? 'gamepad' : 'wheel'; } else if (std && this.bindings.pad[i]) {
+        this.device = 'gamepad';
+        const action = this.bindings.pad[i];
+        if (action !== 'overtake' && action !== 'back') this.taps.push(action);
+      } else if (!std && (i === 4 || i === 5)) this.taps.push(i === 4 ? 'up' : 'down'); } was.b[i] = q.pressed; });
       if (this.locked) this.stick(dt, p); if (this.calib) this.calibrate(p);
     }
     o.steer = steer; o.throttle = gas; o.brake = brake; o.overtake = boost; o.keys = this.device === 'keyboard'; this.lookBack = back; return o;

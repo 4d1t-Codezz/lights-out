@@ -21,7 +21,7 @@ export async function picture(blob, flip = true) {
   if (bitmaps) return { img: await createImageBitmap(blob, { imageOrientation: flip ? 'flipY' : 'from-image', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), flipped: true };
   const img = new Image(), url = URL.createObjectURL(blob); img.src = url; try { await img.decode(); } finally { URL.revokeObjectURL(url); } return { img, flipped: false };
 }
-const textures = new Map(), web = /^https?:/.test(location.protocol);
+const textures = new Map(), web = /^https?:/.test(globalThis.location?.protocol);
 // preview: on the web a small copy comes first, and the full picture replaces it when it arrives (sharp() waits for that)
 export function loadTexture(url, { srgb = false, wrap = true, preview = null } = {}) {
   const key = `${url} ${srgb} ${wrap}`; if (textures.has(key)) return textures.get(key);

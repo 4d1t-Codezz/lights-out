@@ -3,6 +3,16 @@ import pkg from '../../package.json';
 export const VERSION = pkg.version;
 export const NEWS = [
   {
+    version: '0.9.0', title: 'Wheel to wheel',
+    items: [
+      ['More room at Silverstone', 'New barrier lines open up grass, gravel and paved escapes. Runoff surfaces have changed at all six tracks.'],
+      ['Closer racing', 'Rivals commit to a passing side and hold their lane when you draw alongside.'],
+      ['Watch your wings', 'The car diagram tracks both wings and sidepods. Front damage makes the car run wide. Pit for repairs.'],
+      ['Know your tyres', 'Each wheel shows life and temperature. Sidewall colours follow the fitted compound.'],
+      ['Make it yours', 'Open Controls to test a controller or change bindings. Toggle the mirror with V or D-pad left by default.'],
+    ],
+  },
+  {
     version: '0.8.0',
     title: 'Silverstone, and Las Vegas revised',
     items: [

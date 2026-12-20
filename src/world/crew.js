@@ -1,3 +1,4 @@
+import { compoundLook } from './car-models.js';
 // People: the pit crew that runs out, changes four wheels and walks back, and the bodies used for everyone in the garages.
 // The character is the Mixamo "X Bot" with its idle, walk and run; every working pose is worked out live from where the hands and feet need to be.
 import * as THREE from 'three';
@@ -5,7 +6,6 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { STOP } from '../sim/pit.js';
-import { COMPOUNDS } from '../sim/params.js';
 import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
 import { patch, canvasTexture, grab } from './util.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, t) => a + (b - a) * t, ease = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -159,7 +159,7 @@ export class Crew {
     const u = c.model.userData, piv = u.pivots; this.hub = {}; this.wheels = {};
     for (const k of KEYS) {
       const o = piv[k], old = new THREE.Group(), neu = new THREE.Group(); this.hub[k] = { x: o.position.x, y: o.userData.y, z: o.position.z }; old.add(o.children[0].clone()); neu.add(o.children[0].clone());
-      neu.traverse((m) => { if (m.isMesh && m.geometry.type === 'RingGeometry') m.material = new THREE.MeshStandardMaterial({ color: COMPOUNDS[c.visit?.next || 'M'].color, roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); }); old.visible = false; this.group.add(old, neu); this.wheels[k] = { old, neu };
+      neu.traverse((m) => { if (m.isMesh && m.material.userData.wheel) m.material = compoundLook(m.material, c.visit?.next || 'M'); }); old.visible = false; this.group.add(old, neu); this.wheels[k] = { old, neu };
     }
     this.nose = u.box.max.x; this.tail = u.box.min.x;
     this.people.forEach((p, i) => { const q = this.garage(i, 2.5); p.put(q.x, q.y, q.z, box.face); p.wait = 0.15 + ((i * 0.61) % 1) * 1.3; p.leave = 0.5 + ((i * 0.83) % 1) * 1.6; p.handTo = [null, null]; p.wheel = p.jack = null; p.out = 0.4; p.want = { ...STAND }; Object.assign(p.pose, STAND); });

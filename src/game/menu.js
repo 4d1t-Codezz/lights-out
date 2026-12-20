@@ -10,8 +10,8 @@ export class Menu {
   close() { this.dlg.close(); this.stack = []; this.onShow?.(null); }
   back() { const p = this.pages[this.page]; if (p?.leave?.() === false) return; if (this.stack.length > 1) { this.stack.pop(); this.draw(); this.focus(); this.onShow?.(this.page); } else this.onRoot?.(); }
   draw() { // a page is { title, sub, rows: [...], side } or a function returning one
-    const P = this.pages[this.page], p = P.make(), b = this.box; this.items = []; this.cols = 0; if (p.grid) return this.drawGrid(p); b.replaceChildren(el('h1', { textContent: p.title })); this.dlg.className = p.wide ? 'wide' : p.slim ? 'slim' : p.pop ? 'pop' : ''; if (p.sub) b.append(el('p', { className: 'sub', textContent: p.sub })); if (p.sideFirst) b.append(p.side);
-    const list = el('div', { className: 'list' }); for (const r of p.rows) { const n = this.row(r); if (n) list.append(n); } b.append(list); if (p.side && !p.sideFirst) b.append(p.side); this.hint.textContent = p.hint ?? (p.rows.some((r) => r?.values || r?.range) ? 'Left and right change a setting. Enter or A selects, Esc or B goes back.' : 'Enter or A selects, Esc or B goes back.');
+    const P = this.pages[this.page], p = P.make(), b = this.box; this.items = []; this.cols = 0; this.dlg.dataset.page = this.page; if (p.grid) return this.drawGrid(p); b.replaceChildren(el('h1', { textContent: p.title })); this.dlg.className = p.wide ? 'wide' : p.slim ? 'slim' : p.pop ? 'pop' : ''; if (p.sub) b.append(el('p', { className: 'sub', textContent: p.sub })); if (p.sideFirst) b.append(p.side);
+    const list = el('div', { className: 'list' }); for (const r of p.rows) { const n = this.row(r); if (n) { if (r.code) n.dataset.code = r.code; if (r.pad != null) n.dataset.pad = r.pad; list.append(n); } } b.append(list); if (p.side && !p.sideFirst) b.append(p.side); this.hint.textContent = p.hint ?? (p.rows.some((r) => r?.values || r?.range) ? 'Left and right change a setting. Enter or A selects, Esc or B goes back.' : 'Enter or A selects, Esc or B goes back.');
   }
   drawGrid(p) { // cells in rows of p.grid.cols, with a live panel on top
     const g = el('div', { className: 'grid' }), b = this.box; g.style.setProperty('--cols', p.grid.cols); this.cols = p.grid.cols; this.dlg.className = 'full';
@@ -32,7 +32,7 @@ export class Menu {
   focus() { const k = this.last[this.page], t = this.items.find((i) => i._key && i._key === k) || this.items.find((i) => i.classList.contains('main')) || this.items[0]; t?.focus(); }
   nav(d) {
     const i = this.items.indexOf(document.activeElement), n = this.items.length; if (!n) return d === 'back' && this.back();
-    if (this.cols && d !== 'ok' && d !== 'back') { const c = this.cols, k = Math.max(0, i), x = k % c, y = (k - x) / c, t = d === 'left' ? y * c + ((x + c - 1) % c) : d === 'right' ? y * c + ((x + 1) % c) : (k + c) % n; this.items[t]?.focus(); this.onMove?.(); }
+    if (this.cols && d !== 'ok' && d !== 'back') { const c = this.cols, k = Math.max(0, i), x = k % c, y = (k - x) / c, t = d === 'left' ? y * c + ((x + c - 1) % c) : d === 'right' ? y * c + ((x + 1) % c) : (k + (d === 'up' ? n - c : c)) % n; this.items[t]?.focus(); this.onMove?.(); }
     else if (d === 'up' || d === 'down') { const t = this.items[(Math.max(i, d === 'up' ? 0 : -1) + (d === 'up' ? n - 1 : 1)) % n]; t.focus(); t.scrollIntoView({ block: 'nearest' }); this.last[this.page] = t._key; this.onMove?.(); } else if (d === 'left' || d === 'right') { const a = this.items[i]; if (a?._step) { a._step(d === 'left' ? -1 : 1); this.onMove?.(); } }
     else if (d === 'ok') { const a = this.items[i]; if (a?._row?.enter) a._row.enter(); else a?.click(); } else if (d === 'back') this.back();
   }

@@ -19,9 +19,21 @@ export class Car {
     this.w = [0, 1, 2, 3].map((i) => ({ front: i < 2, left: i % 2 === 0, x: i < 2 ? P.wheelbase * (1 - P.frontWeight) : -P.wheelbase * P.frontWeight, y: (i % 2 === 0 ? 1 : -1) * (i < 2 ? P.trackFront : P.trackRear) / 2, om: 0, rot: 0, steer: 0, Fz: 1900, temp: 90, core: 88, wear: 0, kappa: 0, alpha: 0, slip: 0, Fx: 0, Fy: 0, surf: SURFACE.asphalt, brakeT: 400, bump: 0 }));
     this.loc = {}; this.fuel = opts.fuel ?? P.fuel; this.bias = P.brake.bias; this.reset(0, 0, 0);
   }
+  repair() {
+    this.damage = 0;
+    this.parts = { front: 0, rear: 0, left: 0, right: 0 };
+  }
+  impact(x, y, severity) {
+    if (this.armor || severity <= 0) return;
+    const key = x > 1.85 ? 'front' : x < -1.75 ? 'rear' : y > 0 ? 'left' : 'right';
+    const factor = key === 'front' ? 2.25 : key === 'rear' ? 1.65 : 1.35;
+    this.parts[key] = Math.min(1, this.parts[key] + factor * severity);
+    this.damage = Math.min(1, this.damage + severity);
+  }
   reset(s, d = 0, v = 0) {
+    this.repair();
     this.track = this.main; this.tow = 0; this.limiter = false;
-    const p = this.track.posAt(s, d); Object.assign(this, { x: p.x, y: p.y, z: p.z, hd: p.hd, u: v, v: 0, r: 0, ax: 0, ay: 0, axS: 0, ayS: 0, gear: v > 5 ? 1 : 1, shiftT: 0, sinceShift: 1, rpm: P.ice.idle, soc: P.ers.store, harvested: 0, deployed: 0, ersKw: 0, aero: 0, aeroWant: false, damage: 0, steer: 0, thr: 0, brk: 0, tcCut: 0, launched: v > 14, odo: 0, t: 0, hit: 0, hitSide: 0, overtake: false, tick: 0, pushS: 0, holdS: 0, onTrack: true, wrecked: false });
+    const p = this.track.posAt(s, d); Object.assign(this, { x: p.x, y: p.y, z: p.z, hd: p.hd, u: v, v: 0, r: 0, ax: 0, ay: 0, axS: 0, ayS: 0, gear: v > 5 ? 1 : 1, shiftT: 0, sinceShift: 1, rpm: P.ice.idle, soc: P.ers.store, harvested: 0, deployed: 0, ersKw: 0, aero: 0, aeroWant: false, steer: 0, thr: 0, brk: 0, tcCut: 0, launched: v > 14, odo: 0, t: 0, hit: 0, hitSide: 0, overtake: false, tick: 0, pushS: 0, holdS: 0, onTrack: true, wrecked: false });
     for (const w of this.w) { w.om = v / P.wheelRadius; w.kappa = w.alpha = w.slip = 0; w.abs = 1; }
     this.track.locate(this.x, this.y, p.i, this.loc); if (v > 5) while (this.gear < 8 && (v * 3.6) * P.rpmPerKmh[this.gear] > 11000) this.gear++;
   }
@@ -61,12 +73,12 @@ export class Car {
     if (a.steer && u > 8) { const ar = Math.atan((v + r * W[2].x) / u), over = Math.abs(ar) - TY.peakAngleR * (a.steer === 3 ? 1.12 : 0.85); if (over > 0) want = clamp(want + Math.sign(ar) * over * (a.steer > 1 ? 1.9 : 0.8), -P.steerMax, P.steerMax); } /* assisted hands catch a slide */ this.steer += clamp(want - this.steer, -dt * 1.9, dt * 1.9);
     // ---- aero: Corner Mode to Straight Mode and back
     const open = this.aeroOpen ? 1 : 0; this.aero += clamp(open - this.aero, -dt / P.aero.moveTime * 2.2, dt / P.aero.moveTime);
-    const A = P.aero, q = 0.5 * A.rho * sp * sp, e = this.aero, dm = 1 - 0.55 * this.damage, yaw = Math.abs(v) / Math.max(sp, 8), yawLoss = 1 - Math.min(0.65, 2.2 * yaw * yaw); // a sliding car loses its downforce, the rear end first
-    const down = q * this.wing[0] * (A.corner.cla + (A.straight.cla - A.corner.cla) * e) * dm * yawLoss * (1 - 0.1 * this.tow), drag = q * this.wing[1] * (1 - 0.3 * this.tow) * ((A.corner.cda + (A.straight.cda - A.corner.cda) * e) * (1 + 0.15 * this.damage) + 0.9 * (v / Math.max(sp, 8)) ** 2), fs = (A.frontShare + (A.frontShareStraight - A.frontShare) * e) * (1 - 0.25 * this.damage) + Math.min(0.05, 0.22 * Math.max(0, yaw - 0.06));
+    const A = P.aero, q = 0.5 * A.rho * sp * sp, e = this.aero, pods = this.parts.left + this.parts.right, dm = 1 - 0.11 * pods, yaw = Math.abs(v) / Math.max(sp, 8), yawLoss = 1 - Math.min(0.65, 2.2 * yaw * yaw); // a sliding car loses its downforce, the rear end first
+    const down = q * this.wing[0] * (A.corner.cla + (A.straight.cla - A.corner.cla) * e) * dm * yawLoss * (1 - 0.1 * this.tow), drag = q * this.wing[1] * (1 - 0.3 * this.tow) * ((A.corner.cda + (A.straight.cda - A.corner.cda) * e) * (1 + 0.12 * this.damage + 0.22 * pods) + 0.9 * (v / Math.max(sp, 8)) ** 2), fs = (A.frontShare + (A.frontShareStraight - A.frontShare) * e) + Math.min(0.05, 0.22 * Math.max(0, yaw - 0.06));
     // ---- loads: weight, downforce, crests and dips, load transfer
     this.axS += (this.ax - this.axS) * dt * 28; this.ayS += (this.ay - this.ayS) * dt * 28;
     const cosd = Math.cos(this.hd) * L.tx + Math.sin(this.hd) * L.ty, vs = u * cosd, wt = m * Math.max(1.5, G + L.kz * vs * vs), hL = P.cgHeight / P.wheelbase, lo = m * this.axS * hL;
-    const fa = wt * P.frontWeight + down * fs - lo, ra = wt * (1 - P.frontWeight) + down * (1 - fs) + lo, lf = (m * this.ayS * P.cgHeight * P.rollFront) / P.trackFront, lr = (m * this.ayS * P.cgHeight * (1 - P.rollFront)) / P.trackRear;
+    const fa = wt * P.frontWeight + down * fs * (1 - 0.91 * this.parts.front) - lo, ra = wt * (1 - P.frontWeight) + down * (1 - fs) * (1 - 0.77 * this.parts.rear) + lo, lf = (m * this.ayS * P.cgHeight * P.rollFront) / P.trackFront, lr = (m * this.ayS * P.cgHeight * (1 - P.rollFront)) / P.trackRear;
     W[0].Fz = fa / 2 - lf; W[1].Fz = fa / 2 + lf; W[2].Fz = ra / 2 - lr; W[3].Fz = ra / 2 + lr;
     // ---- power
     const gr = gearRatio(this.gear), omR = (W[2].om + W[3].om) / 2, shaft = omR * gr * 9.549; let drive = 0; const spinning = Math.max(P.ice.idle, shaft);
@@ -140,7 +152,7 @@ export class Car {
       const vx = this.u * c - this.v * s - this.r * ry, vy = this.u * s + this.v * c + this.r * rx, vn = vx * o.nx + vy * o.ny; if (vn >= 0) continue;
       const m = this.mass, rn = rx * o.ny - ry * o.nx, jn = (-(1 + 0.12) * vn) / (1 / m + (rn * rn) / P.yawInertia), tx = -o.ny, ty = o.nx, vt = vx * tx + vy * ty, rt = rx * ty - ry * tx, jt = clamp(-vt / (1 / m + (rt * rt) / P.yawInertia), -0.55 * jn, 0.55 * jn), ix = jn * o.nx + jt * tx, iy = jn * o.ny + jt * ty;
       this.u += (ix * c + iy * s) / m; this.v += (-ix * s + iy * c) / m; this.r += (rx * iy - ry * ix) / P.yawInertia;
-      this.hit = Math.max(this.hit, -vn); this.hitSide = ly; if (!this.armor) this.damage = Math.min(1, this.damage + Math.max(0, -vn - 1.2) * 0.045 + (sp_(this) > 8 ? 0.0004 : 0)); if (-vn > 17 || this.damage >= 1) this.wrecked = true;
+      this.hit = Math.max(this.hit, -vn); this.hitSide = ly; this.impact(Math.abs(c * o.nx + s * o.ny) < 0.28 ? 0 : lx, ly, Math.max(0, -vn - 1.2) * 0.045 + (sp_(this) > 8 ? 0.0004 : 0)); if (-vn > 17 || this.damage >= 1) this.wrecked = true;
     }
   }
 }

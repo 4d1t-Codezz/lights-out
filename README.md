@@ -32,7 +32,9 @@ The menu needs 26 to 33 MB. About 10 MB more loads while you're in the menu, so 
 - **Six circuits** so far, chosen under Circuit in the menu, each with the kerbs and barriers read off satellite photos and lit at the time of day the real race is run: afternoon sun, twilight in Abu Dhabi, night in Las Vegas.
 - **Any of the 22 drivers and 11 teams**, chosen on a live 3D grid.
 - **Pit stops:** drive in and a crew of 19 changes your tyres (and front wing, if it's broken). Each corner has its own timing, and now and then a wheel nut sticks. Every team has a furnished garage and engineers on the pit wall.
-- **Rear view:** press V for a mirror across the top of the screen.
+- **Rear view** can be toggled with V, D-pad left or the on-screen mirror button.
+- **Damage** shows up on the car diagram alongside tyre life and temperature. Front wing loss makes the car run wide, rear wing damage makes the tail slide and sidepod hits increase drag. Pit service repairs significant damage. These are gameplay approximations.
+- **Runoff** uses the supplied aerial photos and estimated barrier positions. Run `python scripts/track/14_runoff.py` from the repository root after rebuilding the track files to apply the surface corrections and Silverstone boundaries.
 - **Cars that slide and spin.** Three help levels decide how much the car saves you.
 
 The other 2026 tracks are not built yet. [How to add one](scripts/track/README.md).
@@ -50,6 +52,9 @@ node scripts/contacts.mjs monza    # how often AI cars touch in a race
 Online rooms need a [Supabase](https://supabase.com) project: put `VITE_RT_URL` and `VITE_RT_KEY` (the publishable key) in `.env.local`. Everything else works without it.
 
 ## Controls
+
+Open **Controls → Controller** to see stick and trigger inputs. Select an action and press left or right to trade buttons. Steering and pedals stay analog. **Controls → Keyboard** lets you select a key and press its replacement. Bindings are saved on this device. The defaults are below.
+
 | | Keyboard | Controller |
 |---|---|---|
 | Steer | A D or arrows | Left stick |
@@ -60,11 +65,12 @@ Online rooms need a [Supabase](https://supabase.com) project: put `VITE_RT_URL` 
 | Look back (hold) | B | B |
 | Rear view at the top, on or off | V | D-pad left |
 | Camera (chase, T-cam, cockpit, helmet, TV) | C | Y |
-| Use a power-up | F | Right bumper (automatic gears) or either stick click |
+| Use a power-up | F | Right bumper (automatic gears) or left stick click |
 | Quick message online | 7 8 9 0 | |
 | Pit stop this lap | P | D-pad down |
 | Next tyres | N | D-pad right |
 | Back on track | R | View |
+| Sound | M | Right stick click |
 | Menu | Esc | Menu |
 
 Plug a controller in and press any button. A steering wheel can be set up under Controls. Both have only been tested with simulated devices so far, not real hardware.

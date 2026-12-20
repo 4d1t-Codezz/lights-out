@@ -50,7 +50,7 @@ export class PitVisit {
   update(dt) { // returns 'fitted' on the frame the new tyres go on, 'go' on release
     const car = this.car, s = car.inPit ? car.loc.s : -99; this.t += dt;
     if (this.phase === 'in' && Math.abs(s - this.s) < 2.2 && car.speed < 0.6 && Math.abs(car.loc.d - this.lane.boxD) < 1.6) { this.phase = 'stop'; this.service = 0; if (car.damage > 0.08) this.extra = 3 + 4 * car.damage; }
-    if (this.phase === 'stop') { const b = this.service, end = this.total + this.extra, mid = this.extra + STOP.on + Math.min(...this.lag); this.service += dt; if (b < mid && this.service >= mid) { fitTyres(car, this.next); this.done = true; } if (this.service >= end) { if (this.extra) car.damage = 0; this.phase = 'out'; return 'go'; } if (b < mid && this.service >= mid) return 'fitted'; }
+    if (this.phase === 'stop') { const b = this.service, end = this.total + this.extra, mid = this.extra + STOP.on + Math.min(...this.lag); this.service += dt; if (b < mid && this.service >= mid) { fitTyres(car, this.next); this.done = true; } if (this.service >= end) { if (this.extra) car.repair(); this.phase = 'out'; return 'go'; } if (b < mid && this.service >= mid) return 'fitted'; }
     return null;
   }
   get stationary() { return this.phase === 'stop'; }

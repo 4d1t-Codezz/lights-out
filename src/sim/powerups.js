@@ -38,7 +38,7 @@ export class PowerUps {
   ready(c) { return !!c.item && this.R.state === 'race' && !c.out && c.finish == null && !c.car.inPit; }
   use(c) { // returns what was used
     if (!this.ready(c)) return null; const it = c.item, I = ITEMS[it], fx = c.fx, car = c.car; c.item = null; let to = null;
-    if (it === 'boost' || it === 'grip' || it === 'shield') fx[it] = I.secs; else if (it === 'repair') { car.damage = 0; car.soc = 4; for (const w of car.w) { w.wear *= 0.35; w.temp = clamp(w.temp, 85, 105); } }
+    if (it === 'boost' || it === 'grip' || it === 'shield') fx[it] = I.secs; else if (it === 'repair') { car.repair(); car.soc = 4; for (const w of car.w) { w.wear *= 0.35; w.temp = clamp(w.temp, 85, 105); } }
     else if (it === 'foam') { const f = { id: `${c.i}.${++this.n}`, by: c.i, s: car.loc.s, d: clamp(car.loc.d, 1.6 - car.loc.wr, car.loc.wl - 1.6), t: 0 }; this.foam.push(f); this.tell?.({ k: 'foam', c: c.i, f: [f.id, Math.round(f.s * 10) / 10, Math.round(f.d * 10) / 10] }); this.R.emit('used', { c, item: it }); return it; }
     else { to = this.targets(c, it); for (const o of to) this.aim(o, it, c); }
     this.tell?.({ k: 'use', c: c.i, it, to: to?.map((o) => o.i) }); this.R.emit('used', { c, item: it, to }); return it;

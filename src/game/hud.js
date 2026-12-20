@@ -53,7 +53,19 @@ export class Hud {
     on('revs', car.rpm < 9600 ? 0 : Math.min(LEDS, Math.ceil(((car.rpm - 9600) / 2100) * LEDS)), (n) => this.leds.forEach((l, i) => { l.style.background = i >= n ? '' : i < 5 ? '#27c46a' : i < 10 ? '#e8202a' : '#4d7dff'; }));
     bar('thr', 'Y', car.thr); bar('brk', 'Y', car.brk); bar('soc', 'X', car.soc / 4); const kw = Math.round(car.ersKw / 10) * 10; cls('battery', kw > 0 ? 'use' : kw < 0 ? 'charge' : '');
     text('ers', `Battery ${Math.round(car.soc * 25)}%${kw > 0 ? `, using ${kw} kW` : kw < 0 ? `, charging ${-kw} kW` : ''}`); cls('aero', car.aeroOpen ? 'on' : car.modeZone && !car.inPit ? 'ready' : ''); cls('ot', car.in?.overtake && kw > 0 ? 'on' : ''); show('pit', car.inPit); cls('pit', car.limiter ? 'on' : '');
-    this.tyres.forEach((e, i) => on('tyre' + i, Math.round(car.w[i].temp), (t) => { e.textContent = `${t}°`; e.style.borderColor = tyreColor(t); })); const C = COMPOUNDS[car.compound]; on('comp', car.compound, () => { $('compound').textContent = C.name; $('compound').style.color = C.color; }); text('wear', `${Math.round(100 - 100 * Math.max(...car.w.map((w) => w.wear)))}% left${car.damage > 0.02 ? `, damage ${Math.round(car.damage * 100)}%` : ''}`);
+    const C = COMPOUNDS[car.compound];
+    on('comp', car.compound, () => { $('compound').textContent = C.name + ' · Life / temp'; $('compound').style.color = C.color; });
+    this.tyres.forEach((e, i) => {
+      const w = car.w[i], t = Math.round(w.temp), life = Math.max(0, Math.round(100 - w.wear * 100));
+      on('tyre'+i, life+'%\n'+t+'°', label => { e.textContent = label; e.style.borderColor = tyreColor(t); });
+    });
+    const damaged = [];
+    for (const [key, name] of [['front','Front wing'],['rear','Rear wing'],['left','Left pod'],['right','Right pod']]) {
+      const loss = Math.round(car.parts[key]*100);
+      on('part'+key, loss, () => $('damage-'+key).style.fill = loss > 60 ? '#ff4949' : loss > 20 ? '#ffc144' : loss ? '#b6d948' : '#40da93');
+      if (loss) damaged.push(name+' '+loss+'%');
+    }
+    text('wear', damaged.length ? 'Damage · '+damaged.join(' · ') : 'Bodywork intact');
     text('lap', clock(lap.time)); text('last', clock(lap.last)); text('best', clock(lap.best)); cls('times', lap.valid ? '' : 'bad'); const ref = ghost?.refTime; show('ref', ref); show('refname', ref); if (ref) { text('ref', clock(ref)); text('refname', ghost.kind === 'pole' ? 'Pole' : 'Ghost'); }
     const d = ghost?.delta(car, lap.time); text('delta', d == null ? '' : `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2)}`); cls('delta', d == null ? '' : d < 0 ? 'up' : 'down');
     this.sec.forEach((e, i) => { const s = lap.shown[i]; on('sec' + i, s ? s.t.toFixed(2) + s.k : '', () => { e.textContent = s ? s.t.toFixed(2) : ''; e.className = s?.k || ''; }); });

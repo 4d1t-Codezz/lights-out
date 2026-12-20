@@ -105,3 +105,68 @@ table { border-collapse: collapse; width: 100%; margin-top: 16px; } tr.gone { op
 @media (max-width: 1000px) { .grid { grid-template-columns: repeat(var(--cols), minmax(84px, 1fr)); overflow-x: auto; } .who b { font-size: 64px; min-width: 80px; } .who h1 { font-size: 30px; } }
 @media (max-width: 900px) { #dash { width: 250px; } #power { right: 290px; min-width: 150px; } #power span { display: none; } #feed { top: 210px; } #map { width: 100px; height: 150px; } }
 .news { list-style: none; margin: 14px 0 6px; display: grid; gap: 11px; } .news li { padding-left: 14px; border-left: 3px solid var(--red, #e10600); } .news b { display: block; font-size: 16.5px; } .news span { color: #cbd1da; font-size: 14.5px; line-height: 1.35; }
+
+/* Keep timing and the circuit map anchored in the corners. */
+#hud { --mirror: min(38vw / var(--hud), 620px); }
+#rear { width: var(--mirror); aspect-ratio: 4.8; }
+#mirrorToggle { pointer-events: auto; left: calc(50% + 132px); top: 28px; font-size: 14px; border-radius: 5px; padding: 7px 12px; background: var(--panel); }
+#mirrorToggle:hover { background: var(--red); }
+#hud.rear { --below: calc(var(--mirror) / 4.8); }
+.rear #mirrorToggle { top: calc(var(--below) + 33px); }
+#hud:has(#lights:not([hidden])) #note { top: calc(var(--below, 0px) + 190px); }
+#note { max-width: calc(100% - 480px); white-space: normal; text-align: center; }
+#tower { line-height: 20px; }
+#tyres { grid-template-columns: 48px 68px 48px; grid-template-rows: auto 52px 52px auto; gap: 5px; width: 198px; }
+#tyres svg { height: 109px; width: 68px; grid-area: 2 / 2 / 4 / 3; fill: var(--green); }
+#tyres div { align-self: center; height: 44px; white-space: pre; font: 600 14px/19px 'Titillium Web'; border-width: 2px; background: #0c0e13; }
+#tyres p { max-width: none; font-size: 13px; }
+#stop { bottom: 222px; max-width: calc(100% - 470px); }
+
+/* The five lights count in against the outline of the selected circuit. */
+#load { background: #030406; gap: 12px; }
+#load > * { position: relative; }
+#loadMap { position: absolute; inset: 0; margin: auto; width: 90vw; height: 85vh; opacity: .075; }
+#load h1 { font: italic 700 clamp(42px,8vw,94px)/1 'Titillium Web',sans-serif; letter-spacing: -.045em; }
+#load header { display: flex; justify-content: space-between; font-size: 18px; margin-top: 26px; }
+#loadPct, .circuitCard small { font: 600 13px/1.5 ui-monospace,monospace; letter-spacing: .07em; }
+#load div { width: 100%; margin: 0; order: 1; }
+#load p { order: 2; text-align: left; font-size: 15px; }
+#startTree { display: flex; justify-content: center; gap: 12px; }
+#startTree i { width: 19px; height: 19px; border-radius: 100%; background: var(--red); box-shadow: 0 0 18px #ff15276b; }
+@media (prefers-reduced-motion:no-preference) {
+  #startTree i { animation: gridStart 2.5s infinite; }
+  #startTree i:nth-child(2) { animation-delay: .2s; }
+  #startTree i:nth-child(3) { animation-delay: .4s; }
+  #startTree i:nth-child(4) { animation-delay: .6s; }
+  #startTree i:nth-child(5) { animation-delay: .8s; }
+  @keyframes gridStart { 0%,65% {opacity:1} 72%,98% {opacity:.15} }
+}
+dialog:not(.full) { border-top: 3px solid var(--red); background: #0b0f17f5; padding: 24px; margin-left: min(4vw,64px); }
+dialog.pop, dialog.slim, dialog.wide { margin-inline: auto; }
+dialog h1 { font-style: italic; letter-spacing: -.02em; }
+dialog[data-page="home"] .row.main { min-height: 56px; }
+dialog:is([data-page="track"],[data-page="moveroom"]) { background: #070a10e8; justify-content: center; }
+dialog.full:has(.circuitCard) #page { width: min(1050px,100%); margin: auto; flex: none; gap: 22px; }
+dialog.full:has(.circuitCard) .grid { gap: 14px; overflow: visible; }
+.circuitCard { background: #191f2b; border-radius: 10px; padding: 16px 20px; display: grid; min-width: 0; border: 2px solid transparent; }
+.circuitCard small { color: #a7b3c5; }
+.circuitCard.main small { color: #56e1ac; }
+.circuitCard b { font-size: clamp(16px,1.8vw,24px); }
+.circuitCard span { color: #b6bfce; font-size: 14px; }
+.circuitCard img { width: 100%; height: clamp(60px,16vh,168px); }
+.circuitCard:focus { outline: none; border-color: #ff4856; background: #272f40; }
+dialog[data-page="gamepad"] { width: min(920px,94vw); }
+dialog[data-page="gamepad"] #page { display: grid; grid-template-columns: 42% 58%; }
+dialog[data-page="gamepad"] .list { grid-area: 1 / 2 / 5 / 3; max-height: 72vh; padding: 5px; overflow: auto; margin: 0; }
+dialog[data-page="gamepad"] h1, dialog[data-page="gamepad"] .sub { align-self: end; }
+.padView { padding: 16px 16px 0 0; }
+.padView svg { width: 100%; fill: #101521; }
+.padView text { font: 600 13px system-ui; fill: white; text-anchor: middle; }
+.padView .assigned :is(rect,circle) { stroke: #ff4654; stroke-width: 3; }
+@media (max-width: 680px), (max-height: 560px) {
+  dialog.full:has(.circuitCard) { display: block; padding: 18px; }
+  .circuitCard { padding: 10px; }
+  dialog[data-page="gamepad"] #page { display: block; }
+  .padView { max-width: 260px; margin: auto; }
+  .row { flex-wrap: wrap; gap: 4px; }
+}
