@@ -1,26 +1,32 @@
 // Menu pages. Everything is a list you can walk with the arrow keys, the left stick or the D-pad: up and down move, left and right change a value.
-import { step as across } from './grid.js';
+import { step as across, walk } from './grid.js';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null)); return e; };
 export class Menu {
   constructor(pages) { this.pages = pages; this.dlg = document.getElementById('menu'); this.box = document.getElementById('page'); this.hint = document.getElementById('hint'); this.stack = []; this.last = {};
     this.dlg.addEventListener('cancel', (e) => { e.preventDefault(); this.back(); });
-    this.dlg.addEventListener('keydown', (e) => { const d = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key]; if (!d) return; if (e.target.tagName === 'INPUT' && (d === 'left' || d === 'right')) return; e.preventDefault(); this.nav(d); }); }
+    this.dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) this.back(); return; } /* the browser closes a dialog outright on a second Esc in a row, without asking */ const typing = e.target.tagName === 'INPUT', d = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key] || (!typing && this.tabs && { q: 'prev', e: 'next' }[e.key.toLowerCase()]); if (!d || e.metaKey || e.ctrlKey) return; if (typing && (d === 'left' || d === 'right')) return; e.preventDefault(); this.nav(d); }); }
   get open() { return this.dlg.open; }
   get page() { return this.stack.at(-1); }
-  show(name, { root = false } = {}) { if (root) this.stack = []; if (this.page !== name) this.stack.push(name); this.draw(); if (!this.dlg.open) this.dlg.showModal(); this.focus(); this.onShow?.(name); }
+  show(name, { root = false } = {}) { const at = document.activeElement?._key; if (this.page && at && this.dlg.open) this.last[this.page] = at; /* coming back lands on the same item */ if (root) this.stack = []; if (this.page !== name) this.stack.push(name); this.draw(); if (!this.dlg.open) this.dlg.showModal(); this.focus(); this.onShow?.(name); }
   close() { this.dlg.close(); this.stack = []; this.onShow?.(null); }
   back() { const p = this.pages[this.page]; if (p?.leave?.() === false) return; if (this.stack.length > 1) { this.stack.pop(); this.draw(); this.focus(); this.onShow?.(this.page); } else this.onRoot?.(); }
   draw() { // a page is { title, sub, rows: [...], side } or a function returning one
-    const P = this.pages[this.page], p = P.make(), b = this.box; this.items = []; this.cols = 0; this.dlg.dataset.page = this.page; if (p.grid) return this.drawGrid(p); b.replaceChildren(el('h1', { textContent: p.title })); this.dlg.className = p.wide ? 'wide' : p.slim ? 'slim' : p.pop ? 'pop' : ''; if (p.sub) b.append(el('p', { className: 'sub', textContent: p.sub })); if (p.sideFirst) b.append(p.side);
-    const list = el('div', { className: 'list' }); for (const r of p.rows) { const n = this.row(r); if (n) { if (r.code) n.dataset.code = r.code; if (r.pad != null) n.dataset.pad = r.pad; list.append(n); } } b.append(list); if (p.side && !p.sideFirst) b.append(p.side); this.hint.textContent = p.hint ?? (p.rows.some((r) => r?.values || r?.range) ? 'Left and right change a setting. Enter or A selects, Esc or B goes back.' : 'Enter or A selects, Esc or B goes back.');
+    const P = this.pages[this.page], p = P.make(), b = this.box; this.items = []; this.lines = []; this.cols = 0; this.tabs = p.tabs || null; this.pageHint = ''; this.dlg.dataset.page = this.page; if (p.grid) return this.drawGrid(p); b.replaceChildren(...[this.backButton(), el('h1', { textContent: p.title })].filter(Boolean)); this.dlg.className = p.wide ? 'wide' : p.slim ? 'slim' : p.pop ? 'pop' : ''; if (p.sub) b.append(el('p', { className: 'sub', textContent: p.sub })); if (p.tabs) b.append(this.tabBar(p.tabs)); if (p.sideFirst) b.append(p.side);
+    const list = el('div', { className: 'list' }); for (const r of p.rows) { const from = this.items.length, n = this.row(r); for (let i = from, w = r?.cards ? r.cols || r.cards.length : 1; i < this.items.length; i += w) this.lines.push(this.items.slice(i, i + w).map((_, k) => i + k)); if (n) { if (r.code) n.dataset.code = r.code; if (r.pad != null) n.dataset.pad = r.pad; list.append(n); } } b.append(list); if (p.side && !p.sideFirst) b.append(p.side); this.pageHint = this.hint.textContent = p.hint ?? (p.tabs ? 'Q and E, or LB and RB, change page. ' : '') + (p.rows.some((r) => r?.values || r?.range) ? 'Left and right change a setting. ' : '') + (this.stack.length > 1 ? 'Enter or A selects, Esc or B goes back.' : 'Enter or A selects.');
   }
+  backButton() { if (this.stack.length < 2) return null; const b = el('button', { className: 'back', type: 'button', textContent: '‹ Back', tabIndex: -1 }); b.onclick = () => this.back(); return b; } // for the mouse; keys and pads have their own
+  tabBar({ list, on, pick }) { const bar = el('div', { className: 'tabs' }); for (const [id, label] of list) { const b = el('button', { type: 'button', textContent: label, tabIndex: -1, className: id === on ? 'on' : '' }); b.setAttribute('aria-pressed', id === on); b.onclick = () => { pick(id); this.draw(); this.focus(); }; bar.append(b); } return bar; }
   drawGrid(p) { // cells in rows of p.grid.cols, with a live panel on top
     const g = el('div', { className: 'grid' }), b = this.box; g.style.setProperty('--cols', p.grid.cols); this.cols = p.grid.cols; this.dlg.className = 'full';
     for (const c of p.grid.cells) { const n = c.make(); if (c.on) n.classList.add('main'); n.onfocus = () => c.focus(); n.onmouseenter = () => n.focus({ preventScroll: true }); n.onclick = () => c.pick(); this.items.push(n); g.append(n); }
-    b.replaceChildren(p.top, g); this.hint.textContent = p.hint;
+    b.replaceChildren(el('div', {}, this.backButton(), p.top), g); this.hint.textContent = p.hint;
   }
   row(r) {
-    if (!r) return null; if (r.text) return el('p', { className: 'info', textContent: r.text }); if (r.node) return r.node;
+    if (!r) return null; if (r.head) return el('h2', { textContent: r.head }); if (r.cards) { const g = el('div', { className: 'cards' }); g.style.setProperty('--cols', r.cols || r.cards.length); g.append(...r.cards.map((c) => this.card(c))); return g; } const n = this.plain(r), t = this.items.at(-1); if (r.label && t && (n === t || n?.contains?.(t))) { t._key = r.label; if (r.tip) { t.addEventListener('focus', () => { this.hint.textContent = r.tip; }); t.addEventListener('blur', () => { this.hint.textContent = this.pageHint; }); } } return n;
+  }
+  card(c) { const b = el('button', { type: 'button', className: 'card' + (c.main ? ' main' : '') + (c.small ? ' small' : '') }, c.img ? el('img', { src: c.img, alt: '' }) : null, el('b', { textContent: c.label }), c.note ? el('span', { textContent: c.note }) : null); if (c.color) { b.classList.add('team'); b.style.setProperty('--team', c.color); } b.onclick = () => c.go(); b._key = c.label; this.items.push(b); return b; }
+  plain(r) {
+    if (r.text) return el('p', { className: 'info', textContent: r.text }); if (r.node) return r.node;
     if (r.input) { const i = el('input', { value: r.value || '', maxLength: r.max || 16, placeholder: r.placeholder || '', spellcheck: false, autocomplete: 'off' }); i.oninput = () => r.input(i.value, i); i.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); r.enter?.(); } }; const l = el('label', { className: 'row' }, el('span', { textContent: r.label }), i); i._row = r; this.items.push(i); return l; }
     if (r.range) { const [lo, hi, by = 1] = r.range, b = el('button', { className: 'row opt slide', type: 'button' }), v = el('b'), fill = el('i'), bar = el('div', { className: 'bar' }, fill), paint = () => { const q = r.get(); v.textContent = r.show ? r.show(q) : q; fill.style.width = `${((q - lo) / (hi - lo)) * 100}%`; }, put = (q) => { r.set(Math.round(Math.min(hi, Math.max(lo, q)) / by) * by); paint(); };
       let held = 0, at = 0; b._step = (d) => { const now = performance.now(); held = now - at < 260 ? held + 1 : 0; at = now; put(r.get() + d * by * (held > 5 ? 5 : 1)); }; // faster when held down
@@ -34,7 +40,8 @@ export class Menu {
   nav(d) {
     const i = this.items.indexOf(document.activeElement), n = this.items.length; if (!n) return d === 'back' && this.back();
     if (this.cols && d !== 'ok' && d !== 'back') { this.items[across(d, Math.max(0, i), n, this.cols)].focus(); this.onMove?.(); }
-    else if (d === 'up' || d === 'down') { const t = this.items[(Math.max(i, d === 'up' ? 0 : -1) + (d === 'up' ? n - 1 : 1)) % n]; t.focus(); t.scrollIntoView({ block: 'nearest' }); this.last[this.page] = t._key; this.onMove?.(); } else if (d === 'left' || d === 'right') { const a = this.items[i]; if (a?._step) { a._step(d === 'left' ? -1 : 1); this.onMove?.(); } }
+    else if (d === 'prev' || d === 'next') { if (!this.tabs) return; const { list, on, pick } = this.tabs, k = list.findIndex(([id]) => id === on); pick(list[(k + (d === 'next' ? 1 : list.length - 1)) % list.length][0]); this.draw(); this.focus(); this.onMove?.(); }
+    else if (d === 'up' || d === 'down' || ((d === 'left' || d === 'right') && i >= 0 && walk(d, i, this.lines) != null)) { const t = this.items[i < 0 ? 0 : walk(d, i, this.lines)]; t.focus(); t.scrollIntoView({ block: 'nearest' }); this.last[this.page] = t._key; this.onMove?.(); } else if (d === 'left' || d === 'right') { const a = this.items[i]; if (a?._step) { a._step(d === 'left' ? -1 : 1); this.onMove?.(); } }
     else if (d === 'ok') { const a = this.items[i]; if (a?._row?.enter) a._row.enter(); else a?.click(); } else if (d === 'back') this.back();
   }
 }

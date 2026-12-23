@@ -5,7 +5,7 @@ import { grab, picture } from './util.js';
 import { PLACE } from './places.js';
 const SUN_AZIMUTH = PLACE.sun; // degrees clockwise from north, late on race day
 export const TIMES = {
-  day: { label: 'Daylight', file: 'sky_day', night: 0, sun: 4.4, color: 0xfff3e2, at: PLACE.day, hemi: 0.35, hemiColor: 0xd6e4f5, env: 1, sky: 0.95, exposure: 0.84, bloom: 0.004, fog: 0xb9c7d6, fogD: 0.00013 },
+  day: { label: 'Daylight', file: 'sky_day', night: 0, sun: 8.85, color: 0xfff3e2, at: PLACE.day, hemi: 0.5, hemiColor: 0xd6e4f5, env: 1, sky: 0.95, exposure: 0.84, bloom: 0.004, fog: 0xb9c7d6, fogD: 0.00013 },
   sunset: { label: 'Sunset', file: 'sky_sunset', night: 0, sun: 3.6, color: 0xffbd80, elev: 13, hemi: 0.95, hemiColor: 0xffe2c4, env: 0.62, sky: 0.75, exposure: 0.85, bloom: 0.006, fog: 0xc7a68c, fogD: 0.00016 },
   twilight: { label: 'Floodlit dusk', file: 'sky_dusk', night: 0.75, sun: 3.3, second: 2.6, color: 0xfff8ee, elev: 48, hemi: 0.5, env: 0.15, sky: 0.2, exposure: 1.08, bloom: 0.16, fog: 0x2b2b3a, fogD: 0.00022 },
   night: { label: 'Night', file: null, night: 1, sun: 3.2, second: 2.7, color: 0xf3f5ff, elev: 48, hemi: 0.55, env: 0.75, sky: 1, exposure: 1.22, bloom: 0.26, fog: 0x15131c, fogD: 0.0002 },
@@ -21,7 +21,8 @@ const unpack = { vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.
     gl_FragColor = vec4(c * exp2(mix(mix(gain(x0, y0), gain(x1, y0), fx), mix(gain(x0, y1), gain(x1, y1), fx), fy)), 1.0);
   }` };
 const dots = { vertexShader: 'attribute vec3 color; varying vec3 vC; void main() { vC = color; gl_PointSize = 1.0; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'varying vec3 vC; void main() { gl_FragColor = vec4(vC, 1.0); }' };
-export async function packedSky(renderer, url, azimuth) {
+// shade(texture) is handed the sky without its sun, which is what lights the shade: the sun itself is the key light, and counting it here too would light every shadow.
+export async function packedSky(renderer, url, azimuth, shade) {
   const [{ img }, bin] = await Promise.all([grab(url + '.jpg').then((b) => picture(b, false)), grab(url + '.bin').then((b) => b.arrayBuffer())]);
   const [w, h, gw, gh, sunX, n] = new Uint32Array(bin, 0, 8), a = THREE.MathUtils.degToRad(azimuth), want = (Math.atan2(-Math.cos(a), Math.sin(a)) / (2 * Math.PI) + 0.5) * w, shift = ((Math.round(want - sunX) % w) + w) % w;
   const base = new THREE.Texture(img); base.flipY = false; base.generateMipmaps = false; base.minFilter = base.magFilter = THREE.NearestFilter; base.colorSpace = THREE.NoColorSpace; base.needsUpdate = true;
@@ -31,8 +32,9 @@ export async function packedSky(renderer, url, azimuth) {
   const out = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), scene = new THREE.Scene(), cam = new THREE.Camera();
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...unpack, uniforms: { tBase: { value: base }, tGain: { value: gain }, uShift: { value: shift }, uW: { value: w }, uH: { value: h }, uGW: { value: gw }, uGH: { value: gh } }, depthTest: false, depthWrite: false }));
   const pts = new THREE.BufferGeometry(); pts.setAttribute('position', new THREE.BufferAttribute(pos, 3)); pts.setAttribute('color', new THREE.BufferAttribute(col, 3)); const sun = new THREE.Points(pts, new THREE.ShaderMaterial({ ...dots, depthTest: false, depthWrite: false })); sun.renderOrder = 1; quad.frustumCulled = sun.frustumCulled = false; scene.add(quad, sun);
-  const was = renderer.getRenderTarget(), tone = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(out); renderer.render(scene, cam); renderer.setRenderTarget(was); renderer.toneMapping = tone;
-  img.close?.(); for (const d of [base, gain, pts, quad.geometry, quad.material, sun.material]) d.dispose(); out.texture.mapping = THREE.EquirectangularReflectionMapping; out.texture.colorSpace = THREE.LinearSRGBColorSpace; return out;
+  const was = renderer.getRenderTarget(), tone = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; out.texture.mapping = THREE.EquirectangularReflectionMapping; out.texture.colorSpace = THREE.LinearSRGBColorSpace; if (shade) { sun.visible = false; renderer.setRenderTarget(out); renderer.render(scene, cam); renderer.setRenderTarget(was); shade(out.texture); sun.visible = true; }
+  renderer.setRenderTarget(out); renderer.render(scene, cam); renderer.setRenderTarget(was); renderer.toneMapping = tone;
+  img.close?.(); for (const d of [base, gain, pts, quad.geometry, quad.material, sun.material]) d.dispose(); return out;
 }
 // After dark: near-black overhead, a hazy glow of city and track light low down, and a few stars.
 function nightSky() {
@@ -56,6 +58,7 @@ function lampSky() {
   const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.FloatType); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.LinearSRGBColorSpace; t.needsUpdate = true; return t;
 }
 
+const LAMPS = new THREE.Color(0xffefd8); // the light of a tunnel's lamps
 export function makeSky(scene, renderer, base, shadowSize) {
   const R = 75, pmrem = new THREE.PMREMGenerator(renderer), cache = {}, sun = new THREE.DirectionalLight(0xffffff, 1), hemi = new THREE.HemisphereLight(0xc8d4ea, 0x7a6a55, 0.4), dir = new THREE.Vector3(), snap = new THREE.Matrix4(), inv = new THREE.Matrix4(), q = new THREE.Vector3();
   sun.castShadow = true; sun.shadow.mapSize.set(shadowSize, shadowSize); Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 900 });
@@ -63,11 +66,13 @@ export function makeSky(scene, renderer, base, shadowSize) {
   const lamp = new THREE.DirectionalLight(0xfff4e4, 0), R2 = 20, side = new THREE.Vector3(); lamp.castShadow = true; lamp.shadow.mapSize.set(shadowSize / 2, shadowSize / 2); Object.assign(lamp.shadow.camera, { left: -R2, right: R2, top: R2, bottom: -R2, near: 1, far: 300 }); lamp.shadow.bias = -0.0004; lamp.shadow.normalBias = 0.02; lamp.shadow.radius = 3; scene.add(lamp, lamp.target);
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 2.5; scene.add(sun, sun.target, hemi); scene.fog = new THREE.FogExp2(0xffffff, 0.0002);
   return {
-    night: 0, bloom: 0.1, name: null,
+    night: 0, bloom: 0.1, name: null, cover: 0,
+    // Under a tunnel's roof most of the sky is hidden. in_: 0 or 1; the change takes about a third of a second, like driving in.
+    shelter(in_, dt) { this.cover += (in_ - this.cover) * Math.min(1, dt * 6); const t = TIMES[this.name]; if (!t) return; const k = this.cover * (1 - t.night); scene.environmentIntensity = t.env * (1 - 0.55 * k); hemi.intensity = t.hemi + 1.5 * k; hemi.color.set(t.hemiColor ?? 0xc8d4ea).lerp(LAMPS, k); },
     async set(name) {
       if (name === 'race') name = PLACE.time; const t = TIMES[name]; this.name = name;
       if (!cache[name]) {
-        if (t.file) { const flat = await packedSky(renderer, `${base}tex/${t.file}`, t.at?.[0] ?? SUN_AZIMUTH), cube = new THREE.WebGLCubeRenderTarget(flat.height).fromEquirectangularTexture(renderer, flat.texture); cache[name] = { bg: cube.texture, env: pmrem.fromEquirectangular(flat.texture).texture }; flat.dispose(); } // the sky is drawn from the cube; the flat picture is only needed to make it
+        if (t.file) { let env; const flat = await packedSky(renderer, `${base}tex/${t.file}`, t.at?.[0] ?? SUN_AZIMUTH, (sky) => { env = pmrem.fromEquirectangular(sky).texture; }), cube = new THREE.WebGLCubeRenderTarget(flat.height).fromEquirectangularTexture(renderer, flat.texture); cache[name] = { bg: cube.texture, env }; flat.dispose(); } // the sky is drawn from the cube; the flat picture is only needed to make it
         else { const bg = nightSky(); cache[name] = { bg, env: pmrem.fromEquirectangular(lampSky()).texture }; }
       }
       if (this.name !== name) return; // another choice was made while this one loaded

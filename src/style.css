@@ -100,7 +100,6 @@ button { font: 600 17px 'Titillium Web', system-ui; color: inherit; border: 0; c
 .info { padding: 4px 2px; color: #cbd1da; } #hint { margin-top: 14px; font-size: 13.5px; color: var(--dim); }
 table { border-collapse: collapse; width: 100%; margin-top: 16px; } tr.gone { opacity: .45; } table.long td, table.long th { padding-top: 2px; padding-bottom: 2px; } th { text-align: left; color: var(--dim); font-weight: 600; } td, th { padding: 4px 12px 4px 0; } td.n, th.n { text-align: right; } tr.me td { color: #fff; font-weight: 700; background: #2b313d; }
 .row.slide { flex-wrap: wrap; gap: 0 14px; padding-bottom: 2px; } .slide .bar { width: calc(100% - 12px); margin: 0 6px; height: 22px; position: relative; cursor: pointer; touch-action: none; } .slide .bar::before { content: ''; position: absolute; inset: 8px 0; background: #0c0e13; border-radius: 3px; } .slide .bar i { position: absolute; left: 0; top: 8px; height: 6px; background: #e8404a; border-radius: 3px; } .slide .bar i::after { content: ''; position: absolute; right: -8px; top: -5px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
-.row:hover { filter: brightness(1.12); }
 :focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
 @media (max-width: 1000px) { .grid { grid-template-columns: repeat(var(--cols), minmax(84px, 1fr)); overflow-x: auto; } .who b { font-size: 64px; min-width: 80px; } .who h1 { font-size: 30px; } }
 @media (max-width: 900px) { #dash { width: 250px; } #power { right: 290px; min-width: 150px; } #power span { display: none; } #feed { top: 210px; } #map { width: 100px; height: 150px; } }
@@ -144,7 +143,29 @@ table { border-collapse: collapse; width: 100%; margin-top: 16px; } tr.gone { op
 dialog:not(.full) { border-top: 3px solid var(--red); background: #0b0f17f5; padding: 24px; margin-left: min(4vw,64px); }
 dialog.pop, dialog.slim, dialog.wide { margin-inline: auto; }
 dialog h1 { font-style: italic; letter-spacing: -.02em; }
-dialog[data-page="home"] .row.main { min-height: 56px; }
+/* Cards for the big choices, headings between groups of settings, tabs, and a Back button for the mouse. */
+dialog[data-page="home"]:not(.full) { width: min(580px, 94vw); }
+dialog[data-page="home"] h1 { font-size: 44px; }
+.cards { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 8px; }
+.list .cards + .cards { margin-top: 6px; }
+.card { position: relative; display: grid; align-content: center; gap: 2px; min-height: 76px; padding: 10px 16px; border-radius: 8px; background: #20252f; overflow: hidden; }
+.card b { font-size: 21px; line-height: 1.15; } .card span { font-size: 14px; font-weight: 400; line-height: 1.3; color: #b9c0cb; }
+.card.main { background: #c9151f; } .card.main span { color: #ffe1e0; }
+.card img { position: absolute; right: 10px; top: 8px; width: 74px; height: calc(100% - 16px); object-fit: contain; opacity: .8; } .card:has(img) { padding-right: 92px; }
+.card.team::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 7px; background: var(--team); } .card.team { padding-left: 22px; }
+.card.small { min-height: 42px; padding: 6px 10px; text-align: center; background: #171b24; } .card.small b { font-size: 16px; font-weight: 600; }
+dialog:not([data-page="home"]) .card { min-height: 62px; } dialog:not([data-page="home"]) .card b { font-size: 17px; }
+/* The selected item is always obvious, whatever moved it there: keys, pad or mouse. */
+.row:hover, .card:hover { filter: brightness(1.18); }
+:is(.row, .card):focus { outline: 3px solid #fff; outline-offset: -1px; }
+dialog h2 { margin: 12px 2px 0; font-size: 14px; font-weight: 600; color: var(--dim); }
+.back { background: none; padding: 4px 10px 6px 0; margin-top: -8px; font-size: 15px; color: var(--dim); } .back:hover { color: #fff; } dialog.full .back { align-self: flex-start; }
+.tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; margin-top: 16px; padding: 4px; border-radius: 8px; background: #05070b; }
+.tabs button { padding: 7px 4px; border-radius: 5px; text-align: center; background: none; color: #b9c0cb; } .tabs button:hover { color: #fff; } .tabs .on { background: #f4f5f7; color: #0c0e13; } .tabs .on:hover { color: #0c0e13; }
+/* The explanation line stays in sight while a long page scrolls above it. */
+dialog:not(.full) { width: min(500px, 94vw); overflow: hidden; } dialog:not(.full)[open] { display: flex; flex-direction: column; } dialog:not(.full) #page { overflow: auto; min-height: 0; margin: 0 -8px; padding: 4px 8px; }
+dialog.wide:not(.full) { width: min(700px, 94vw); } dialog:is(.pop, .slim):not(.full) { width: min(560px, 94vw); }
+#hint { min-height: 38px; flex: none; } dialog[data-page="home"] #hint { min-height: 0; } dialog[data-page="settings"] .list { min-height: 394px; align-content: start; } /* so the window keeps its size from tab to tab */
 dialog:is([data-page="track"],[data-page="moveroom"]) { background: #070a10e8; justify-content: safe center; overflow: hidden auto; }
 dialog.full:has(.circuitCard) #page { width: min(1280px,100%); margin: auto; flex: none; gap: 22px; }
 dialog.full:has(.circuitCard) .grid { gap: 14px; overflow: visible; }
@@ -155,7 +176,7 @@ dialog.full:has(.circuitCard) .grid { gap: 14px; overflow: visible; }
 .circuitCard span { color: #b6bfce; font-size: 14px; }
 .circuitCard img { width: 100%; height: clamp(56px,11vh,120px); }
 .circuitCard:focus { outline: none; border-color: #ff4856; background: #272f40; }
-dialog[data-page="gamepad"] { width: min(920px,94vw); }
+dialog[data-page="gamepad"]:not(.full) { width: min(920px,94vw); }
 dialog[data-page="gamepad"] #page { display: grid; grid-template-columns: 42% 58%; }
 dialog[data-page="gamepad"] .list { grid-area: 1 / 2 / 5 / 3; max-height: 72vh; padding: 5px; overflow: auto; margin: 0; }
 dialog[data-page="gamepad"] h1, dialog[data-page="gamepad"] .sub { align-self: end; }

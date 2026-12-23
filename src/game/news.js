@@ -6,6 +6,9 @@ export const NEWS = [
     version: '0.11.0', title: 'Fun Mode',
     items: [
       ['Fun Mode', 'The same cars with the rules thrown out. Swap places with the leader, turn the order upside down, break the front wing off the car ahead, become a wrecking ball, fire a rocket or drop oil. Race the AI, or open a room for your friends.'],
+      ['New menus', 'Change the circuit or driver from any page, settings are in groups with a line about each, and there is a Back button for the mouse.'],
+      ['Better light on the cars', 'Shade is now really in the shade: cars sit on the road with a proper shadow, and wings and wheels no longer glow under trees, stands and tunnels.'],
+      ['Smoother on laptops', 'The picture starts at a sharpness your computer can keep up with, and a full grid takes less work to draw.'],
       ['Straight Mode stays open', 'Tapping the steering to stay on the racing line no longer shuts the wings. Braking, lifting off and real bends still do.'],
       ['Calmer keyboard steering', 'A quick tap at high speed is now a nudge. Holding the key still gives full lock.'],
       ['Melbourne', 'Turns 9 and 10 are taken at the speed of the real cars, which charge the battery on the way in.'],

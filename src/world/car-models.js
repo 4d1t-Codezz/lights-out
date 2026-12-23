@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { addLimbs } from './hands.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { COMPOUNDS } from '../sim/params.js';
 import { patch, NOISE, grab } from './util.js';
@@ -189,6 +190,18 @@ function wheelLook(m, tyre, color) {
       }` } });
 }
 
+// A car is dozens of meshes, and drawing each one again for its shadow was a third of all the work of a frame. One merged shape casts the shadow instead; it is empty in the picture itself.
+class ShadowShape extends THREE.Mesh { onBeforeShadow() { this.geometry.setDrawRange(0, Infinity); } onAfterShadow() { this.geometry.setDrawRange(0, 0); } }
+function mergeShadows(into, groups) { // groups: [parent whose meshes cast, where that parent stands]
+  const bySide = new Map();
+  for (const [g, at] of groups) g.traverse((m) => {
+    if (!m.isMesh || !m.castShadow) return; m.castShadow = false; if (m.material.transparent) return;
+    const q = new THREE.BufferGeometry(), p = m.geometry.attributes.position; q.setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: p.count * 3 }, (_, i) => p.getComponent((i / 3) | 0, i % 3)), 3)); q.setIndex(m.geometry.index ? [...m.geometry.index.array] : Array.from({ length: p.count }, (_, i) => i)); q.translate(at.x, at.y, at.z);
+    const side = m.material.side; if (!bySide.has(side)) bySide.set(side, []); bySide.get(side).push(q);
+  });
+  for (const [side, list] of bySide) { const m = new ShadowShape(mergeGeometries(list), new THREE.MeshBasicMaterial({ side, colorWrite: false, depthWrite: false })); m.geometry.setDrawRange(0, 0); m.name = 'shadowshape'; m.castShadow = true; into.add(m); }
+}
+
 const templates = new Map();
 // Loads one team's car once and lines its axles up with the physics car. lod: the light version used for other cars.
 async function template(base, team, P, lod) {
@@ -211,7 +224,11 @@ async function template(base, team, P, lod) {
   const wheel = cutOut(body, [[0.5, 0.42, -0.24], [1.0, 0.78, 0.24]], (b) => { const s = find(b); return s.z < 0.36 && s.x < 0.3 && s.y < 0.32; }, /sw[_ ]|_sw|steeringwheel|lcd|clearled|indicator|kers|^black$/i);
   const parts = {}; for (const [k, g] of Object.entries({ rear, front, wheel })) { if (!g.children.length) continue; const b = new THREE.Box3().setFromObject(g); parts[k] = hinge(g, k === 'wheel' ? b.getCenter(new V3()) : new V3(b.min.x + 0.02, b.min.y + 0.02, 0)); body.add(parts[k]); } if (parts.wheel) parts.wheel.userData.wheel = true; const seat = (parts.wheel?.position.x ?? 0.82) - 0.6; eyes.cockpit = [seat + 0.06, 0.795, 0]; // every team seats its driver in a slightly different place, always the same reach from the wheel
   if (lod) { for (const o of [...body.children]) if (o.isMesh) { if (/lcd|clearled|indicator|sw_|_sw|kers|chrome|cinture|glass|cockpit_metal|mirror_right/i.test(o.material?.name || '')) body.remove(o); else o.castShadow = /paint|carbon|chas|color/i.test(o.material?.name || ''); } if (parts.wheel) body.remove(parts.wheel); }
-  for (const [k, o] of Object.entries(parts)) o.name = 'part_' + k; return { body, pivots, box, eyes, seat, wheelbase: fx - rx, parts: Object.keys(parts) };
+  for (const [k, o] of Object.entries(parts)) o.name = 'part_' + k;
+  // The nose can break off, so it keeps a shadow of its own. Your own wheels do too: their steering is seen from close by.
+  const still = new THREE.Vector3(), solid = new THREE.Group(); for (const o of [...body.children]) if (o.isMesh) solid.children.push(o); for (const o of nose.children) o.castShadow = true;
+  mergeShadows(body, [[solid, still], ...(lod ? Object.values(pivots).map((o) => [o, o.position]) : [])]); mergeShadows(nose, [[nose, still]]);
+  return { body, pivots, box, eyes, seat, wheelbase: fx - rx, parts: Object.keys(parts) };
 }
 
 export async function loadCar(base, team, P, { lod = false, color = '#ddd' } = {}) {
@@ -226,8 +243,9 @@ export async function loadCar(base, team, P, { lod = false, color = '#ddd' } = {
     g.add(o);
   }
   const nose = part('nose');
-  const man = driver(color); man.position.set(T.seat, 0.74, 0); body.add(man); const rain = addRearLights(body, T.box.min.x + 0.06, 0.95); g.add(body, contactShadow()); g.rotation.order = 'YZX';
+  const man = driver(color); if (lod) man.traverse((o) => { o.castShadow = false; }); /* lost in the shadow of the car */ man.position.set(T.seat, 0.74, 0); body.add(man); const rain = addRearLights(body, T.box.min.x + 0.06, 0.95); g.add(body, contactShadow()); g.rotation.order = 'YZX';
   const rear = part('rear'), front = part('front'), wheel = part('wheel'); let limbs = null; if (wheel) { wheel.rotation.order = 'ZXY'; limbs = addLimbs(body, wheel, T.seat, color); }
+  g.traverse((o) => { if (o.isMesh && !o.material.isMeshBasicMaterial) o.receiveShadow = true; }); // every part: a wing, wheel or driver left out glows in the sun when the car is in the shade
   g.userData = { team, body, pivots, rain, discs, driver: man, box: T.box, wheelbase: T.wheelbase, eyes: T.eyes, parts: T.parts };
   let heave = 0, pitch = 0, roll = 0, lift = 0, comp = null;
   g.userData.update = (car, dt, time, jack = 0) => {
