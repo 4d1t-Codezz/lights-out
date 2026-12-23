@@ -3,6 +3,15 @@ import pkg from '../../package.json';
 export const VERSION = pkg.version;
 export const NEWS = [
   {
+    version: '0.11.0', title: 'Fun Mode',
+    items: [
+      ['Fun Mode', 'The same cars with the rules thrown out. Swap places with the leader, turn the order upside down, break the front wing off the car ahead, become a wrecking ball, fire a rocket or drop oil. Race the AI, or open a room for your friends.'],
+      ['Straight Mode stays open', 'Tapping the steering to stay on the racing line no longer shuts the wings. Braking, lifting off and real bends still do.'],
+      ['Calmer keyboard steering', 'A quick tap at high speed is now a nudge. Holding the key still gives full lock.'],
+      ['Melbourne', 'Turns 9 and 10 are taken at the speed of the real cars, which charge the battery on the way in.'],
+    ],
+  },
+  {
     version: '0.10.0', title: 'The whole 2026 season',
     items: [
       ['17 new circuits', 'Every circuit of the 2026 season is here, 23 in all. Each road is traced from satellite photos, with its real hills, pit lane and grandstands, and its lap is fitted to the real 2026 cars.'],

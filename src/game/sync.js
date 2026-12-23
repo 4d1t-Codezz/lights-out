@@ -1,5 +1,6 @@
 // Keeping cars in step between computers. Every player simulates their own car (the host also the AI cars) and sends how it is moving;
 // everyone else works out where it must be by now. No network and no graphics here, so test/sync.test.mjs can check it under lag.
+import { glow, heftOf } from '../sim/powerups.js';
 const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const DEAD = 0.35, STALE = 0.7, SNAP = 9, EASE = 0.14; // s: trust the last motion this long, then follow the road; no contact after STALE. m: jump if further out than SNAP. s: how quickly corrections blend in
 
@@ -8,12 +9,12 @@ export const rateFor = (players) => clamp(Math.floor(80 / Math.max(1, players)),
 
 export function pack(c, i) {
   const a = c.car; return [i, r2(a.x), r2(a.y), r3(a.hd), r2(a.u), r2(a.v), r3(a.r), r2(clamp(a.axS, -60, 25)), r3(a.steer), r2(a.thr), r2(a.brk), a.gear, Math.round(a.rpm), r2(c.prog), c.lap, c.best ? r3(c.best) : 0, c.finish ? r3(c.finish) : 0,
-    (a.aeroOpen ? 1 : 0) | (c.out ? 2 : 0) | (a.inPit ? 4 : 0) | (a.in?.overtake ? 8 : 0) | (c.ghosted > 0 || c.visit?.stationary ? 16 : 0), a.compound, r2(a.damage), c.visit ? r2(c.visit.progress) : -2, c.laps || 0, c.stops || 0, c.fx ? (c.fx.boost > 0 ? 1 : 0) | (c.fx.grip > 0 ? 2 : 0) | (c.fx.shield > 0 ? 4 : 0) | (c.fx.hold > 0 ? 8 : 0) : 0, ...[a.parts.front, a.parts.rear, a.parts.left, a.parts.right].map(r2)];
+    (a.aeroOpen ? 1 : 0) | (c.out ? 2 : 0) | (a.inPit ? 4 : 0) | (a.in?.overtake ? 8 : 0) | (c.ghosted > 0 || c.visit?.stationary ? 16 : 0), a.compound, r2(a.damage), c.visit ? r2(c.visit.progress) : -2, c.laps || 0, c.stops || 0, glow(c.fx), ...[a.parts.front, a.parts.rear, a.parts.left, a.parts.right].map(r2)];
 }
 // takes in one car's update. Returns true if the car just finished
 export function unpack(c, q, t) {
   if (c.net && t <= c.net.t) return false; const [, x, y, hd, u, v, r, ax, steer, thr, brk, gear, rpm, prog, lap, best, fin, fl, comp, dmg, pit, laps, stops, fx = 0, front = 0, rear = 0, left = 0, right = 0] = q, car = c.car;
-  c.net = { t, x, y, hd, u, v, r, ax, pit, prog, fresh: true }; Object.assign(car, { wantSteer: steer, thr, brk, gear, rpm, compound: comp, damage: dmg, parts: { front, rear, left, right } }); c.lap = lap; c.best = best || null; c.aeroWant = !!(fl & 1); c.out = !!c.dropped || !!(fl & 2); /* the car's own computer decides, so a mark made while this one briefly drove it clears again */ c.inLane = !!(fl & 4); c.boosting = !!(fl & 8); c.off = !!(fl & 16); c.penalty = 0; c.stops = stops; c.show = fx;
+  c.net = { t, x, y, hd, u, v, r, ax, pit, prog, fresh: true }; Object.assign(car, { wantSteer: steer, thr, brk, gear, rpm, compound: comp, damage: dmg, parts: { front, rear, left, right } }); c.lap = lap; c.best = best || null; c.aeroWant = !!(fl & 1); c.out = !!c.dropped || !!(fl & 2); /* the car's own computer decides, so a mark made while this one briefly drove it clears again */ c.inLane = !!(fl & 4); c.boosting = !!(fl & 8); c.off = !!(fl & 16); c.penalty = 0; c.stops = stops; c.show = fx; car.heft = heftOf(fx);
   if (fin && c.finish == null) { c.finish = fin; c.laps = laps; return true; } return false;
 }
 // where a car is age seconds after its last update: same steering and the same pull or braking

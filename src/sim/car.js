@@ -38,7 +38,7 @@ export class Car {
   reset(s, d = 0, v = 0) {
     this.repair();
     this.track = this.main; this.tow = 0; this.limiter = false;
-    const p = this.track.posAt(s, d); Object.assign(this, { x: p.x, y: p.y, z: p.z, hd: p.hd, u: v, v: 0, r: 0, ax: 0, ay: 0, axS: 0, ayS: 0, gear: v > 5 ? 1 : 1, shiftT: 0, sinceShift: 1, rpm: P.ice.idle, soc: P.ers.store, harvested: 0, deployed: 0, ersKw: 0, aero: 0, aeroWant: false, steer: 0, thr: 0, brk: 0, tcCut: 0, launched: v > 14, odo: 0, t: 0, hit: 0, hitSide: 0, overtake: false, tick: 0, pushS: 0, holdS: 0, onTrack: true, wrecked: false });
+    const p = this.track.posAt(s, d); Object.assign(this, { x: p.x, y: p.y, z: p.z, hd: p.hd, u: v, v: 0, r: 0, ax: 0, ay: 0, axS: 0, ayS: 0, gear: v > 5 ? 1 : 1, shiftT: 0, sinceShift: 1, rpm: P.ice.idle, soc: P.ers.store, harvested: 0, deployed: 0, ersKw: 0, aero: 0, aeroWant: false, aeroOpen: false, turning: 0, steer: 0, thr: 0, brk: 0, tcCut: 0, launched: v > 14, odo: 0, t: 0, hit: 0, hitSide: 0, overtake: false, tick: 0, pushS: 0, holdS: 0, onTrack: true, wrecked: false });
     for (const w of this.w) { w.om = v / P.wheelRadius; w.kappa = w.alpha = w.slip = 0; w.abs = 1; }
     this.track.locate(this.x, this.y, p.i, this.loc); if (v > 5) while (this.gear < 8 && (v * 3.6) * P.rpmPerKmh[this.gear] > 11000) this.gear++;
   }
@@ -129,7 +129,7 @@ export class Car {
     const along = G * L.slope * m, hx = Math.cos(this.hd), hy = Math.sin(this.hd), sx = L.tx * hx + L.ty * hy, sy = -L.tx * hy + L.ty * hx; Fx -= along * sx; Fy -= along * sy; if (L.bank) { const fall = G * L.bank * m; Fy = Fy / level - fall * sx; Fx += fall * sy; } /* a banked road carries part of the turn: x and y are measured on the map, so sideways tyre force counts for a little more */ const dv = drag / Math.max(sp, 0.1); Fx -= dv * u; Fy -= dv * v;
     if (this.push || this.hold || this.pushS || this.holdS) { // power-ups: a shove or a drag through the centre of the car, so it never upsets the tyres
       this.pushS = (this.pushS || 0) + clamp((this.push || 0) - (this.pushS || 0), -dt * 14, dt * 14); this.holdS = (this.holdS || 0) + clamp((this.hold || 0) - (this.holdS || 0), -dt * 1.6, dt * 2.4);
-      Fx += m * this.pushS * this.thr * (this.brk < 0.02 ? 1 : 0) * clamp(1.35 - Math.abs(this.ayS) / 14, 0, 1) * clamp((100 - u) / 32, 0, 1) - m * 5.5 * this.holdS * clamp((u - (this.holdTo || 40)) / 14, 0, 1);
+      Fx += m * this.pushS * this.thr * (this.brk < 0.02 ? 1 : 0) * clamp(1.35 - Math.abs(this.ayS) / 14, 0, 1) * clamp(((this.pushTop || 100) - u) / 32, 0, 1) - m * 5.5 * this.holdS * clamp((u - (this.holdTo || 40)) / 14, 0, 1);
     }
     const ax = Fx / m, ay = Fy / m; this.ax = ax; this.ay = ay; this.u += dt * (ax + v * r); this.v += dt * (ay - u * r); this.r += (dt * (Mz - Math.sign(r) * Math.min(Math.abs(r) * 900, 40) - r * sp * 34)) / P.yawInertia;
     this.x += dt * (this.u * hx - this.v * hy); this.y += dt * (this.u * hy + this.v * hx); this.hd += dt * this.r; this.z = L.z; this.odo += sp * dt; this.fuel = Math.max(0, this.fuel - dt * this.thr * 0.0194);
@@ -143,9 +143,14 @@ export class Car {
   autoSystems(dt) { // gearbox, wings, traction control and ABS
     const c = this.in, a = this.assists, W = this.w, u = this.u, kmh = u * 3.6;
     if (a.autoGears && this.shiftT <= 0 && this.sinceShift > 0.09) { const rp = kmh * P.rpmPerKmh[this.gear]; if (rp > P.shiftUp && this.gear < 8 && this.thr > 0.2 && W[2].slip < 2.2) this.shift(1); else if (this.gear > 1 && kmh * P.rpmPerKmh[this.gear - 1] < (this.brk > 0.1 ? 11300 : 10300)) this.shift(-1); }
-    const zone = this.inModeZone(); const ask = a.autoAero ? zone && this.thr > 0.9 && Math.abs(this.ay) < P.aero.shutAt : c.aero && zone; this.aeroOpen = ask && this.brk < 0.05 && u > 20; this.modeZone = zone;
+    const zone = this.inModeZone(); this.aeroOpen = (a.autoAero ? zone && this.flatOut(dt) : c.aero && zone) && this.brk < 0.05 && u > 20; this.modeZone = zone;
     if (a.tc) { const s = Math.max(W[2].slip * Math.sign(Math.max(0, W[2].kappa)), W[3].slip * Math.sign(Math.max(0, W[3].kappa))), high = a.tc === 2, tgt = high ? 0.8 : 1.35; this.tcCut = clamp(this.tcCut + dt * (s > tgt ? (s - tgt) * (high ? 42 : 10) : high ? -3.2 : -8), 0, high ? 0.97 : 0.6); } else this.tcCut = 0; // Low only softens wheelspin, so the throttle can still turn the car round
     for (const w of W) { if (!a.abs) { w.abs = 1; continue; }  const s = w.kappa < 0 ? w.slip : 0; w.abs = clamp(w.abs + dt * (s > 1.0 ? -(s - 1.0) * 60 : 7), 0.02, 1); }
+  }
+  // Automatic Straight Mode goes by the bend of the road, not by the steering: a nudge back to the racing line pulls just as hard for a moment, and must not cost the straight. Only a turn that lasts counts as a bend of its own.
+  flatOut(dt) {
+    const A = P.aero, R = this.track.rl; this.turning = Math.abs(this.ay) > A.shutAt ? (this.turning || 0) + dt : 0;
+    return this.thr > (this.aeroOpen ? 0.5 : 0.9) && (!R || Math.abs(R.k[this.loc.i]) * this.u * this.u < A.shutAt) && this.turning < A.nudge;
   }
   inModeZone() { const s = this.loc.s; for (const [a, b] of this.track.modes) if (a <= b ? s >= a && s <= b : s >= a || s <= b) return true; return false; }
   contact() { // barriers push back, scrape and break things; they never help

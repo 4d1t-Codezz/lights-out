@@ -101,9 +101,9 @@ export function touch(a, b, both = true, soft = false) {
   let px = 0, py = 0, m = 0; for (const [q, Q] of [[PA, PB], [PB, PA]]) for (const c of q) if (inside(c[0], c[1], Q)) { px += c[0]; py += c[1]; m++; } if (m) { px /= m; py /= m; } else { px = best.Q[best.q][0]; py = best.Q[best.q][1]; }
   const ca = Math.cos(a.hd), sa = Math.sin(a.hd), cb = Math.cos(b.hd), sb = Math.sin(b.hd), fix = Math.max(0, pen - SLOP) * (both ? 0.5 : 0.35), lim = both ? 0.12 : 0.05, mv = Math.min(fix, lim); a.x -= nx * mv; a.y -= ny * mv; if (both) { b.x += nx * mv; b.y += ny * mv; }
   const V = (c, cs, sn, rx, ry) => [c.u * cs - c.v * sn - c.r * ry, c.u * sn + c.v * cs + c.r * rx], rax = px - a.x, ray = py - a.y, rbx = px - b.x, rby = py - b.y, [avx, avy] = V(a, ca, sa, rax, ray), [bvx, bvy] = V(b, cb, sb, rbx, rby), rvx = bvx - avx, rvy = bvy - avy; let vn = rvx * nx + rvy * ny; if (vn >= 0) return 0; if (!both) vn = Math.max(vn, -12);
-  const I = P.yawInertia * (soft ? 4 : 1.5), im = 1 / a.mass + 1 / b.mass, ra = rax * ny - ray * nx, rb = rbx * ny - rby * nx, j = (-(1 + REST) * vn) / (im + (ra * ra + rb * rb) / I), tx = -ny, ty = nx, vt = rvx * tx + rvy * ty, ta = rax * ty - ray * tx, tb = rbx * ty - rby * tx, jt = clamp(-vt / (im + (ta * ta + tb * tb) / I), -MU * j, MU * j), ix = j * nx + jt * tx, iy = j * ny + jt * ty, hard = Math.max(0, -vn - 2.5) * (soft ? 0.004 : 0.014);
-  const push = (c, cs, sn, s, rx, ry) => { c.u += (s * (ix * cs + iy * sn)) / c.mass; c.v += (s * (-ix * sn + iy * cs)) / c.mass; c.r += (s * (rx * iy - ry * ix)) / I; c.impact(rx * cs + ry * sn, ry * cs - rx * sn, Math.min(0.95 - c.damage, hard * 2)); c.hit = Math.max(c.hit, -vn * 0.7); };
-  push(a, ca, sa, -1, rax, ray); if (both) push(b, cb, sb, 1, rbx, rby); return -vn;
+  const I = P.yawInertia * (soft ? 4 : 1.5), ma = a.mass * (a.heft || 1), mb = b.mass * (b.heft || 1), /* a wrecking ball weighs more */ im = 1 / ma + 1 / mb, ra = rax * ny - ray * nx, rb = rbx * ny - rby * nx, j = (-(1 + REST) * vn) / (im + (ra * ra + rb * rb) / I), tx = -ny, ty = nx, vt = rvx * tx + rvy * ty, ta = rax * ty - ray * tx, tb = rbx * ty - rby * tx, jt = clamp(-vt / (im + (ta * ta + tb * tb) / I), -MU * j, MU * j), ix = j * nx + jt * tx, iy = j * ny + jt * ty, hard = Math.max(0, -vn - 2.5) * (soft ? 0.004 : 0.014);
+  const push = (c, m, cs, sn, s, rx, ry) => { c.u += (s * (ix * cs + iy * sn)) / m; c.v += (s * (-ix * sn + iy * cs)) / m; c.r += (s * (rx * iy - ry * ix)) / I; c.impact(rx * cs + ry * sn, ry * cs - rx * sn, Math.min(0.95 - c.damage, hard * 2)); c.hit = Math.max(c.hit, -vn * 0.7); };
+  push(a, ma, ca, sa, -1, rax, ray); if (both) push(b, mb, cb, sb, 1, rbx, rby); return -vn;
 }
 
 // speed plans for the racing line and for running in the left, middle and right of the road
@@ -129,7 +129,7 @@ export class Race {
       if (!e.human && !e.remote) { Object.assign(car.assists, AIDS); c.ai = new Racer(T, bank, e.skill ?? 0.96, this.rnd, e); const b = c.ai; b.off = car.loc.d - T.line[car.loc.i]; b.want = car.loc.d; if (strategy && laps >= 4) c.stopLap = Math.max(1, Math.min(laps - 2, Math.round(laps * (0.35 + this.rnd() * 0.3)))); }
       return c;
     });
-    this.me = this.cars.find((c) => c.human) || null; this.order = [...this.cars]; if (open) this.state = 'race'; this.power = power || catchUp ? new PowerUps(this, { items: !!power, catchUp: !!catchUp }) : null;
+    this.me = this.cars.find((c) => c.human) || null; this.order = [...this.cars]; if (open) this.state = 'race'; this.power = power || catchUp ? new PowerUps(this, { items: power, catchUp: !!catchUp }) : null;
   }
   startLights(hold) { if (this.state === 'grid') { this.state = 'lights'; this.lightT = 0; if (hold) this.hold = hold; } }
   // the AI drives a human's car: the cool-down lap after the flag, and test runs
@@ -141,6 +141,12 @@ export class Race {
   hand(c) { Object.assign(c, { remote: true, ai: null, visit: null, net: null, from: null }); } // and goes back when that computer turns out to be there after all
   // back to the racing line at walking pace, for a human who is stuck
   recover(c) { const car = c.car, s = car.lapS, v = car.wrecked || car.speed < 15 || car.inPit ? 0 : 15, keep = [car.t, car.soc, car.damage, car.parts], i = Math.round(s / this.T.step) % this.T.n, W = car.w.map((w) => [w.temp, w.core, w.wear]); car.reset(s, this.T.line[i], v); [car.t, car.soc] = keep; if (!this.open) car.parts = keep[3]; car.damage = this.open ? 0 : Math.min(0.6, keep[2]); car.w.forEach((w, k) => { [w.temp, w.core, w.wear] = W[k]; }); car.pitted = false; c.visit = null; c.ghosted = 2; if (c.pilot) { c.pilot.i = -1; c.pilot.dT = null; c.pilot.off = 0; } }
+  // puts a car somewhere else in the race, as it is: `prog` metres into the race, d metres off the middle, at speed v. The lap it is on mixes two cars' driving, so it can be nobody's best
+  moveTo(c, prog, d, v) {
+    const car = c.car, T = this.T, N = T.length, s = ((prog % N) + N) % N, keep = Object.fromEntries(['t', 'soc', 'damage', 'parts', 'harvested', 'deployed', 'wrecked'].map((k) => [k, car[k]])), W = car.w.map((w) => [w.temp, w.core, w.wear]);
+    car.reset(s, d, v); Object.assign(car, keep); car.w.forEach((w, k) => { [w.temp, w.core, w.wear] = W[k]; }); car.pitted = false; Object.assign(c, { prog, last: s, lap: Math.max(0, Math.floor(prog / N)), seen: prog, close: false, visit: null, ghosted: 2, mixed: true }); car.overtakeOn = false; if (c.fx) c.was = s;
+    if (c.stopLap > 0) c.stopLap = Math.max(c.stopLap, c.lap); const b = c.ai || c.pilot; if (b) { b.i = -1; b.dT = null; b.off = car.loc.d - T.line[car.loc.i]; b.want = car.loc.d; }
+  }
   emit(type, o = {}) { this.events.push({ type, ...o }); }
   // control: what the human is doing. Returns nothing; read .events afterwards.
   // Steps of at most 1/120 s, so cars never pass into each other at speed and the result hardly depends on the frame rate.
@@ -185,7 +191,7 @@ export class Race {
   }
   rescue(c, dt) { // an AI car that is stuck or facing the wrong way is put back on the track
     const car = c.car, along = Math.cos(car.hd) * car.loc.tx + Math.sin(car.hd) * car.loc.ty; c.stuck = car.speed < 4 && this.t > 5 ? (c.stuck || 0) + dt : along < 0 ? (c.stuck || 0) + dt : 0; c.lost = this.t > 4 && (along < 0.6 || car.speed < 7); /* spun or stopped: other AI cars are waved past */ c.ghosted = Math.max(0, (c.ghosted || 0) - dt); if (c.stuck < 3.5 && !car.wrecked) return;
-    if (car.wrecked) { c.out = true; this.emit('retired', { c }); return; } const s = car.loc.s, dmg = car.damage, parts = car.parts, keep = car.w.map((w) => w.wear), soc = car.soc, t = car.t; car.reset(s, this.T.line[car.loc.i], 18); car.damage = dmg; car.parts = parts; car.soc = soc; car.t = t; car.w.forEach((w, k) => { w.wear = keep[k]; w.temp = 85; }); c.stuck = 0; c.ghosted = 2.5; c.ai.i = -1; c.ai.off = 0; c.ai.dT = null; }
+    const fun = this.power?.fun; if (car.wrecked && !fun) { c.out = true; this.emit('retired', { c }); return; } const s = car.loc.s, dmg = fun ? Math.min(0.3, car.damage) : car.damage, parts = car.wrecked ? { front: 0, rear: 0, left: 0, right: 0 } : car.parts, /* nobody is knocked out of a Fun Mode race: a wreck comes back mended */ keep = car.w.map((w) => w.wear), soc = car.soc, t = car.t; car.reset(s, this.T.line[car.loc.i], 18); car.damage = dmg; car.parts = parts; car.soc = soc; car.t = t; car.w.forEach((w, k) => { w.wear = keep[k]; w.temp = 85; }); c.stuck = 0; c.ghosted = 2.5; c.ai.i = -1; c.ai.off = 0; c.ai.dT = null; }
   // Overtake Mode (FIA B7.2): whoever passes the detection line within a second of the car in front of them has it from the activation line until they are back there a lap later. From the second lap on.
   overtaking() {
     const O = this.T.ers?.overtake, N = this.T.length, on = O && !this.open && this.order[0].lap >= 1; if (!O || this.open) return;
@@ -196,7 +202,7 @@ export class Race {
     const T = this.T, N = T.length, race = this.state === 'race' || this.state === 'done';
     for (const c of this.cars) {
       if (c.remote) continue; const s = c.car.lapS; let ds = s - c.last; c.last = s; if (ds < -N / 2) ds += N; else if (ds > N / 2) ds -= N; c.prog += ds; if (!race || c.out) continue;
-      const lap = Math.floor(c.prog / N); if (lap > c.lap) { c.lap = lap; const late = c.car.speed > 5 ? (c.prog - lap * N) / c.car.speed : 0, at = this.t - late, lt = at - c.lapStart; c.times.push(lt); c.lapStart = at; if (c.best == null || lt < c.best) c.best = lt; this.emit('lap', { c, time: lt });
+      const lap = Math.floor(c.prog / N); if (lap > c.lap) { c.lap = lap; const late = c.car.speed > 5 ? (c.prog - lap * N) / c.car.speed : 0, at = this.t - late, lt = at - c.lapStart; c.times.push(lt); c.lapStart = at; if (!c.mixed && (c.best == null || lt < c.best)) c.best = lt; c.mixed = false; this.emit('lap', { c, time: lt });
         if (c.finish == null && (lap >= this.laps || this.flag)) { c.finish = at + c.penalty; c.laps = lap; if (!this.flag) { this.flag = true; this.emit('flag', { c }); } this.emit('finish', { c }); if (c === this.me) { this.state = 'done'; this.takeWheel(c); } } }
     }
     this.overtaking(); const key = (c) => (c.finish != null ? 1e9 + c.laps * 1e6 - c.finish : c.out ? -1e9 + c.prog : c.prog); this.order.sort((a, b) => key(b) - key(a)); this.order.forEach((c, i) => { c.pos = i + 1; });

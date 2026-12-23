@@ -13,6 +13,7 @@ export const CAR = {
   noseX: 2.75, tailX: -2.45, // body ends relative to the centre of mass, for wall contact
   aero: {
     shutAt: 14, // m/s2 sideways: in a bend harder than this the wings go back to Corner Mode, even inside a zone
+    nudge: 0.45, // s a car may pull sideways harder than that on a straight road before it counts as a bend
     rho: 1.17,          // 25 C at sea level
     corner: { cla: 5.2, cda: 1.18 }, // m2, fit
     straight: { cla: 4.1, cda: 0.93 }, // wings open: about -28% downforce and -20% drag, then fit

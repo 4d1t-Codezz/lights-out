@@ -12,9 +12,9 @@ T.buildLine(); console.log('line optimised', speedProfile(T, { plan: plan0, qual
 const cfg = JSON.parse(fs.readFileSync(new URL(`./circuits/${id}.json`, import.meta.url)));
 const r = (a, p) => [...a].map((v) => +v.toFixed(p)); j.line = r(T.line, 3); T.line.set(j.line); T.buildLine();
 const tops = loadReal(id).laps.slice(0, 12).map((l) => Math.max(...l.v)).sort((x, y) => x - y), until = tops[tops.length >> 1] - 5; // km/h: the power fades from here, so the car tops out where the real ones do
-const race = planDeployment(T, { log: console.log, until }), quali = planDeployment(T, { quali: true, drawdown: 3.8, until, log: console.log }); j.plan = r(race.plan, 2); j.planQ = r(quali.plan, 2);
+const held = new Float32Array(n).fill(1); for (const [a, b, k] of cfg.careful || []) for (let i = Math.round(a / h); i <= Math.round(b / h); i++) held[i % n] *= k; // corners real drivers take well under this car model's limit: [from, to, factor]
+const race = planDeployment(T, { log: console.log, until, corner: held }), quali = planDeployment(T, { quali: true, drawdown: 3.8, until, corner: held, log: console.log }); j.plan = r(race.plan, 2); j.planQ = r(quali.plan, 2);
 // the test driver then learns how much of the theoretical limit it can really use in each corner
-const driven = learn(T, { plan: Float32Array.from(j.planQ), laps: 60, quali: true }); if (!driven) throw new Error('no clean lap'); console.log('driven lap', driven.r.t.toFixed(2), driven.r.sec.map((v) => v.toFixed(2)).join(' ')); const careful = cfg.careful || []; // [from, to, factor]: corners real drivers take well under this car model's limit
-for (const [a, b, k] of careful) for (let i = Math.round(a / h); i <= Math.round(b / h); i++) driven.c[i % n] *= k;
-if (careful.length) driven.p = speedProfile(T, { plan: Float32Array.from(j.planQ), corner: driven.c, quali: true });
+const driven = learn(T, { plan: Float32Array.from(j.planQ), laps: 60, quali: true }); if (!driven) throw new Error('no clean lap'); console.log('driven lap', driven.r.t.toFixed(2), driven.r.sec.map((v) => v.toFixed(2)).join(' '));
+if (cfg.careful) { driven.c = driven.c.map((c, i) => c * held[i]); driven.p = speedProfile(T, { plan: Float32Array.from(j.planQ), corner: driven.c, quali: true }); }
 j.corner = r(driven.c, 3); j.speed = r(driven.p.v, 2); fs.writeFileSync(f, JSON.stringify(j));

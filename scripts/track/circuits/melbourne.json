@@ -40,6 +40,8 @@
  "grip": 1,
  "gantries": [14,894,1773,2653,3532,4412],
  "straightMode": [[590,1060],[1582,1858],[2330,3284],[3515,4117],[4903,320]],
+ "careful": [[3240,3385,0.8],[3385,3510,0.88]],
+ "carefulNote": "Turns 9 and 10: over 12 qualifying laps the real cars charge at full throttle from 314 to 266 km/h before them and take them at 237. The car model alone would take the same line at about 298.",
  "corners": [["C1",0,50],["T1",340,440],["T3",1070,1170],["T6",1858,1958],["T9",3306,3406],["T11",4114,4214],["T12",4390,4490],["T13",4620,4720]],
  "braking": [["T1",30,380],["T3",660,1110],["T6",1448,1898],["T9",2896,3346],["T11",3704,4154],["T13",4470,4660]],
  "keep": ["straightMode"],

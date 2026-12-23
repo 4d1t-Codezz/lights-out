@@ -1,0 +1,40 @@
+// Fun Mode: the wild power-ups. They may turn a race upside down, but a race must always stay a race that counts laps and ends, on every computer alike.
+import { test } from 'node:test'; import assert from 'node:assert/strict'; import { loadTrack, loadPit } from '../scripts/load-track.mjs'; import { Race } from '../src/sim/race.js'; import { ITEMS, WARN, boxSpots } from '../src/sim/powerups.js'; import { pack, unpack } from '../src/game/sync.js';
+const DT = 1 / 60, T = loadTrack('monza'), lane = loadPit('monza', T), WILD = Object.keys(ITEMS).filter((k) => ITEMS[k].wild), still = { steer: 0, throttle: 0, brake: 0 };
+const field = (n, o = {}, each = () => ({})) => { const R = new Race(T, lane, Array.from({ length: n }, (_, i) => ({ name: 'D' + i, team: lane.teams[i % lane.teams.length], skill: 0.95 - i * 0.004, ...each(i) })), { laps: 4, seed: 5, power: 2, ...o }); R.startLights(1); return R; };
+const run = (R, secs, seen) => { for (let t = 0; t < secs; t += DT) { R.update(DT, still); for (const e of R.events.splice(0)) seen?.(e); } };
+const quiet = (R) => { R.power.boxes = []; for (const c of R.cars) c.item = null; };
+const give = (R, c, item) => { c.item = item; return R.power.use(c); };
+
+test('swap trades places with the leader', () => {
+  const R = field(6); quiet(R); run(R, 25); const first = R.order[0], last = R.order[5], was = [first.prog, last.prog]; give(R, last, 'swap'); let traded = 0; run(R, WARN + 0.3, (e) => { if (e.type === 'traded') traded++; });
+  assert.equal(traded, 1); assert.equal(last.pos, 1); assert.equal(first.pos, 6); assert.ok(last.prog > was[0] && first.prog > was[1] && first.prog < was[0]); assert.ok(last.car.speed > 10, 'keeps moving'); run(R, 12); assert.ok(!last.out && !first.out);
+});
+test('a shield stops a swap, and the leader holding one gets a push instead', () => {
+  const R = field(4); quiet(R); run(R, 20); const [a, , , d] = R.order; a.fx.shield = 9; give(R, d, 'swap'); const seen = []; run(R, WARN + 0.3, (e) => seen.push(e.type)); assert.ok(seen.includes('blocked') && !seen.includes('traded')); assert.ok(!a.mixed && !d.mixed, 'nobody moved');
+  const lead = R.order[0]; give(R, lead, 'swap'); assert.ok(lead.fx.boost > 0);
+});
+test('upside down turns the whole order round', () => { const R = field(6); quiet(R); run(R, 25); const was = R.order.map((c) => c.i); give(R, R.order[5], 'flip'); run(R, WARN + 0.1); assert.deepEqual(R.order.map((c) => c.i), was.reverse()); });
+test('a swap across the line keeps the laps right, and the mixed lap is nobody\'s best', () => {
+  const R = field(3); quiet(R); run(R, 60); const [a, , c] = R.order, laps = [a, c].map((q) => q.lap); a.prog += T.length; a.lap++; give(R, c, 'swap'); run(R, WARN + 0.2); assert.equal(c.lap, laps[0] + 1); assert.equal(a.lap, laps[1]); const best = c.best; let lap = 0; run(R, 100, (e) => { if (e.type === 'lap' && e.c === c && !lap) { lap = 1; assert.equal(c.best, best); } }); assert.ok(lap);
+});
+test('the wing breaker takes the front wing off for a while, then it is back', () => { const R = field(3); quiet(R); run(R, 20); const [, b, c] = R.order; give(R, c, 'wreck'); run(R, WARN + 0.2); assert.equal(b.car.parts.front, 1); run(R, ITEMS.wreck.secs + 0.5); assert.ok(b.car.parts.front < 1 && !b.out); });
+test('a wrecking ball shoves the other car and stays whole', () => {
+  const hit = (ball) => { const R = field(2, { strategy: false }, (i) => ({ human: i === 0, remote: i === 1 })), [a, b] = R.cars; quiet(R); run(R, 8); b.remote = false; b.ai = null; b.human = true; b.pilot = null; for (const [c, s, v] of [[a, 900, 60], [b, 908, 42]]) { c.car.reset(s, 0, v); c.last = s; c.prog = s; } if (ball) give(R, a, 'ram'); run(R, 0.6); return [a.car.speed, b.car.speed, a.car.damage]; };
+  const [v0, w0, d0] = hit(false), [v1, w1, d1] = hit(true); assert.ok(w1 > w0 + 2, `${w1.toFixed(1)} against ${w0.toFixed(1)} m/s`); assert.ok(v1 > v0, 'the ball keeps its speed'); assert.ok(d0 > 0); assert.equal(d1, 0);
+});
+test('a rocket is quicker than a boost and oil takes the grip away for a moment', () => {
+  const go = (it) => { const R = field(2); quiet(R); run(R, 20); const c = R.order[0]; c.car.reset(300, T.line[Math.round(300 / T.step)], 60); c.last = 300; give(R, c, it); run(R, 2.5); return c.car.speed; }; assert.ok(go('rocket') > go('boost') + 3);
+  const R = field(2); quiet(R); run(R, 20); const c = R.order[1]; R.power.land(c, 'oil', R.order[0]); run(R, DT); assert.ok(c.car.gripScale < 0.7); run(R, ITEMS.oil.secs + 0.1); assert.equal(c.car.gripScale, 1);
+});
+test('a swap between two computers ends the same on both', () => {
+  const each = (mine) => (i) => ({ human: i === mine, remote: i !== mine, owner: 'p' + i }), A = field(2, {}, each(0)), B = field(2, {}, each(1)), all = [A, B]; let post = []; all.forEach((R, k) => { quiet(R); R.power.tell = (e) => post.push([1 - k, JSON.parse(JSON.stringify(e))]); });
+  const both = (secs) => { for (let t = 0; t < secs; t += DT) { all.forEach((R) => { R.update(DT, { steer: 0, throttle: 0.4, brake: 0 }); R.events.length = 0; }); all.forEach((R, k) => { const c = R.cars[k], o = all[1 - k].cars[k]; o.prog = c.prog; o.car.loc.s = c.car.loc.s; o.car.loc.d = c.car.loc.d; o.car.u = c.car.u; }); for (const [k, e] of post.splice(0)) all[k].power.got(e); } };
+  both(8); A.cars[0].prog += 400; A.cars[0].car.reset(400, 0, 30); A.cars[0].last = 400; both(0.1); const was = [A.cars[0].prog, B.cars[1].prog]; assert.ok(was[0] > was[1] + 300); give(B, B.cars[1], 'swap'); both(WARN + 0.5); assert.ok(B.cars[1].prog > A.cars[0].prog + 200, 'swapped'); assert.equal(A.order[0].i, 1); assert.equal(B.order[0].i, 1);
+});
+test('what a car is using shows on the other computers', () => { const R = field(2, {}, (i) => ({ human: !i, remote: !!i })), [a, b] = R.cars; quiet(R); run(R, 8); give(R, a, 'ram'); unpack(b, pack(a, 0), 1); assert.ok(b.show & 16); assert.ok(b.car.heft > 1, 'and it is as heavy there'); });
+test('normal power-ups stay as they were, and Fun Mode has more boxes', () => { const R = field(8, { power: true }), got = new Set(); run(R, 30); for (let k = 0; k < 3000; k++) got.add(R.power.draw(R.cars[k % 8])); for (const k of WILD) assert.ok(!got.has(k), k); assert.ok(field(2).power.boxes.length > R.power.boxes.length); assert.ok(boxSpots(T).length === R.power.boxes.length); });
+for (const seed of [3, 9]) test(`a whole race of chaos ends for everybody (${seed})`, () => {
+  const R = field(9, { seed, laps: 3 }), used = {}; let t = 0, traded = 0; for (; t < 900 && R.cars.some((c) => c.finish == null && !c.out); t += DT) { R.update(DT, null); for (const e of R.events.splice(0)) { if (e.type === 'used') used[e.item] = (used[e.item] || 0) + 1; if (e.type === 'traded') traded++; } }
+  console.log('chaos', seed, used, 'traded', traded, 'out', R.cars.filter((c) => c.out).length); assert.ok(R.cars.every((c) => c.finish != null), 'nobody is knocked out for good'); assert.ok(WILD.filter((k) => used[k]).length >= 5, Object.keys(used).join()); assert.ok(traded > 1);
+});

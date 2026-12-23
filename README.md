@@ -28,6 +28,7 @@ The menu needs 26 to 33 MB. About 10 MB more loads while you're in the menu, so 
 - **Race:** up to 21 AI drivers who attack, defend and leave room. You set their pace, aggression and mistakes, or let the pace follow yours. Five red lights, a standing start, and a penalty for jumping it.
 - **Online:** open a room, send the link, and race up to 8 people with optional AI cars. Names float over the cars, points and wins add up from race to race, and the whole room can race again or move to another circuit together. If your connection drops or you reload, you get your place back.
 - **Power-ups, if you want them:** on or off for any race, online or against the AI. Drive through a box to pick one up: boost, super grip, shield, quick repair, foam, power cut or safety car. None of them take away steering, braking or grip, so the car still drives like itself.
+- **Fun Mode:** the same cars with the rules thrown out, alone or in a room with friends. More boxes, help for whoever is behind, and six wilder power-ups: swap places with the leader, turn the whole order upside down, break the front wing off the car ahead, become a wrecking ball, fire a rocket or drop oil. A shield stops anything aimed at you. The other modes don't change.
 - **Practice:** drive as long as you like, with or without traffic.
 - **23 circuits**, chosen from a grid under Circuit in the menu, each traced from satellite photos, with its real hills and lit at the time of day the real race is run: afternoon sun, twilight in Abu Dhabi, night in Las Vegas, Singapore and Qatar. Suzuka crosses over itself, Monaco has its tunnel, and Zandvoort its banked corners.
 - **Any of the 22 drivers and 11 teams**, chosen on a live 3D grid.
@@ -84,7 +85,7 @@ The rest of what was set by hand, or is known to be off:
 - **Zandvoort:** the total time hides sectors that cancel out, 0.6 s slow in the first and 1.0 s quick in the second. No official power sheet was found for it, so where the battery may be used is assumed. Turn 3 and the last corner are banked at the published angles.
 - **Interlagos:** fitted to the second practice session, because qualifying was wet.
 - **Shanghai:** the cars brake about 40 m late for Turn 9 and 25 m late for Turn 2.
-- **Melbourne:** Turn 9 is taken 42 km/h faster than the real cars take it, the largest corner miss of all.
+- **Melbourne:** the speed through the fast Turns 9 and 10 is set by hand, because the car model alone would take them about 60 km/h too fast. Turn 11 is 17 km/h too slow.
 - **Baku, Monaco, Miami and Singapore:** the walls stand where the photo shows them, or where the published layout puts them when the photo was taken outside race week.
 - **Barriers and grandstands** that only go up for race week are missing where the photo shows none.
 
@@ -93,7 +94,7 @@ The rest of what was set by hand, or is known to be off:
 |---|---|---|---|---|---|---|
 | [Yas Marina](docs/VALIDATION.md) | 83.96 | 83.89 | 327 | 323 | 3.9 | 10.8 |
 | [Circuit of the Americas](docs/VALIDATION-cota.md) | 94.03 | 94.03 | 339 | 335 | 6.4 | 20.2 |
-| [Monza](docs/VALIDATION-monza.md) | 81.79 | 81.74 | 337 | 339 | 4.9 | 6.8 |
+| [Monza](docs/VALIDATION-monza.md) | 81.79 | 81.90 | 337 | 339 | 4.1 | 5.3 |
 | [Las Vegas](docs/VALIDATION-las-vegas.md) | 93.89 | 93.94 | 339 | 342 | 2.6 | 21.8 |
 | [Silverstone](docs/VALIDATION-silverstone.md) | 88.11 | 88.06 | 316 | 314 | 5.1 | 15.8 |
 | [Spa-Francorchamps](docs/VALIDATION-spa.md) | 104.36 | 104.32 | 333 | 330 | 8.0 | 24.2 |
@@ -108,7 +109,7 @@ The rest of what was set by hand, or is known to be off:
 | [Montréal](docs/VALIDATION-montreal.md) | 72.58 | 72.55 | 331 | 329 | 5.5 | 26.8 |
 | [Miami](docs/VALIDATION-miami.md) | 87.80 | 87.77 | 343 | 341 | 6.9 | 21.7 |
 | [Interlagos](docs/VALIDATION-interlagos.md) | 70.76 | 70.83 | 328 | 329 | 7.2 | 18.3 |
-| [Melbourne](docs/VALIDATION-melbourne.md) | 78.52 | 78.49 | 323 | 327 | 12.5 | 11.3 |
+| [Melbourne](docs/VALIDATION-melbourne.md) | 78.52 | 78.54 | 323 | 327 | 7.5 | 8.3 |
 | [Sepang](docs/VALIDATION-sepang.md) | 95.13 | 94.84 | 317 | 315 | 8.7 | 19.9 |
 | [Monaco](docs/VALIDATION-monaco.md) | 72.05 | 72.05 | 286 | 285 | 6.8 | 5.1 |
 | [Baku](docs/VALIDATION-baku.md) | 102.53 | 102.48 | 324 | 324 | 4.9 | 17.2 |

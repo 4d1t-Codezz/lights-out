@@ -67,10 +67,10 @@ function flatOut(T, coast, gain, again, quali) {
   return out.flatMap(({ first, last }) => { const at = [first, ...cuts.filter((q) => q > first + 10 && q < last - 10), last + 1]; return at.slice(1).map((z, k) => ({ from: (start + at[k]) % n, count: z - at[k], most: z - at[k], ends: z === line })); }).filter((r) => r.count > 15);
 }
 // Where to spend and where to recover. On every stretch driven flat out the driver has all the electric power up to some point, then it fades as fast as the rules let it, and near the end the motor may charge the battery instead.
-// Those points and how hard to charge are moved a step at a time, always the step that buys the most lap time per joule. drawdown: MJ the battery may lose over the lap. until: km/h from which the power is eased off, as the real cars do near their top speed, where it buys the least.
+// Those points and how hard to charge are moved a step at a time, always the step that buys the most lap time per joule. drawdown: MJ the battery may lose over the lap. until: km/h from which the power is eased off, as the real cars do near their top speed, where it buys the least. corner: share of the limit used at each station, for corners the real drivers hold back in, so that no power is spent on arriving there faster.
 const CHARGE = [-0.35, -0.7, -1], LEFT = 0.15; // MJ always left in a qualifying lap, for the driver who is a little off the plan
-export function planDeployment(T, { log = null, drawdown = 0, quali = false, until = Infinity } = {}) {
-  const n = T.n, recharge = lapRecharge(T, { quali }), rule = fading(T, quali), none = new Float32Array(n), coast = speedProfile(T, { plan: none, quali }), runs = flatOut(T, coast, rules(T, { plan: none, quali }).gain, rule.again, quali), capped = drawdown > 0;
+export function planDeployment(T, { log = null, drawdown = 0, quali = false, until = Infinity, corner = null } = {}) {
+  const n = T.n, recharge = lapRecharge(T, { quali }), rule = fading(T, quali), none = new Float32Array(n), coast = speedProfile(T, { plan: none, quali, corner }), runs = flatOut(T, coast, rules(T, { plan: none, quali, corner }).gain, rule.again, quali), capped = drawdown > 0;
   const lay = (plan, r, v) => { // the share of the allowed power along one stretch
     let free = false, top = 0, t = 0, full = true;
     for (let k = 0; k < r.count; k++) { const i = (r.from + k) % n, kmh = v[i] * 3.6, cap = most(i, kmh); if (full && k < r.cut && kmh < until) { plan[i] = 1; continue; }
@@ -103,5 +103,5 @@ export function planDeployment(T, { log = null, drawdown = 0, quali = false, unt
     const step = up && room > up.dE ? up : down && (room < 0 || (up && up.r !== down.r && down.rate < up.rate * 0.92)) ? down : null; if (!step) break;
     Object.assign(step.r, step.set); now = whole(now.p.v);
   } if (cost(now) < best.cost) best = keep(); back(); }
-  now.p = speedProfile(T, { plan: now.plan, quali }); if (log) log(`${quali ? 'qualifying' : 'race'} deployment plan: lap ${now.p.t.toFixed(2)} s, spends ${now.e.used.toFixed(2)} MJ, recovers ${now.e.won.toFixed(2)} MJ, lowest ${now.e.low.toFixed(2)}, ends ${now.e.end.toFixed(2)}`); return { plan: now.plan, prof: now.p, E: now.e, runs };
+  now.p = speedProfile(T, { plan: now.plan, quali, corner }); if (log) log(`${quali ? 'qualifying' : 'race'} deployment plan: lap ${now.p.t.toFixed(2)} s, spends ${now.e.used.toFixed(2)} MJ, recovers ${now.e.won.toFixed(2)} MJ, lowest ${now.e.low.toFixed(2)}, ends ${now.e.end.toFixed(2)}`); return { plan: now.plan, prof: now.p, E: now.e, runs };
 }
