@@ -5,23 +5,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { W, canvasTexture, loadTexture, geometry, patch, flooded, rng, NOISE, pitBuilding, simplerFar, swapShapes, reindexed } from './util.js';
 import { makeCrowd } from './crowd.js';
 import { oaks } from './oaks.js';
+import { crossings } from './structures.js';
 import { PLACE } from './places.js';
+import { polyline, seatLine } from './seating.js';
+import { stadium } from './stadium.js';
 
 const rand = rng(7), between = (a, b) => a + rand() * (b - a);
 const ROW = 0.9, RISE = 0.48, SEAT = 0.55, BASE = 2.4, BAY = 18;
 const FONT = '"Titillium Web", system-ui';
 
-// Points of a polyline, each with its distance along and its own outward direction (away from the track).
-function polyline(flat) {
-  const P = [];
-  for (let i = 0; i < flat.length; i += 2) P.push({ x: flat[i], y: flat[i + 1], z0: 0 });
-  P.forEach((p, k) => {
-    const a = P[Math.max(0, k - 1)], b = P[Math.min(P.length - 1, k + 1)], l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    p.nx = (b.y - a.y) / l; p.ny = -(b.x - a.x) / l;
-    p.s = k ? P[k - 1].s + Math.hypot(p.x - P[k - 1].x, p.y - P[k - 1].y) : 0;
-  });
-  return P;
-}
 // Sweeps a profile of [outward, height] pairs along the line. Every profile segment is its own strip, so steps keep hard edges.
 function sweep(P, profile, uvScale = 1) {
   const pos = [], uv = [], idx = [], acc = [0];
@@ -67,7 +59,7 @@ function grandstands(C, flood) {
   }) });
   const poles = [];
   for (const st of C.scenery.stands) {
-    const P = polyline(st.front), z0 = Math.max(...P.map((p) => C.groundZ(p.x, p.y))) - 0.05; for (const p of P) p.z0 = z0;
+    const P = seatLine(st.front, st.depth + 5), z0 = Math.max(...P.map((p) => C.groundZ(p.x, p.y))) - 0.05; for (const p of P) p.z0 = z0;
     const rows = Math.max(8, Math.min(30, Math.floor((st.depth - 2) / ROW))), top = BASE + rows * RISE, L = P[P.length - 1].s, D = 0.15 + rows * ROW;
     const covered = !PLACE.roofs || PLACE.roofs.test(st.name || ''), eave = covered ? 5.2 : 1.3;
     const prof = [[0, -1.2], [0, BASE + 0.9], [0.15, BASE + 0.9], [0.15, BASE]];
@@ -105,9 +97,9 @@ function grandstands(C, flood) {
   return { group: g, chunks, time, sail };
 }
 
-// ---------- buildings: three facade styles, windows that light up after dark, roofs textured from the photo
-const CELLS = 8, WIN = 3.6, FLOOR = 3.3, STYLES = ['curtain', 'punched', 'ribbon'];
-const PANES = { curtain: [[0.015, 0.02, 0.493, 0.8], [0.507, 0.02, 0.985, 0.8]], punched: [[0.2, 0.2, 0.8, 0.74]], ribbon: [[0, 0.24, 0.496, 0.76], [0.504, 0.24, 1, 0.76]] };
+// ---------- buildings: four facade styles, windows that light up after dark, roofs textured from the photo
+const CELLS = 8, WIN = 3.6, FLOOR = 3.3, STYLES = ['curtain', 'punched', 'ribbon', 'balcony'];
+const PANES = { curtain: [[0.015, 0.02, 0.493, 0.8], [0.507, 0.02, 0.985, 0.8]], punched: [[0.2, 0.2, 0.8, 0.74]], ribbon: [[0, 0.24, 0.496, 0.76], [0.504, 0.24, 1, 0.76]], balcony: [[0.1, 0.12, 0.47, 0.98], [0.53, 0.12, 0.9, 0.98]] };
 function facade(style) {
   const S = 1024, w = S / CELLS, cells = [];
   for (let i = 0; i < CELLS; i++) for (let j = 0; j < CELLS; j++) cells.push({ i, j, tone: rand(), lit: rand() < 0.35 ? { rgb: rand() < 0.6 ? [255, 190, 120] : [200, 222, 255], k: between(0.3, 1), blind: rand() < 0.4 ? rand() * 0.6 : 0 } : null });
@@ -116,6 +108,7 @@ function facade(style) {
   const map = canvasTexture(S, S, (c) => {
     c.fillStyle = style === 'curtain' ? '#8f98a2' : '#fff'; c.fillRect(0, 0, S, S);
     panes((k, x, y, a, b) => { const g = c.createLinearGradient(x, y, x, y + b), v = 84 + k.tone * 40; g.addColorStop(0, `rgb(${v + 14},${v + 24},${v + 32})`); g.addColorStop(1, `rgb(${v * 0.6},${v * 0.75},${v * 0.9})`); c.fillStyle = g; c.fillRect(x, y, a, b); });
+    if (style === 'balcony') for (let j = 0; j < CELLS; j++) { const y = j * w; c.fillStyle = 'rgba(40,38,44,.42)'; c.fillRect(0, y + w * 0.06, S, w * 0.12); /* the shadow of the floor above */ c.fillStyle = '#f4f1ea'; c.fillRect(0, y + w * 0.66, S, w * 0.3); c.fillStyle = 'rgba(60,58,62,.5)'; for (let x = 0; x < S; x += 9) c.fillRect(x, y + w * 0.7, 3, w * 0.22); c.fillStyle = '#fff'; c.fillRect(0, y + w * 0.95, S, w * 0.09); }
   });
   const surf = canvasTexture(S, S, (c) => { c.fillStyle = 'rgb(0,192,0)'; c.fillRect(0, 0, S, S); panes((k, x, y, a, b) => { c.fillStyle = 'rgb(0,58,100)'; c.fillRect(x, y, a, b); }); }, { srgb: false });
   const emissiveMap = canvasTexture(S, S, (c) => {
@@ -162,11 +155,11 @@ function buildings(C, flood) {
   const g = new THREE.Group(), B = STYLES.map(() => ({ p: [], uv: [], c: [] })), pit = { p: [], uv: [] }, roof = { near: { p: [], uv: [] }, far: { p: [], uv: [] } };
   const col = new THREE.Color(), G = C.json.ground, F = C.scenery.far; let front = null;
   for (const b of C.scenery.buildings) {
-    if (b.k === 'shell' || b.name === 'Sphere') continue; /* the Sphere in Las Vegas is drawn as a ball by sphere() */
+    if (b.k === 'shell' || b.name === 'Sphere' || b.name === 'Hard Rock Stadium') continue; /* the Sphere in Las Vegas is drawn as a ball by sphere(), Miami's stadium by stadium.js */
     const own = b.k === 'pit' ? pitBuilding(C) : null, n = own ? own.ring.length : b.p.length / 2, P = own ? own.ring : []; let a2 = 0; if (!own) for (let i = 0; i < n; i++) P.push([b.p[2 * i], b.p[2 * i + 1]]);
     P.forEach(([x, y], i) => { const [u, v] = P[(i + 1) % n]; a2 += x * v - u * y; }); const R = a2 > 0 ? P : P.slice().reverse();
-    const g0 = C.groundZ(P[0][0], P[0][1]), L = C.lane, z = b.k === 'pit' ? Math.max(g0, ...[...L.boxes].map((s) => L.z[Math.round(s)] - 0.02)) : g0, base = b.b || 0, y0 = (b.k === 'pit' ? g0 : z) + base - (base ? 0 : 1), y1 = z + Math.max(b.h, base + 2.5), hash = Math.abs(Math.round(P[0][0] * 7 + P[0][1] * 3)), st = b.h > 25 ? (hash % 4 ? 0 : 2) : b.k ? 1 : hash % 3;
-    const isPit = b.k === 'pit', O = isPit ? pit : B[st]; col.set(b.k === 'storage_tank' ? '#dfe2e4' : st === 0 ? TINT.glass[hash % 5] : TINT.wall[hash % 8]);
+    const g0 = C.groundZ(P[0][0], P[0][1]), L = C.lane, z = b.k === 'pit' ? Math.max(g0, ...[...L.boxes].map((s) => L.z[Math.round(s)] - 0.02)) : g0, base = b.b || 0, y0 = base ? z + base : Math.min(...P.map(([x, y]) => C.groundZ(x, y))) - 1, /* on a slope the walls reach down to the lowest corner */ y1 = z + Math.max(b.h, base + 2.5), hash = Math.abs(Math.round(P[0][0] * 7 + P[0][1] * 3)), town = PLACE.town, /* what this city is built of; elsewhere anything tall is glass */ st = b.h > (town?.glass ?? 25) ? (hash % 4 ? 0 : 2) : b.k ? 1 : town ? (hash % 10 < town.balconies ? 3 : 1) : hash % 3, walls = town?.walls || TINT.wall;
+    const isPit = b.k === 'pit', O = isPit ? pit : B[st]; col.set(b.k === 'storage_tank' ? '#dfe2e4' : st === 0 ? TINT.glass[hash % 5] : walls[hash % walls.length]);
     if (b.k !== 'roof' && b.k !== 'carport') {
       let run = 0;
       R.forEach(([ax, ay], i) => {
@@ -181,7 +174,7 @@ function buildings(C, flood) {
     if (isPit && (front = pitFront(C.track, R))) for (const p of front) p.z0 = y1;
   }
   const add = (o, mat, shadow = true) => { if (!o.p.length) return; const m = new THREE.Mesh(geometry(o.p, null, { uv: [o.uv, 2], ...(o.c ? { color: [o.c, 3] } : {}) }), mat); m.castShadow = shadow; m.receiveShadow = true; g.add(m); };
-  const mats = STYLES.map((s) => flooded(new THREE.MeshStandardMaterial({ vertexColors: true, ...facade(s), emissive: 0xffffff, emissiveIntensity: 0, roughness: 1, metalness: 1, side: THREE.DoubleSide }), flood, 0.12)); B.forEach((o, k) => add(o, mats[k]));
+  const mats = STYLES.filter((_, k) => B[k].p.length).map((s) => flooded(new THREE.MeshStandardMaterial({ vertexColors: true, ...facade(s), emissive: 0xffffff, emissiveIntensity: 0, roughness: 1, metalness: 1, side: THREE.DoubleSide }), flood, 0.12)); B.filter((o) => o.p.length).forEach((o, k) => add(o, mats[k]));
   const pitMat = flooded(new THREE.MeshStandardMaterial({ ...pitTextures(), emissive: 0xffffff, emissiveIntensity: 0.15, roughness: 0.5, side: THREE.DoubleSide }), flood, 0.5); add(pit, pitMat);
   const sail = sailMaterial(); if (front) g.add(canopy(front, 24, 1.5, sail));
   for (const k of ['near', 'far']) { const t = loadTexture(C.dir + (k === 'near' ? 'sat.jpg' : 'far.jpg'), { srgb: true, wrap: false, preview: C.dir + (k === 'near' ? 'sat_s.jpg' : 'far_s.jpg') }); /* the same pictures as the ground, loaded once */ add(roof[k], flooded(new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, side: THREE.DoubleSide }), flood, 0.12), k === 'near'); }
@@ -233,10 +226,11 @@ function hotel(C) {
 }
 
 function bridges(C, flood) {
-  const g = new THREE.Group(), T = C.track, deck = flooded(new THREE.MeshStandardMaterial({ color: 0xa9a9a5, roughness: 0.85, side: THREE.DoubleSide }), flood, 0.35), glass = new THREE.MeshStandardMaterial({ color: 0x9fb4bd, roughness: 0.2, metalness: 0.2, transparent: true, opacity: 0.45, side: THREE.DoubleSide, emissive: 0xffb45c, emissiveIntensity: 0 }); g.userData.glass = glass; /* lit from inside at night */
+  const g = new THREE.Group(), T = C.track, deck = flooded(new THREE.MeshStandardMaterial({ color: 0xa9a9a5, roughness: 0.85, side: THREE.DoubleSide }), flood, 0.35), glass = new THREE.MeshStandardMaterial({ color: 0x9fb4bd, roughness: 0.2, metalness: 0.2, transparent: true, opacity: 0.45, side: THREE.DoubleSide, emissive: 0xffb45c, emissiveIntensity: 0 }); g.userData.glass = glass; /* lit from inside at night */ const painted = (c) => { const m = deck.clone(); m.color.set(c); return flooded(m, flood, 0.35); };
   for (const b of C.scenery.bridges) {
+    if (crossings(C).some((q) => { const o = T.posAt(q.over), n = b.p.length, x = b.p[n - 2] - b.p[0], y = b.p[n - 1] - b.p[1], l = Math.hypot(x, y); return Math.hypot((b.p[0] + b.p[n - 2]) / 2 - o.x, (b.p[1] + b.p[n - 1]) / 2 - o.y) < 20 && Math.abs(x * Math.cos(o.hd) + y * Math.sin(o.hd)) > 0.9 * l; })) continue; // the map lists the circuit's own bridge too, and structures.js draws that one
     const P = polyline(b.p), h = T.z[Math.round(b.s / T.step) % T.n] + (b.w > 5 ? 7.2 : 6.4), w = b.w / 2, o = {}; for (const p of P) p.z0 = h;
-    const m = new THREE.Mesh(sweep(P, [[-w, 1.1], [-w, -1.2], [w, -1.2], [w, 1.1], [w - 0.25, 1.1], [w - 0.25, 0], [-w + 0.25, 0], [-w + 0.25, 1.1], [-w, 1.1]], 0.2), deck); m.castShadow = m.receiveShadow = true; g.add(m);
+    const m = new THREE.Mesh(sweep(P, [[-w, 1.1], [-w, -1.2], [w, -1.2], [w, 1.1], [w - 0.25, 1.1], [w - 0.25, 0], [-w + 0.25, 0], [-w + 0.25, 1.1], [-w, 1.1]], 0.2), b.c ? painted(b.c) : deck); m.castShadow = m.receiveShadow = true; g.add(m);
     if (b.w < 5) g.add(new THREE.Mesh(sweep(P, [[-w, 1.1], [-w, 2.8], [w, 2.8], [w, 1.1]]), glass));
     for (let s = 2; s < P[P.length - 1].s; s += 14) { const p = along(P, s); T.wall(p.x, p.y, o); if (o.d > -1.5) continue; const z = C.groundZ(p.x, p.y), c = new THREE.Mesh(new THREE.CylinderGeometry(b.w / 10 + 0.15, b.w / 10 + 0.2, h - z, 10), deck); c.position.set(p.x, (h + z) / 2 - 0.6, -p.y); c.castShadow = true; g.add(c); } // legs, outside the walls only
   }
@@ -291,7 +285,7 @@ function marina(C) {
 }
 
 export function buildSurroundings(C, flood) {
-  const g = new THREE.Group(), st = grandstands(C, flood), bl = buildings(C, flood), ho = hotel(C), sp = sphere(C), ma = marina(C), woods = PLACE.trees === 'oak' ? oaks(C, flood) : palms(C, flood), br = bridges(C, flood); g.add(st.group, bl.group, br, woods); if (PLACE.sea) g.add(ma.group); if (ho) g.add(ho.group); if (sp) g.add(sp.mesh);
+  const g = new THREE.Group(), st = grandstands(C, flood), bl = buildings(C, flood), ho = hotel(C), sp = sphere(C), arena = stadium(C, flood), ma = marina(C), woods = PLACE.trees === 'oak' ? oaks(C, flood) : palms(C, flood), br = bridges(C, flood); g.add(st.group, bl.group, br, woods); if (PLACE.sea) g.add(ma.group); if (ho) g.add(ho.group); if (sp) g.add(sp.mesh); if (arena) g.add(arena);
   return { group: g, update(time, night, cam, car) {
     st.time.value = time; ma.time.value = time; if (st.chunks[0]) st.chunks[0].material.userData.uniforms.uFocus.value.copy(car);
     swapShapes(cam); for (const c of st.chunks) { const d = c.center.distanceTo(cam) - c.radius; c.setDetail(d < 20 ? 0 : d < 110 ? 1 : d < 240 ? 2 : 3); }

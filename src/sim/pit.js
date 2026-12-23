@@ -8,13 +8,13 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), smooth = (a, b, v) => { 
 export class PitLane extends Track {
   constructor(j, main) {
     const z = new Array(j.n).fill(0); super({ ...j, id: 'pit', name: 'Pit lane', length: j.n * j.step, kerbL: z, kerbR: z, line: z, modes: [], walls: [], wing: j.wing || [1, 1] });
-    this.isPit = true; this.main = main; this.ms = Float64Array.from(j.ms); Object.assign(this, { enter: j.enter, leave: j.leave, cover: j.cover, dig: j.dig, limit: j.limit, vmax: j.speed / 3.6, boxes: j.boxes, teams: j.teams, boxD: j.boxD, garages: j.garages, fastLane: j.fastLane, right: j.garages > 0 ? -1 : 1 }); // right: 1 when the garages are on the right of the lane
+    this.isPit = true; this.main = main; this.ms = Float64Array.from(j.ms); Object.assign(this, { enter: j.enter, leave: j.leave, cover: j.cover, dig: j.dig, limit: j.limit, vmax: j.speed / 3.6, boxes: j.boxes, teams: j.teams, boxD: j.boxD, garages: j.garages, fastLane: j.fastLane, right: j.garages > j.fastLane ? -1 : 1, onRight: j.fastLane < 0 }); // right: 1 when the garages are on the right of the lane. onRight: the lane is on the right of the track. At Monaco the garages stand between the two.
     for (const k of ['tx', 'ty', 'hd', 'slope', 'kz', 'k']) for (const [a, b] of [[0, 2], [1, 2], [this.n - 1, this.n - 3], [this.n - 2, this.n - 3]]) this[k][a] = this[k][b]; // the lane has two ends, not a loop
     this.buildLine(); for (const k of ['hd', 'k']) for (const [a, b] of [[0, 2], [1, 2], [this.n - 1, this.n - 3], [this.n - 2, this.n - 3]]) this.rl[k][a] = this.rl[k][b]; this.hint = 0; this.tmp = {};
   }
   surfaceAt() { return SURFACE.asphalt; }
   wall(x, y, out) { // the pit wall on one side, garages or barriers on the other
-    const L = this.locate(x, y, this.hint, this.tmp), l = L.wl - L.d, r = L.d + L.wr, side = l < r ? -1 : 1; out.d = Math.min(l, r); out.nx = -L.ty * side; out.ny = L.tx * side; return out;
+    return this.between(this.locate(x, y, this.hint, this.tmp), 0, out);
   }
   lapS(L) { const i = Math.min(this.n - 2, L.i), s = this.ms[i] + (this.ms[i + 1] - this.ms[i]) * L.f, T = this.main.length; return ((s % T) + T) % T; }
 }
@@ -35,15 +35,16 @@ export function fitTyres(car, c) { car.compound = c; for (const w of car.w) Obje
 // Stop timeline in seconds, shared by the game logic and the mechanics' movements.
 export const STOP = { up: 0.28, gunOff: 0.62, off: 1.05, on: 1.6, gunOn: 2.02, down: 2.3 };
 
+const DOWNFORCE = 0.004; // 1/m: the bend the wings alone hold at any speed (est, on the careful side). The Red Bull Ring's way in starts in its fast last corner
 // Takes one car through the lane. `auto` drives it; without it the player drives and only the stop is timed.
 export class PitVisit {
   constructor(lane, car, box, next = 'M', rnd = Math.random) { Object.assign(this, { lane, car, box, next, t: 0, phase: 'in', service: 0, extra: 0 }); this.s = lane.boxes[box]; this.lag = [0, 1, 2, 3].map(() => rnd() * 0.25); this.stuck = rnd() < 0.08 ? { k: Math.min(3, Math.floor(rnd() * 4)), t: 0.8 + 3.4 * rnd() ** 2 } : null; this.ends = STOP.gunOn + Math.max(...this.lag.map((l, k) => l + (this.stuck?.k === k ? this.stuck.t : 0))); this.total = this.ends + STOP.down - STOP.gunOn + rnd() * 0.12; /* four crews, each a little quicker or slower; now and then a wheel nut jams */ this.drv = new Driver(lane, null); this.want = { steer: 0, throttle: 0, brake: 0, up: false, down: false, aero: false, overtake: false }; }
   // sideways target and speed for a position in the lane
   path(s) { const b = this.s, L = this.lane, out = this.phase === 'in' || this.phase === 'stop'; return L.boxD * (out ? smooth(b - 17, b - 4, s) : 1 - smooth(b + 2, b + 15, s)); }
   auto(dt, hold = false) {
-    const car = this.car, L = this.lane, o = this.want, u = Math.max(0, car.u); this.q = L.locate(car.x, car.y, this.q ? this.q.i : L.nearest(car.x, car.y), this.q || {}); const s = car.inPit || this.q.i < L.enter + 30 || this.q.i > L.leave - 60 ? this.q.s : car.loc.s; const ahead = 4.5 + u * 0.35, d1 = this.phase === 'out' && s > this.s + 15 ? 0 : this.path(s + ahead), p = L.posAt(Math.min(L.length - 3, s + ahead), d1), dx = p.x - car.x, dy = p.y - car.y, a = Math.atan2(dy, dx) - car.hd, al = Math.atan2(Math.sin(a), Math.cos(a)), k = (2 * Math.sin(al)) / Math.hypot(dx, dy);
+    const car = this.car, L = this.lane, o = this.want, u = Math.max(0, car.u); this.q = L.locate(car.x, car.y, this.q ? this.q.i : L.nearest(car.x, car.y), this.q || {}); const s = car.inPit || this.q.i < L.enter + 30 || this.q.i > L.leave - 60 ? this.q.s : car.loc.s; const ahead = 4.5 + u * 0.35, d1 = this.phase === 'out' && s > this.s + 15 ? 0 : this.path(s + ahead), p = L.posAt(Math.min(L.length - 3, s + ahead), d1), dx = p.x - car.x, dy = p.y - car.y, a = Math.atan2(dy, dx) - car.hd, al = Math.atan2(Math.sin(a), Math.cos(a)), most = 16 / Math.max(u * u, 60), bend = L.k[Math.min(L.n - 3, Math.max(0, Math.round(s)))], k = clamp((2 * Math.sin(al)) / Math.hypot(dx, dy), Math.min(0, bend) - most, Math.max(0, bend) + most); // never much more than the lane's own bend: a stop can start well off the line at full speed
     const lock = car.assists.steer ? car.steerLimit() : P.steerMax; o.steer = clamp((P.wheelbase * k * (1 + u * u * 0.0004) * 1.04) / lock, -1, 1); let v = s < L.limit[0] || s > L.limit[1] ? (s > L.limit[1] ? 99 : Math.sqrt(L.vmax ** 2 + 2 * 22 * Math.max(0, L.limit[0] - 4 - s))) : L.vmax - 0.4;
-    for (let q = 2; q < 90; q += 4) { const i = Math.min(L.n - 3, Math.round(s + q)), c = Math.abs(L.k[i]); v = Math.min(v, Math.sqrt(16 / Math.max(c, 1e-4) + 2 * 17 * q)); } // corners, including the tight one in the tunnel
+    for (let q = 2; q < 90; q += 4) { const i = Math.min(L.n - 3, Math.round(s + q)), c = Math.abs(L.k[i]); v = Math.min(v, Math.sqrt(12 / Math.max(c - DOWNFORCE, 1e-4) + 2 * 17 * q)); } // corners, including the tight one in the tunnel
     if (this.phase === 'in' || this.phase === 'stop') v = Math.min(v, Math.sqrt(2 * 9 * Math.max(0, this.s - s)) * (this.s - s < 3 ? 0.9 : 1)); if (hold) v = 0;
     const e = v - u; o.throttle = e > 0 ? clamp(0.12 + e * 0.35, 0, u < 8 && this.phase === 'out' ? 0.75 : 1) : 0; o.brake = e < -0.25 ? clamp(-e * 0.16 + (u < 12 ? 0.05 : 0), 0, 1) : 0; if (v < 0.4) { o.throttle = 0; o.brake = 0.5; } return o;
   }

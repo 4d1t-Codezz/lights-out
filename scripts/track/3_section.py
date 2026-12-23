@@ -10,6 +10,7 @@ A, L = resample(A, STEP, cfg['finishS']); C = A[:, :2]; wl, wr = A[:, 2], A[:, 3
 x_ = np.arange(N) * h  # distance from the finish line
 for o in cfg.get('edgeFix', []):  # [side, from, to, metres the painted line lies further out (+) or in (-)] where step 2 traced the wrong line
     f = np.where((x_ >= o[1]) & (x_ <= o[2]), float(o[3]), 0.); f = gf(f, 4, **W); wl, wr = (wl + f, wr) if o[0] == 1 else (wl, wr + f)
+C, wl, wr = steady(C, wl, wr, h); t, n = frame(C); k = curvature(C, h)
 S0 = lambda s: (s - cfg['finishS']) % L  # raw station -> distance from the finish line
 # ---- surface classes from colour: 0 asphalt 1 paint 2 grass 3 gravel/sand 4 concrete 5 building/canopy/water
 def classify(p):
@@ -22,7 +23,7 @@ def classify(p):
     o[(H > 14) & (H < 36) & (S > 18) & (V > 205)] = 3
     o[(V > 225) & (S < 18)] = 5
     return o
-DL = .25; R = 60; d = np.arange(-R, R + 1e-6, DL); ST = strip(c, C, d, cv2.GaussianBlur(im, (0, 0), 1.1)); K = classify(ST)
+DL = .25; R = 60; d = np.arange(-R, R + 1e-6, DL); ST = strip(c, C, d, cv2.GaussianBlur(im, (0, 0), 1.1)); K = surface(ST, road_colour(ST, d)[:, None], cfg.get('gravel')) if cfg.get('auto') else classify(ST)
 # grandstands and buildings are solid (unless they bridge the track)
 solid = np.zeros(im.shape[:2], np.uint8)
 for b in json.load(open(f'{c.raw}/buildings.json', encoding='utf8'))['elements']:
@@ -45,11 +46,13 @@ for sg, hw in ((1, wl), (-1, wr)):
     p = dp(u, 6, .35); ww = D_[p] - hw; ww = grey_closing(ww, int(44 / h), **W)  # ignore narrow service roads and gates
     for o in cfg.get('barriers', []):
         if o['side'] == sg: m = (np.arange(N) * h - o['from']) % L <= (o['to'] - o['from']) % L; ww[m] = np.minimum(ww[m], o['d'])
+    drawn = np.zeros(N, bool)  # where the barrier was traced by hand it is known, so the limits for a guessed one do not apply
     for side, pts in cfg.get('wallPath', []):  # barriers traced by hand: [side, [[distance from the finish, metres beyond the edge], ...]]
         if side == sg: q = np.array(pts, float); m = (np.arange(N) * h >= q[0, 0]) & (np.arange(N) * h <= q[-1, 0]); ww[m] = np.interp(np.arange(N)[m] * h, q[:, 0], q[:, 1])
     for side, pts in cfg.get('wallTrace', []):  # the same, but in metres from the centreline, as read off the unrolled photo
-        if side == sg: q = np.array(pts, float); x = np.arange(N) * h; m = (x >= q[0, 0]) & (x <= q[-1, 0]); ww[m] = np.interp(x[m], q[:, 0], q[:, 1]) - hw[m]
-    wall[sg] = np.maximum(np.minimum(gf(ww + hw, 1.5, **W), lim), hw + 2.0)
+        if side == sg: q = np.array(pts, float); x = np.arange(N) * h; m = (x >= q[0, 0]) & (x <= q[-1, 0]); ww[m] = np.interp(x[m], q[:, 0], q[:, 1]) - hw[m]; drawn |= m
+        if side == sg and (q[:, 1] <= 0).any(): raise SystemExit('wallTrace: distances are metres from the middle of the road, always positive; the side is the first value')
+    w_ = gf(ww + hw, 1.5, **W); wall[sg] = np.where(drawn, np.maximum(w_, hw + 1.0), np.maximum(np.minimum(w_, lim), hw + 2.0))
 # ---- kerbs: blocks alternating along the track just outside the line
 hs = .4; M = round(L / hs); ii = np.arange(M) * hs / h; g = lambda a: np.interp(ii, np.arange(N + 1), np.r_[a, a[0]])
 Cf = np.stack([g(C[:, 0]), g(C[:, 1])], 1); kerb = {}; kcol = {}

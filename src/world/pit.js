@@ -50,7 +50,7 @@ function walls(C, L, flood) {
   for (const s of [1, -1]) {
     let run = false; for (let i = L.enter - 12; i <= L.leave + 4; i++) {
       const w = (s > 0 ? L.wl : L.wr)[i], p = at(i, s * (w + 0.2), 0); T.wall(p[0], -p[2], o); const dug = L.dig[i] > 0.015, garage = s === -L.right && i > L.limit[0] + 100 && i < L.limit[1] - 1, need = !garage && (dug || o.d < -0.6); if (!need) { run = false; continue; }
-      const z = L.z[i], under = i >= c0 && i <= c1, top = under ? z + 4.25 : Math.max(z + 1.05, dug ? C.groundZ(p[0], -p[2]) + 1 : 0), b = P.length / 3; P.push(...at(i, s * (w + 0.18), z - 0.3), ...at(i, s * (w + 0.18), top), ...at(i, s * (w + 0.75), top), ...at(i, s * (w + 0.8), top - 1.4)); for (const v of [-0.3, top - z, top - z + 0.4, top - z - 1]) U.push(i, v); if (run) for (let k = 0; k < 3; k++) I.push(b - 4 + k, b + k, b - 3 + k, b - 3 + k, b + k, b + 1 + k); run = true;
+      const z = L.z[i], under = i >= c0 && i <= c1, top = under ? z + 4.25 : dug ? Math.max(z + 1.05, C.groundZ(p[0], -p[2]) + 1) : z + 1.05, b = P.length / 3; P.push(...at(i, s * (w + 0.18), z - 0.3), ...at(i, s * (w + 0.18), top), ...at(i, s * (w + 0.75), top), ...at(i, s * (w + 0.8), top - 1.4)); for (const v of [-0.3, top - z, top - z + 0.4, top - z - 1]) U.push(i, v); if (run) for (let k = 0; k < 3; k++) I.push(b - 4 + k, b + k, b - 3 + k, b - 3 + k, b + k, b + 1 + k); run = true;
       if (dug && i % 4 === 0) { O.position.set(...at(i, s * (w + 0.12), z + (under ? 3.4 : Math.min(3, top - z - 0.5)))); O.rotation.set(0, L.hd[i], 0); O.scale.set(2.2, 0.12, 0.08); O.updateMatrix(); lights.add(BOX, O.matrix, '#fff1d6', under ? 1.6 : 0.5); }
     }
   }

@@ -11,14 +11,16 @@ const SHUTTER = 1 / 85; // s the camera's shutter stays open; longer means more 
 // Darkens creases and the places where things touch, from the depth buffer alone.
 const aoMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tDepth: { value: null }, uInv: { value: new THREE.Matrix4() }, uPx: { value: new THREE.Vector2() }, uScale: { value: 1 }, uNear: { value: 0.1 }, uFar: { value: 1 } }, vertexShader: VERT,
   fragmentShader: `varying vec2 vUv; uniform sampler2D tDepth; uniform mat4 uInv; uniform vec2 uPx; uniform float uScale, uNear, uFar; ${IGN}
+    // This runs at half size, so its pixels sit exactly between the depth picture's. Reading there rounds up in some rows and down in others (dark bands on the road on a Mac): always read at the middle of a depth pixel.
+    vec2 mid(vec2 u) { return (floor(u / uPx) + 0.5) * uPx; }
     vec3 at(vec2 u) { vec4 p = uInv * vec4(vec3(u, texture2D(tDepth, u).r) * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
     void main() {
-      vec3 p = at(vUv); float z = -p.z; if (z > 120.0) { gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0); return; }
-      vec3 r = at(vUv + vec2(uPx.x, 0.0)), l = at(vUv - vec2(uPx.x, 0.0)), u = at(vUv + vec2(0.0, uPx.y)), d = at(vUv - vec2(0.0, uPx.y)); // the nearer neighbour on each side keeps edges clean
+      vec2 c = mid(vUv - 0.25 * uPx); vec3 p = at(c); float z = -p.z; if (z > 120.0) { gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0); return; }
+      vec3 r = at(c + vec2(uPx.x, 0.0)), l = at(c - vec2(uPx.x, 0.0)), u = at(c + vec2(0.0, uPx.y)), d = at(c - vec2(0.0, uPx.y)); // the nearer neighbour on each side keeps edges clean
       vec3 dx = abs(r.z - p.z) < abs(l.z - p.z) ? r - p : p - l, dy = abs(u.z - p.z) < abs(d.z - p.z) ? u - p : p - d, n = normalize(cross(dx, dy));
       float R = min(0.55 + 0.012 * z, 0.04 + 0.3 * z), // smaller close up, or a cockpit seen from the seat goes black
          px = clamp(uScale * R / z, 3.0 * uPx.y, 0.22), a0 = ign(gl_FragCoord.xy) * 6.2832, sum = 0.0; vec2 asp = vec2(uPx.x / uPx.y, 1.0);
-      for (int i = 0; i < 14; i++) { float f = (float(i) + 0.5) / 14.0, a = a0 + f * 6.2832 * 5.0; vec3 v = at(vUv + vec2(cos(a), sin(a)) * asp * px * f) - p; float vv = dot(v, v), vn = dot(v, n) - 0.012 - 0.0012 * z; float g = max(0.0, R * R - vv); sum += g * g * g * max(vn / (vv + 0.004), 0.0); }
+      for (int i = 0; i < 14; i++) { float f = (float(i) + 0.5) / 14.0, a = a0 + f * 6.2832 * 5.0; vec3 v = at(mid(c + vec2(cos(a), sin(a)) * asp * px * f)) - p; float vv = dot(v, v), vn = dot(v, n) - 0.012 - 0.0012 * z; float g = max(0.0, R * R - vv); sum += g * g * g * max(vn / (vv + 0.004), 0.0); }
       float ao = max(0.0, 1.0 - sum * 5.0 * 1.15 / (pow(R, 6.0) * 14.0) * R * 0.62); gl_FragColor = vec4(mix(ao, 1.0, smoothstep(70.0, 120.0, z)), z / 120.0, 0.0, 1.0);
     }` });
 const aoBlurMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tAo: { value: null }, uDir: { value: new THREE.Vector2() } }, vertexShader: VERT,

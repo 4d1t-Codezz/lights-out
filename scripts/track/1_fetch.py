@@ -2,15 +2,16 @@
 import sys, json, math, os, time, concurrent.futures as cf, urllib.request, urllib.parse
 from PIL import Image
 from geo import Circuit
-c = Circuit(sys.argv[1]); Z = 19; PAD = 250; UA = {'User-Agent': 'track-builder'}
+# "zoom": 18 for a circuit the service has no closer photo of (Suzuka), at half the detail
+c = Circuit(sys.argv[1]); Z = c.cfg.get('zoom', 19); PAD = 250; UA = {'User-Agent': 'track-builder'}
 def overpass(q, out):
     if os.path.exists(out): return
-    for k in range(12):
+    for k in range(18):
         srv = ['https://overpass.private.coffee', 'https://overpass-api.de', 'https://overpass.kumi.systems'][k % 3]
         try:
             d = urllib.request.urlopen(urllib.request.Request(srv + '/api/interpreter', urllib.parse.urlencode({'data': q}).encode(), UA), timeout=200).read()
             if json.loads(d)['elements']: open(out, 'wb').write(d); return
-        except Exception as e: print('retry', srv, e); time.sleep(8)
+        except Exception as e: print('retry', srv, e, flush=True); time.sleep(min(90, 6 * 1.5 ** k))  # the free servers ask for longer and longer waits when they are full
     sys.exit('Overpass failed')
 overpass(f'[out:json][timeout:90];way[highway=raceway](around:4000,{c.lat0},{c.lon0});out tags geom;', f'{c.raw}/raceway.json')
 P = c.osm_path(); la = lambda y: y / c.mlat + c.lat0; lo = lambda x: x / c.mlon + c.lon0
@@ -25,14 +26,16 @@ def get(t):
     f = f'{c.raw}/tiles/{Z}_{t[0]}_{t[1]}.jpg'
     for _ in range(5):
         if os.path.exists(f): return f
-        try: open(f, 'wb').write(urllib.request.urlopen(urllib.request.Request(f'{IMG}/{Z}/{t[1]}/{t[0]}', headers=UA), timeout=30).read())
-        except Exception: time.sleep(1)
+        try: d = urllib.request.urlopen(urllib.request.Request(f'{IMG}/{Z}/{t[1]}/{t[0]}', headers=UA), timeout=30).read(); open(f + '.part', 'wb').write(d); os.replace(f + '.part', f)  # a dropped connection must not leave an empty tile behind
+        except Exception: time.sleep(2)
     sys.exit(f'tile failed {t}')
 ts = [(x, y) for x in range(tx0, tx1 + 1) for y in range(ty0, ty1 + 1)]
 if not os.path.exists(f'{c.raw}/sat.jpg'):
     with cf.ThreadPoolExecutor(8) as ex: fs = list(ex.map(get, ts))
     im = Image.new('RGB', ((tx1 - tx0 + 1) * 256, (ty1 - ty0 + 1) * 256))
     for t, f in zip(ts, fs): im.paste(Image.open(f), ((t[0] - tx0) * 256, (t[1] - ty0) * 256))
+    small = im.resize((tx1 - tx0 + 1, ty1 - ty0 + 1), Image.BOX); blank = sum(max(p) - min(p) < 4 and 200 < p[0] < 210 for p in small.getdata()) / len(ts)  # the service sends a plain grey tile where it has no photo
+    if blank > .05: sys.exit(f'{blank * 100:.0f}% of the photo is missing at zoom {Z}: set "zoom": {Z - 1} in the config')
     im.save(f'{c.raw}/sat.jpg', quality=92); json.dump(dict(z=Z, x0=tx0, x1=tx1, y0=ty0, y1=ty1, w=im.width, h=im.height), open(f'{c.raw}/sat.json', 'w'))
 # ---- buildings for the skyline, and a wide low-resolution photo for everything beyond the circuit
 R = c.cfg.get('farRadius', 3600); far = f'{la(-R)},{lo(-R)},{la(R)},{lo(R)}'; mid = (P.min(0) + P.max(0)) / 2

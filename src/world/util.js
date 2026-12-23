@@ -73,6 +73,8 @@ export const flooded = (mat, flood, floor = 0.05) => patch(mat, 'flood' + floor,
   frag: { opaque_fragment: `outgoingLight *= mix(1.0, clamp(texture2D(uFloodMask, (vFloodXZ - uFloodBox.xy) / uFloodBox.z).r * 1.35, ${floor.toFixed(3)}, 1.0), uNight);\n@` },
 });
 
+// How far from the middle of the road the barrier stands beside station i. own: the road's own walls where the circuit crosses itself, instead of the ground's.
+export function toWall(T, i, side, own = false) { const o = {}, at = own ? { i, s: i * T.step } : null; for (let d = (side > 0 ? T.wl : T.wr)[i]; d < 45; d += 0.5) { T.wall(T.x[i] - T.ty[i] * side * d, T.y[i] + T.tx[i] * side * d, o, at); if (o.d < 0.2) return d; } return 20; }
 // The pit building as the pit lane sees it: its front stands exactly on the line of the garages, so the wall, the doors and the crews agree.
 // Real footprints have notches, and at Monza the longest side is the back, so the ends and the depth come from the footprint and the rest is straight.
 export function pitBuilding(C) {
@@ -88,8 +90,8 @@ function clearOfTrack(T, pt, s0, s1, D0) {
     let best = null; for (let c = 0; c <= (s1 - s0) / 2; c += 4) for (let e = D; e >= 0; e -= 3) { const E = pt(end, e), F = pt(end + dir * c, D), loss = c * (D - e); if (best && loss >= best.loss) continue; if (ok(pt(end, 0), E) && ok(E, F) && ok(F, far)) best = { loss, pts: c || e < D ? [E, F] : [F] }; }
     return best;
   };
-  for (let D = D0; D >= 14; D -= 3) { const b = corner(s1, -1, D, pt((s0 + s1) / 2, D)), a = corner(s0, 1, D, pt((s0 + s1) / 2, D)); if (a && b) return [...b.pts, ...a.pts.reverse()]; }
-  return [pt(s1, 14), pt(s0, 14)];
+  for (let D = D0; D >= 11; D -= 3) { const b = corner(s1, -1, D, pt((s0 + s1) / 2, D)), a = corner(s0, 1, D, pt((s0 + s1) / 2, D)); if (a && b) return [...b.pts, ...a.pts.reverse()]; }
+  return [pt(s1, 11), pt(s0, 11)];
 }
 // Repeated things (trees, tyre walls) swap to a simpler shape once the whole group is `reach` metres away.
 const SWAPS = []; export const simplerFar = (mesh, far, reach) => { SWAPS.push({ mesh, near: mesh.geometry, far, reach }); };

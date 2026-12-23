@@ -3,6 +3,17 @@ import pkg from '../../package.json';
 export const VERSION = pkg.version;
 export const NEWS = [
   {
+    version: '0.10.0', title: 'The whole 2026 season',
+    items: [
+      ['17 new circuits', 'Every circuit of the 2026 season is here, 23 in all. Each road is traced from satellite photos, with its real hills, pit lane and grandstands, and its lap is fitted to the real 2026 cars.'],
+      ['Pick from a grid', 'Circuits now sit side by side in the menu, each with a picture of its layout.'],
+      ['Over, under and through', 'Suzuka crosses over itself, Monaco has its tunnel, and the banked corners at Zandvoort and Madrid hold the car the way real banking does.'],
+      ['Real surroundings', 'Mountains, harbours, lakes and city blocks around the circuit come from maps, height data and the photo.'],
+      ['By the rule book', 'Straight Mode opens only in the FIA\'s zones for each circuit. Pass the detection line within a second of the car ahead and you get Overtake Mode for a lap: more electric power at high speed. Hot laps and qualifying start with a full battery.'],
+      ['Fixes', 'The dark bands across the road are gone. AI cars no longer get stuck in tight pit boxes, and grandstands follow their real curve.'],
+    ],
+  },
+  {
     version: '0.9.0', title: 'Wheel to wheel',
     items: [
       ['More room at Silverstone', 'New barrier lines open up grass, gravel and paved escapes. Runoff surfaces have changed at all six tracks.'],

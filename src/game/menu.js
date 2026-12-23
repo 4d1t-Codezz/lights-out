@@ -1,4 +1,5 @@
 // Menu pages. Everything is a list you can walk with the arrow keys, the left stick or the D-pad: up and down move, left and right change a value.
+import { step as across } from './grid.js';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null)); return e; };
 export class Menu {
   constructor(pages) { this.pages = pages; this.dlg = document.getElementById('menu'); this.box = document.getElementById('page'); this.hint = document.getElementById('hint'); this.stack = []; this.last = {};
@@ -32,7 +33,7 @@ export class Menu {
   focus() { const k = this.last[this.page], t = this.items.find((i) => i._key && i._key === k) || this.items.find((i) => i.classList.contains('main')) || this.items[0]; t?.focus(); }
   nav(d) {
     const i = this.items.indexOf(document.activeElement), n = this.items.length; if (!n) return d === 'back' && this.back();
-    if (this.cols && d !== 'ok' && d !== 'back') { const c = this.cols, k = Math.max(0, i), x = k % c, y = (k - x) / c, t = d === 'left' ? y * c + ((x + c - 1) % c) : d === 'right' ? y * c + ((x + 1) % c) : (k + (d === 'up' ? n - c : c)) % n; this.items[t]?.focus(); this.onMove?.(); }
+    if (this.cols && d !== 'ok' && d !== 'back') { this.items[across(d, Math.max(0, i), n, this.cols)].focus(); this.onMove?.(); }
     else if (d === 'up' || d === 'down') { const t = this.items[(Math.max(i, d === 'up' ? 0 : -1) + (d === 'up' ? n - 1 : 1)) % n]; t.focus(); t.scrollIntoView({ block: 'nearest' }); this.last[this.page] = t._key; this.onMove?.(); } else if (d === 'left' || d === 'right') { const a = this.items[i]; if (a?._step) { a._step(d === 'left' ? -1 : 1); this.onMove?.(); } }
     else if (d === 'ok') { const a = this.items[i]; if (a?._row?.enter) a._row.enter(); else a?.click(); } else if (d === 'back') this.back();
   }

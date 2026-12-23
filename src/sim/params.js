@@ -12,6 +12,7 @@ export const CAR = {
   wheelInertiaF: 1.0, wheelInertiaR: 1.35, engineInertia: 0.022, // est
   noseX: 2.75, tailX: -2.45, // body ends relative to the centre of mass, for wall contact
   aero: {
+    shutAt: 14, // m/s2 sideways: in a bend harder than this the wings go back to Corner Mode, even inside a zone
     rho: 1.17,          // 25 C at sea level
     corner: { cla: 5.2, cda: 1.18 }, // m2, fit
     straight: { cla: 4.1, cda: 0.93 }, // wings open: about -28% downforce and -20% drag, then fit
@@ -30,16 +31,32 @@ export const CAR = {
   brake: { maxForce: 47000, bias: 0.57 }, // N at the contact patches with full pedal; share on the front axle
   ice: { efficiency: 0.48, idle: 4500, limit: 12800 }, // thermal efficiency est
   fuelFlow: (rpm) => Math.min(3000, 0.27 * rpm + 165), // MJ per hour (FIA C5.2)
-  ers: { power: 350, torque: 500, store: 4, minSpeedFromStart: 50, offThrottle: 60, partLoad: 200, lapRecharge: 8.5 }, // kW, Nm at the crank, MJ, km/h, kW, kW the motor may take from the engine at part throttle (est), MJ a lap
+  ers: { power: 350, torque: 500, store: 4, minSpeedFromStart: 50, offThrottle: 60, partLoad: 350 }, // kW, Nm at the crank, MJ, km/h, kW (est), kW the motor may take from the engine at part throttle
   driveline: 0.96,
   // engine rpm per km/h in each gear: 3 to 8 measured from telemetry, 1 and 2 extended to match
   rpmPerKmh: [0, 112, 86, 70.5, 61.0, 52.2, 45.2, 39.8, 35.5],
   shiftUp: 11750, shiftTime: 0.035,
 };
-// Electric power allowed at a given speed, kW (FIA C5.2.8)
-export function ersCap(kmh, overtake) {
-  if (overtake) return Math.max(0, Math.min(350, 7100 - 20 * kmh));
-  return Math.max(0, Math.min(350, kmh < 340 ? 1800 - 5 * kmh : 6900 - 20 * kmh));
+// Electric power allowed at a given speed, kW (FIA C5.2.8, and the power unit sheet the FIA publishes for each race). street: the lower curve set for Monaco and Singapore
+export function ersCap(kmh, overtake = false, street = false) {
+  const kw = street ? (overtake ? Math.min(750 - 2 * kmh, 4650 - 15 * kmh) : 1050 - 3.5 * kmh) : overtake ? 7100 - 20 * kmh : kmh < 340 ? 1800 - 5 * kmh : 6900 - 20 * kmh;
+  return Math.max(0, Math.min(350, kw));
+}
+// A circuit's own electric rules. T.ers: { race, quali: MJ a lap that may be put back, street, low: [[from, to], ...] metres held to 250 kW in a race, overtake: [detection line, activation line] }
+const USUAL = { race: 8.5, quali: 8.5, low: [], overtake: null };
+// MJ that may be put back into the battery in one lap (FIA C5.2.10)
+export const lapRecharge = (T, { quali = false, overtake = false } = {}) => { const e = T.ers || USUAL; return quali ? e.quali : e.race + (overtake ? 0.5 : 0); };
+// The most the motor may give at this place and speed. quali: practice and qualifying, where the overtake curve applies all lap; overtake: Overtake Mode is active in a race
+export function ersMost(T, s, kmh, { quali = false, overtake = false } = {}) {
+  const e = T.ers || USUAL; if (!quali) for (const [a, b] of e.low) if (s >= a && s <= b) return Math.min(250, ersCap(kmh, false, e.street));
+  return ersCap(kmh, quali || overtake, e.street);
+}
+// How the electric power may be eased off while the driver stays flat out (FIA C5.12.4 to C5.12.7): by 150 kW at once, a second later by `fade` kW per second, freely below 100 kW, and not up again until the driver has lifted.
+// T.ers: fade; drop: [[from, to], ...] where it may go at once; again: where it may come back; slow: [[from, to, km/h], ...] where it may also go at once below that speed, elsewhere 210. dropQ and againQ hold in qualifying only. Without drop there is no limit.
+const within = (list, s) => list.some(([a, b]) => (a <= b ? s >= a && s <= b : s >= a || s <= b));
+export function fading(T, quali = false) {
+  const e = T.ers || USUAL, zones = (k) => [...(e[k] || []), ...((quali && e[`${k}Q`]) || [])], drop = zones('drop'), slow = e.slow || [];
+  return { rate: e.fade || 100, again: zones('again'), free: (s, kmh) => !e.drop || within(drop, s) || kmh < 210 || slow.some((z) => kmh < z[2] && within([z], s)) };
 }
 // grip multiplier, drag as a fraction of weight, roughness
 export const SURFACE = {

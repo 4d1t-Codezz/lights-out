@@ -1,0 +1,7 @@
+import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readdirSync, readFileSync } from 'node:fs'; import { folded, polyline, seatLine } from '../src/world/seating.js';
+const root = new URL('../public/tracks/', import.meta.url);
+test('a straight stand is left as it is', () => { const F = Array.from({ length: 40 }, (_, k) => [k * 2, 5]).flat(), P = seatLine(F, 25); assert.equal(P.length, 40); assert.ok(P.every((p, k) => p.x === k * 2 && p.y === 5 && Math.abs(p.ny + 1) < 1e-9)); });
+test('the hook round a building corner is cut off', () => { const F = [[-4, -6], [-3.5, -4], [-2, -2], ...Array.from({ length: 30 }, (_, k) => [k * 2, 0])]; assert.ok(folded(polyline(F.flat()), 25) > 3); const P = seatLine(F.flat(), 25); assert.equal(folded(P, 25), 0); assert.ok(P[0].x >= -2 && P.length >= 30); });
+for (const id of readdirSync(root)) test(`no stand at ${id} folds over itself`, () => {
+  for (const s of JSON.parse(readFileSync(new URL(`${id}/scenery.json`, root))).stands || []) { const P = seatLine(s.front, s.depth + 5), F = polyline(s.front), far = Math.max(...P.map((p) => Math.min(...F.map((q) => Math.hypot(p.x - q.x, p.y - q.y))))); assert.equal(folded(P, s.depth + 5), 0, `${s.name}: ${folded(P, s.depth + 5).toFixed(0)} m`); assert.ok(far < 6, `${s.name} moved ${far.toFixed(1)} m`); assert.ok(P.at(-1).s > 0.55 * F.at(-1).s, `${s.name}: ${P.at(-1).s.toFixed(0)} of ${F.at(-1).s.toFixed(0)} m left`); }
+});

@@ -1,12 +1,11 @@
 """Real qualifying laps placed on our track: speed, throttle, brake and gear against distance. Writes test/real/<id>.json."""
 import sys, glob, datetime as D
 from geo import *
-from scipy.spatial import cKDTree
-c = Circuit(sys.argv[1]); q = np.load(f'{c.raw}/section.npz'); C, L = q['C'], float(q['L']); N = len(C); h = L / N; t, _ = frame(C); tr = cKDTree(C); tp = lambda x: D.datetime.fromisoformat(x).timestamp()
+c = Circuit(sys.argv[1]); q = np.load(f'{c.raw}/section.npz'); C, L = q['C'], float(q['L']); N = len(C); h = L / N; t, _ = frame(C); tp = lambda x: D.datetime.fromisoformat(x).timestamp()
 names = {d['driver_number']: d['name_acronym'] for d in json.load(open(f'{c.raw}/drivers_q.json'))}; out = []; ratio = {}
 for f in sorted(glob.glob(f'{c.raw}/laps/q_*.json')):
     d = json.load(open(f)); l = d['lap']; T = l['lap_duration']; t0 = tp(l['date_start'])
-    P = np.array([[p['x'], p['y']] for p in d['loc']]) / 10 @ q['Rm'].T + q['T']; tt = np.array([tp(p['date']) for p in d['loc']]); _, i = tr.query(P); s = np.unwrap(i * h + ((P - C[i]) * t[i]).sum(1), period=L)
+    P = np.array([[p['x'], p['y']] for p in d['loc']]) / 10 @ q['Rm'].T + q['T']; tt = np.array([tp(p['date']) for p in d['loc']]); i = stations(C, P, h); s = np.unwrap(i * h + ((P - C[i]) * t[i]).sum(1), period=L)
     ct = np.array([tp(p['date']) for p in d['car']]); v = np.array([p['speed'] for p in d['car']], float)
     # position lags the car data slightly; pick the shift where distance travelled agrees best with speed
     g = np.arange(ct[0] + 2, ct[-1] - 2, .1); vs = np.interp(g, ct, v) / 3.6

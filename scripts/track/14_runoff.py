@@ -90,7 +90,10 @@ def revise(path):
     photo = cv2.resize(cv2.imread(str(path/'sat.jpg')),(g['w'],g['h']))[::-1]
     b,green,r = photo[y,x].astype('i').T
     s = surf[y,x]
-    if j['id']=='las-vegas':
+    config = Path(__file__).parent/'circuits'/f"{j['id']}.json"
+    if json.loads(config.read_text(encoding='utf8')).get('auto'):
+        pass  # already judged against its own road colour
+    elif j['id']=='las-vegas':
         s[(s==2)|(s==3)] = 0  # roadside shadows on the paved street
     elif j['id']=='silverstone':
         s[(green>r*0.94)&(green>b*1.20)] = 2

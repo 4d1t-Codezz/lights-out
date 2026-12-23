@@ -231,8 +231,8 @@ export async function loadCar(base, team, P, { lod = false, color = '#ddd' } = {
   g.userData = { team, body, pivots, rain, discs, driver: man, box: T.box, wheelbase: T.wheelbase, eyes: T.eyes, parts: T.parts };
   let heave = 0, pitch = 0, roll = 0, lift = 0, comp = null;
   g.userData.update = (car, dt, time, jack = 0) => {
-    const L = car.loc, ex = car.acc || 0, c = Math.cos(car.hd), s = Math.sin(car.hd), along = c * L.tx + s * L.ty, across = -s * L.tx + c * L.ty; // ex carries the pose on to the exact frame time
-    g.position.set(car.x + (car.u * c - car.v * s) * ex, car.z + car.u * along * L.slope * ex, -(car.y + (car.u * s + car.v * c) * ex)); g.rotation.set(-Math.atan(L.slope * across), car.hd + car.r * ex, Math.atan(L.slope * along)); g.userData.pitch = L.slope * along;
+    const L = car.loc, ex = car.acc || 0, c = Math.cos(car.hd), s = Math.sin(car.hd), along = c * L.tx + s * L.ty, across = -s * L.tx + c * L.ty, climb = L.slope * along - (L.bank || 0) * across, cant = L.slope * across + (L.bank || 0) * along; // climb, cant: how the road rises ahead of the car and to its left; ex carries the pose on to the exact frame time
+    g.position.set(car.x + (car.u * c - car.v * s) * ex, car.z + car.u * climb * ex, -(car.y + (car.u * s + car.v * c) * ex)); g.rotation.set(-Math.atan(cant), car.hd + car.r * ex, Math.atan(climb)); g.userData.pitch = climb;
     const up = car.w.map((w) => (car.inPit ? 0 : kerbLift(w, L)) + Math.abs(w.bump) * 0.04), k = 1 - Math.exp(-18 * dt), low = 0.000002 * car.speed * car.speed; // stiff springs: an F1 car barely leans
     heave += ((up[0] + up[1] + up[2] + up[3]) / 4 - low - heave) * k; pitch += ((up[0] + up[1] - up[2] - up[3]) / (2 * P.wheelbase) + car.ax * 0.00028 - pitch) * k; roll += ((up[0] + up[2] - up[1] - up[3]) / 3.2 + car.ay * 0.00022 - roll) * k; lift += (jack - lift) * Math.min(1, dt * 30);
     body.position.y = heave + lift; body.rotation.set(roll, 0, pitch);

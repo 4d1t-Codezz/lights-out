@@ -17,7 +17,7 @@ Still to do:
 - AI cars still touch now and then: 4 to 14 contacts per circuit over two 4-lap test races of 20 cars, most of them at Spa. They rarely pass each other at Yas Marina. `node scripts/racing.mjs <circuit> 85 0.5 0.5 4` counts it.
 - Monza's old banked oval is only in the ground photo.
 - Austin's top speed is 5 km/h short of the real one (334 against 339). Austin, Yas Marina and Monza lap 0.1 to 0.8 s quicker than the real pole; Spa laps 0.6 s slower.
-- Spa is 1.3 s slow in sector 1 and 1.0 s quick in sector 2. The FIA's lower electric power limit in races from Turn 5 to Turn 14 there is not modelled. Its stands and garages are generic, and its forest is thinner than the real one.
+- Spa is 1.3 s slow in sector 1 and 1.0 s quick in sector 2. Its stands and garages are generic, and its forest is thinner than the real one.
 - The front wing flap is not hinged on the Haas, Williams and Alpine models.
 - Kerb colours were measured from the satellite photos. The white and grey at Austin and Yas Marina are not confirmed by another source.
 - Controller and wheel support has only been tried with a simulated device.
@@ -43,7 +43,7 @@ Still to do:
 - Tyres: combined slip. Grip peaks, then falls off. It depends on load, temperature, wear and surface.
 - Load transfer lengthwise and sideways, plus crests and dips.
 - Downforce and drag with speed squared; Corner Mode and Straight Mode.
-- V6 power from the fuel-flow limit, 350 kW hybrid with the 2026 speed taper, 4 MJ store, harvesting.
+- V6 power from the fuel-flow limit, 350 kW hybrid, 4 MJ store, harvesting. Each circuit has its own FIA limits: MJ recovered per lap, the power curve for races, qualifying and Overtake Mode, and the corners held to 250 kW in a race.
 - Carbon brakes with bias and lock-ups.
 - Assists: traction control, ABS, automatic gears, racing line, steering help for keyboards.
 

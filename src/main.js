@@ -129,8 +129,8 @@ async function begin(kind, opt = {}) {
   if (starting) return; starting = true; sound.start(); hud.visible(true); hud.note('Getting the cars ready', 60); end(false);
   try {
     let entries, o = {};
-    if (kind === 'hot') { const s = T.length - 620, i = Math.round(s / T.step) % T.n; entries = [mine()]; o = { open: true, fuel: 8, wear: 0.25, start: { s, d: T.line[i], v: T.speed[i] * 0.9 } }; }
-    else if (kind === 'quali') { opt.q ||= new Qualifying(DRIVERS, seat(), { time: levelTime(pace, +S.level), spread: +S.spread }); const s = T.length - 620, i = Math.round(s / T.step) % T.n; entries = [{ ...mine(), tyre: 'S' }]; o = { open: true, fuel: 8, wear: 0.25, start: { s, d: T.line[i], v: T.speed[i] * 0.9 } }; }
+    if (kind === 'hot') { const s = T.length - 620, i = Math.round(s / T.step) % T.n; entries = [mine()]; o = { open: true, flying: true, fuel: 8, wear: 0.25, start: { s, d: T.line[i], v: T.speed[i] * 0.9 } }; }
+    else if (kind === 'quali') { opt.q ||= new Qualifying(DRIVERS, seat(), { time: levelTime(pace, +S.level), spread: +S.spread }); const s = T.length - 620, i = Math.round(s / T.step) % T.n; entries = [{ ...mine(), tyre: 'S' }]; o = { open: true, flying: true, fuel: 8, wear: 0.25, start: { s, d: T.line[i], v: T.speed[i] * 0.9 } }; }
     else if (kind === 'practice') { entries = [mine(), ...rivals(+S.traffic)]; o = { open: true, fuel: 25, strategy: false }; }
     else if (kind === 'race' && opt.grid) { /* from qualifying */ entries = opt.grid.map((c) => (c.me ? { ...mine(), tyre: S.tyre } : { ...c, me: undefined, runs: undefined, ...bot(c.i) })); o = { laps: +S.laps, seed: 1 + Math.floor(Math.random() * 9999), wear: WEAR(+S.laps) }; }
     else if (kind === 'race') { entries = rivals(+S.opp); opt.power = S.power === '1'; entries.splice(S.grid === 'pole' ? 0 : S.grid === 'mid' ? entries.length >> 1 : entries.length, 0, { ...mine(), tyre: S.tyre }); o = { laps: +S.laps, seed: 1 + Math.floor(Math.random() * 9999), wear: WEAR(+S.laps) }; }
@@ -189,7 +189,7 @@ function circuits(online = false) {
       else goTo(id);
     },
   }));
-  return {top,grid:{cols:innerWidth<680?2:3,cells},hint:'Arrows or D-pad to browse · Enter or A to load · Esc or B to go back'};
+  return {top,grid:{cols:innerWidth<680?2:innerWidth<1000?3:5,cells},hint:'Arrows or D-pad to browse · Enter or A to load · Esc or B to go back'};
 }
 const link = () => { const here = /^http/.test(location.protocol), b = here ? location.origin + location.pathname + location.hash : import.meta.env.VITE_SHARE_URL || '', [a, h] = b.split('#'); return `${a}?${Q.has('tabs') ? 'tabs&' : ''}track=${PLACE.id}&room=${room.code}${h ? '#' + h : ''}`; };
 const comeBack = onlineReady() ? lastSeat() : null; let joinCode = cleanCode(comeBack?.code || Q.get('room') || ''), netMsg = '';
@@ -270,7 +270,7 @@ function act(a) {
   if (a === 'up' || a === 'down') ctl[a] = !k.assists.autoGears; else if (a === 'aero') ctl.aero = !ctl.aero; else if (a === 'hud') hud.toggle(); else if (a === 'camera') { const n = cams.next(); setOpt('view', cams.mode); hud.note(n, 1); }
   else if (a === 'reset') { if (ses.kind === 'hot') begin('hot'); else if (ses.race.state === 'race' && !c.visit?.stationary) { ses.race.recover(c); laps.prev = null; laps.valid = false; cams.yaw = null; } }
   else if (a === 'tyre') { const l = Object.keys(COMPOUNDS); c.nextTyre = l[(l.indexOf(c.nextTyre) + 1) % l.length]; hud.note(`Next tyres: ${COMPOUNDS[c.nextTyre].name}`); }
-  else if (a === 'pit') { if (c.visit) return; c.wantPit = !c.wantPit; hud.note(!c.wantPit ? 'Pit stop cancelled' : c.auto ? `Pit stop at the end of this lap, ${COMPOUNDS[c.nextTyre].name.toLowerCase()} tyres` : `Crew ready. The pit entry is on the ${lane.right > 0 ? 'right' : 'left'}`, 3); }
+  else if (a === 'pit') { if (c.visit) return; c.wantPit = !c.wantPit; hud.note(!c.wantPit ? 'Pit stop cancelled' : c.auto ? `Pit stop at the end of this lap, ${COMPOUNDS[c.nextTyre].name.toLowerCase()} tyres` : `Crew ready. The pit entry is on the ${lane.onRight ? 'right' : 'left'}`, 3); }
   else if (OPTS[a]) { const v = OPTS[a][1].map(([q]) => q); setOpt(a, v[(v.indexOf(S[a]) + 1) % v.length], true); }
 }
 function heard(e) { // what the race just told us

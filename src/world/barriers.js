@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { canvasTexture, geometry, patch, rng, simplerFar } from './util.js';
 import { PLACE } from './places.js';
+import { onBridge, underBridge } from './structures.js';
 
 const BOARDS = [['#ffffff', '#00843d', 'aramco'], ['#ffd100', '#111', 'PIRELLI'], ['#00573f', '#c9a84c', 'ROLEX'], ['#0d1b3d', '#fff', 'crypto.com'], ['#bd8b4a', '#fff', 'ETIHAD'], ['#ffcc00', '#d40511', 'DHL'], ['#205527', '#fff', 'Heineken'], ['#e2231a', '#fff', 'Lenovo'], ['#232f3e', '#ff9900', 'aws'], ['#e10600', '#fff', 'F1']];
 const FH = 1.05, TH = 0.4, STEP = 2, PANEL = 3; // wall height, thickness; metres between points; points per sponsor panel
@@ -9,7 +10,7 @@ const FH = 1.05, TH = 0.4, STEP = 2, PANEL = 3; // wall height, thickness; metre
 export function outlines(C) {
   const T = C.track, o = {}; return C.json.walls.map((w) => {
     const P = []; let carry = 0; for (let i = 0; i + 3 < w.length; i += 2) { const dx = w[i + 2] - w[i], dy = w[i + 3] - w[i + 1], l = Math.hypot(dx, dy); let u = carry; for (; u < l; u += STEP) P.push({ x: w[i] + (dx * u) / l, y: w[i + 1] + (dy * u) / l }); carry = u - l; }
-    let s = 0; P.forEach((p, k) => { T.wall(p.x, p.y, o); p.nx = -o.nx; p.ny = -o.ny; p.z = C.groundZ(p.x, p.y); p.i = T.nearest(p.x, p.y); if (k) s += Math.hypot(p.x - P[k - 1].x, p.y - P[k - 1].y); p.s = s; const d = -(p.x - T.x[p.i]) * T.ty[p.i] + (p.y - T.y[p.i]) * T.tx[p.i]; p.gap = Math.abs(d) - (d > 0 ? T.wl : T.wr)[p.i]; p.side = Math.sign(d); p.cut = cutByLane(C.lane, p); });
+    let s = 0; P.forEach((p, k) => { T.wall(p.x, p.y, o); p.nx = -o.nx; p.ny = -o.ny; p.z = C.groundZ(p.x, p.y); p.i = T.nearest(p.x, p.y); if (k) s += Math.hypot(p.x - P[k - 1].x, p.y - P[k - 1].y); p.s = s; const d = -(p.x - T.x[p.i]) * T.ty[p.i] + (p.y - T.y[p.i]) * T.tx[p.i]; p.gap = Math.abs(d) - (d > 0 ? T.wl : T.wr)[p.i]; p.side = Math.sign(d); p.over = onBridge(C, p.i * T.step) || underBridge(C, p.i * T.step); p.roofed = T.inTunnel(p.i * T.step, 2); p.cut = p.over || cutByLane(C.lane, p); }); /* a bridge brings its own walls */
     for (let pass = 0; pass < 2; pass++) P.forEach((p, k) => { const a = P[(k + P.length - 1) % P.length], b = P[(k + 1) % P.length], x = a.nx + 2 * p.nx + b.nx, y = a.ny + 2 * p.ny + b.ny, l = Math.hypot(x, y) || 1; p.nx = x / l; p.ny = y / l; }); return P;
   });
 }
@@ -71,7 +72,7 @@ export function barriers(C, lines) {
         for (const [a, u] of [[q, u0], [p, u1]]) { const x = a.x + a.nx * back(a), y = a.y + a.ny * back(a); F.push(x, a.z - 0.1, -y, x, a.z + FH, -y); U.push(u, 0, u, 1); } I.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
       }
       const bk = back(p), ix = p.x + p.nx * bk, iy = p.y + p.ny * bk, ox = p.x + p.nx * (TH + bk), oy = p.y + p.ny * (TH + bk), c = cap.length / 3; cap.push(ix, p.z + FH, -iy, ox, p.z + FH, -oy, ox, p.z - 0.2, -oy); if (solid) for (const e of [0, 1]) capI.push(c - 3 + e, c + e, c - 2 + e, c - 2 + e, c + e, c + 1 + e);
-      const open = (!steel || p.gap < 16 || p.tyre || p.board) && p.gap > 1 && !(p.gap < 3.2 && p.side === Math.sign(C.lane.right) && (p.i * T.step > T.length - 200 || p.i * T.step < 360)) && !onPitWall(p.x, p.y), fx = p.x + p.nx * (0.25 + bk), fy = p.y + p.ny * (0.25 + bk), e = N.length / 3; N.push(fx, p.z + FH, -fy, fx, p.z + FH + 2.6, -fy, fx - p.nx * 0.7, p.z + FH + 3.2, -(fy - p.ny * 0.7)); NU.push(s / 1.2, 0, s / 1.2, 2.2, s / 1.2, 3); // no fence on the pit wall
+      const open = (!steel || p.gap < 16 || p.tyre || p.board) && p.gap > 1 && !p.roofed &&!(p.gap < 3.2 && p.side === (C.lane.onRight ? 1 : -1) && (p.i * T.step > T.length - 200 || p.i * T.step < 360)) && !onPitWall(p.x, p.y), fx = p.x + p.nx * (0.25 + bk), fy = p.y + p.ny * (0.25 + bk), e = N.length / 3; N.push(fx, p.z + FH, -fy, fx, p.z + FH + 2.6, -fy, fx - p.nx * 0.7, p.z + FH + 3.2, -(fy - p.ny * 0.7)); NU.push(s / 1.2, 0, s / 1.2, 2.2, s / 1.2, 3); // no fence on the pit wall
       if (solid && open) for (const a of [0, 1]) NI.push(e - 3 + a, e + a, e - 2 + a, e - 2 + a, e + a, e + 1 + a); if (open && !p.cut && k % 2 === 0) posts.push([fx, p.z + FH, -fy]);
       if (solid && q.tyre && p.tyre) for (let a = 0; a < 3; a++) { const f = (a + 0.5) / 3, x = q.x + (p.x - q.x) * f + p.nx * 0.36, y = q.y + (p.y - q.y) * f + p.ny * 0.36; tyres.push([x, q.z + (p.z - q.z) * f, -y, Math.floor(tyres.length / 6) % 2]); }
     }

@@ -18,7 +18,7 @@ export class Ghost {
 }
 // Moves a car that isn't being simulated here (ghosts and other players).
 export function place(car, x, y, hd, dt, u = null) {
-  const dx = x - car.x, dy = y - car.y, jump = Math.hypot(dx, dy) > 15, v = u ?? (jump || !dt ? car.u : Math.hypot(dx, dy) / dt); car.u += ((jump ? v : v) - car.u) * Math.min(1, dt * 12 + (u != null ? 1 : 0)); car.v = 0; car.r = 0; car.acc = 0; car.x = x; car.y = y; car.hd = hd; car.track.locate(x, y, jump || car.loc.i == null ? -1 : car.loc.i, car.loc); car.z = car.loc.z;
+  const dx = x - car.x, dy = y - car.y, jump = Math.hypot(dx, dy) > 15, v = u ?? (jump || !dt ? car.u : Math.hypot(dx, dy) / dt); car.u += ((jump ? v : v) - car.u) * Math.min(1, dt * 12 + (u != null ? 1 : 0)); car.v = 0; car.r = 0; car.acc = 0; car.x = x; car.y = y; car.hd = hd; car.track.locate(x, y, jump || car.loc.i == null || (car.track.decks.length && Math.abs(car.loc.d) > 30) /* followed the wrong road from a crossing */ ? -1 : car.loc.i, car.loc); car.z = car.loc.z;
   for (const w of car.w) { w.rot += (car.u / 0.355) * dt; w.steer = w.front ? car.steer : 0; w.slip = 0; w.bump = 0; }
 }
 // the real lap, sampled every 10 m from { s, t } telemetry

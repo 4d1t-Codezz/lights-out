@@ -1,10 +1,13 @@
 // The circuit itself: road, edge paint, kerbs, ground, barriers, fences, gantries, marker boards and floodlights.
 import * as THREE from 'three';
-import { W, NOISE, canvasTexture, loadTexture, geometry, patch, makeFloodMask, flooded } from './util.js';
+import { W, NOISE, canvasTexture, loadTexture, geometry, patch, makeFloodMask, flooded, toWall } from './util.js';
+import { DECK } from '../sim/track.js';
+import { structures, onBridge, underBridge } from './structures.js';
 import { PLACE } from './places.js';
+import { heightUnit } from './land.js';
 import { outlines, barriers } from './barriers.js';
 
-const pt = (T, i, d, lift = 0) => { const k = (i + T.n) % T.n; return [T.x[k] - T.ty[k] * d, T.z[k] + lift, -(T.y[k] + T.tx[k] * d)]; };
+const pt = (T, i, d, lift = 0) => { const k = (i + T.n) % T.n; return [T.x[k] - T.ty[k] * d, T.heightAt(k, d) + lift, -(T.y[k] + T.tx[k] * d)]; };
 // a band along the track between two lateral offsets; cols(i) lists [offset, lift, ...attribute values]
 export function band(T, from, to, cols, names = []) {
   const pos = [], idx = [], uv = [], ex = names.map(() => []), m = cols(0).length;
@@ -16,9 +19,10 @@ export function band(T, from, to, cols, names = []) {
 }
 
 function roadMesh(T, tex) {
-  const g = band(T, 0, T.n, (i) => [T.wl[i], T.wl[i] / 2, 0, -T.wr[i] / 2, -T.wr[i]].map((d) => [d, 0, [d, T.wl[i], T.wr[i], T.line[i]]]), ['aRoad']);
-  const s = new Float32Array(g.attributes.position.count); for (let k = 0; k < s.length; k++) s[k] = Math.floor(k / 5) * T.step; g.setAttribute('aS', new THREE.BufferAttribute(s, 1));
-  const slow = new Float32Array(s.length); for (let k = 0; k < s.length; k++) { const i = Math.floor(k / 5) % T.n, a = T.speed[(i + T.n - 6) % T.n], b = T.speed[(i + 6) % T.n], c = (b * b - a * a) / (24 * T.step); slow[k] = c < 0 ? Math.min(1, -c / 30) : Math.min(0.75, (c / 11) * Math.max(0, 1 - T.speed[i] / 55)); } g.setAttribute('aSlow', new THREE.BufferAttribute(slow, 1)); // where tyres work hardest: braking zones and corner exits
+  const across = T.bow.some(Boolean) ? 6 : 2, wide = 2 * across + 1; // strips each side of the centre: more where a bank curves, so that cars stand on it
+  const g = band(T, 0, T.n, (i) => Array.from({ length: wide }, (_, q) => (1 - q / across) * (q < across ? T.wl : T.wr)[i]).map((d) => [d, 0, [d, T.wl[i], T.wr[i], T.line[i]]]), ['aRoad']);
+  const s = new Float32Array(g.attributes.position.count); for (let k = 0; k < s.length; k++) s[k] = Math.floor(k / wide) * T.step; g.setAttribute('aS', new THREE.BufferAttribute(s, 1));
+  const slow = new Float32Array(s.length); for (let k = 0; k < s.length; k++) { const i = Math.floor(k / wide) % T.n, a = T.speed[(i + T.n - 6) % T.n], b = T.speed[(i + 6) % T.n], c = (b * b - a * a) / (24 * T.step); slow[k] = c < 0 ? Math.min(1, -c / 30) : Math.min(0.75, (c / 11) * Math.max(0, 1 - T.speed[i] / 55)); } g.setAttribute('aSlow', new THREE.BufferAttribute(slow, 1)); // where tyres work hardest: braking zones and corner exits
   const mat = new THREE.MeshStandardMaterial({ map: tex.asphalt, normalMap: tex.asphaltN, normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.86 });
   patch(mat, 'road', {
     vertHead: 'attribute vec4 aRoad; attribute float aS, aSlow; varying vec4 vRoad; varying float vS, vSlow;', vert: { begin_vertex: '@\nvRoad = aRoad; vS = aS; vSlow = aSlow;' },
@@ -49,9 +53,10 @@ function edgeMesh(C, side) {
   const T = C.track, paint = C.scenery.paint;
   const w = side > 0 ? T.wl : T.wr, k = side > 0 ? T.kerbL : T.kerbR, V = paint.vergeWidth;
   const turf = new Uint8Array(T.n); for (const [q, from, to] of paint.turf || []) if (q === side) for (let i = 0; i < T.n; i++) if (((i * T.step - from) % T.length + T.length) % T.length <= to - from) turf[i] = 1;
-  const meet = (i, d) => { const p = pt(T, i, d); return Math.max(-0.7, Math.min(0.7, C.groundZ(p[0], -p[2]) - p[1])) - 0.03; }; // the outer lip runs up or down to the ground
+  const over = (i) => onBridge(C, i * T.step), strip = (i) => (over(i) || underBridge(C, i * T.step) ? Math.min(V, DECK.gap - 0.45) : V); // at a crossing the strip ends inside the bridge's walls
+  const meet = (i, d) => { if (over(i)) return -0.03; const p = pt(T, i, d); return Math.max(-0.7, Math.min(0.7, C.groundZ(p[0], -p[2]) - p[1])) - 0.03; }; // the outer lip runs up or down to the ground
   const at = (i) => { // the kerb (nothing where there is none), then the painted or turf strip behind it. aEdge: metres from the line, strip width, 1 kerb / 0 paint / 2 turf
-    const kw = k[i] > 0.5 ? k[i] : 0, a = w[i], h = kw ? 0.055 : 0.012, end = Math.max(V, kw + 0.12), z = turf[i] ? 2 : 0, K = kw ? 1 : z; // no kerb: no sliver of its colours either
+    const kw = k[i] > 0.5 ? k[i] : 0, a = w[i], h = kw ? 0.055 : 0.012, end = Math.max(strip(i), kw + 0.12), z = turf[i] ? 2 : 0, K = kw ? 1 : z; // no kerb: no sliver of its colours either
     const c = [[a, 0.002, [0, kw || end, K]], [a + kw * 0.25, kw ? h * 0.5 : 0.004, [kw * 0.25, kw || end, K]], [a + kw, kw ? h : 0.005, [kw, kw || end, K]], [a + kw, kw ? h : 0.005, [kw, end, z]], [a + kw + 0.1, 0.012, [kw + 0.1, end, z]], [a + end, 0.01, [end, end, z]], [a + end + 0.45, meet(i, side * (a + end + 0.45)), [end + 0.1, end, z]]].map(([d, l, v]) => [side * d, l, v]); return side > 0 ? c.reverse() : c;
   };
   const g = band(T, 0, T.n, at, ['aEdge']), s = new Float32Array(g.attributes.position.count); for (let q = 0; q < s.length; q++) s[q] = Math.floor(q / 7) * T.step; g.setAttribute('aS', new THREE.BufferAttribute(s, 1));
@@ -75,16 +80,20 @@ function edgeMesh(C, side) {
   const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.castShadow = false; m.frustumCulled = false; return m;
 }
 
+function hills(l) {
+  const pos = [], uv = [], idx = []; for (let i = 0; i < l.rings; i++) for (let s = 0; s < l.spokes; s++) { const r = l.radius(i), a = (s / l.spokes) * 2 * Math.PI, x = l.x + r * Math.cos(a), y = l.y + r * Math.sin(a), k = i * l.spokes + s, b = i * l.spokes + ((s + 1) % l.spokes); pos.push(x, l.z(i, s) - 0.3, -y); uv.push(x / 3, y / 3); if (i < l.rings - 1) idx.push(k, k + l.spokes, b + l.spokes, k, b + l.spokes, b); }
+  return geometry(pos, idx, { uv: [uv, 2] });
+}
 function groundMeshes(C, tex) {
-  const { json, heights } = C, t = json.terrain, g = json.ground, far = C.scenery.far, out = new THREE.Group(), n = g.w * g.h, px = new Uint8Array(n * 4);
+  const { json, heights } = C, t = json.terrain, unit = heightUnit(t), g = json.ground, far = C.scenery.far, out = new THREE.Group(), n = g.w * g.h, px = new Uint8Array(n * 4);
   for (let i = 0; i < n; i++) { const s = C.surf[i]; px[i * 4] = s === 2 ? 255 : 0; px[i * 4 + 1] = s === 3 ? 255 : 0; px[i * 4 + 2] = s === 0 ? 255 : 0; px[i * 4 + 3] = C.roadDist[i]; }
   const cls = new THREE.DataTexture(px, g.w, g.h, THREE.RGBAFormat); cls.magFilter = cls.minFilter = THREE.LinearFilter; cls.needsUpdate = true;
-  const U = { uCls: { value: cls }, uSat: { value: loadTexture(C.dir + 'sat.jpg', { srgb: true, wrap: false, preview: C.dir + 'sat_s.jpg' }) }, uFar: { value: loadTexture(C.dir + 'far.jpg', { srgb: true, wrap: false, preview: C.dir + 'far_s.jpg' }) }, uWater: { value: loadTexture(C.dir + 'water.png', { wrap: false }) }, uGrass: { value: tex.grass }, uGravel: { value: tex.gravel },
+  const U = { uCls: { value: cls }, uSat: { value: loadTexture(C.dir + 'sat.jpg', { srgb: true, wrap: false, preview: C.dir + 'sat_s.jpg' }) }, uFar: { value: loadTexture(C.dir + 'far.jpg', { srgb: true, wrap: false, preview: C.dir + 'far_s.jpg' }) }, uWater: { value: loadTexture(C.dir + 'water.png', { wrap: false }) }, ...(C.land ? { uHills: { value: loadTexture(C.dir + 'hills.jpg', { srgb: true, wrap: false }) }, uHillsBox: { value: new THREE.Vector3(C.land.x, C.land.y, C.land.r1) } } : {}), uGrass: { value: tex.grass }, uGravel: { value: tex.gravel },
     uBox: { value: new THREE.Vector4(g.x0, g.y0, g.w * g.g, g.h * g.g) }, uFarBox: { value: new THREE.Vector3(far.x, far.y, far.r) }, uHole: { value: new THREE.Vector4(t.x0, t.y0, t.x0 + (t.w - 1) * t.g, t.y0 + (t.h - 1) * t.g) } };
   const strip = Math.max(0.5, C.scenery.paint.vergeWidth - 0.1).toFixed(2); // under the kerbs and the painted strip the ground is not drawn; a copy a little lower fills any gap at their edge
   const make = (isFar, under) => patch(new THREE.MeshStandardMaterial({ map: tex.asphalt, normalMap: isFar ? null : tex.asphaltN, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 8 }), 'ground' + isFar + under, {
     uniforms: U, vertHead: 'varying vec2 vG;', vert: { begin_vertex: '@\nvG = vec2(position.x, -position.z);' },
-    fragHead: `varying vec2 vG; uniform sampler2D uCls, uSat, uFar, uWater, uGrass, uGravel; uniform vec4 uBox, uHole; uniform vec3 uFarBox; float gSea; ${NOISE}
+    fragHead: `varying vec2 vG; uniform sampler2D uCls, uSat, uFar, uWater, uGrass, uGravel; uniform vec4 uBox, uHole; uniform vec3 uFarBox; ${C.land ? 'uniform sampler2D uHills; uniform vec3 uHillsBox;' : ''} float gSea; ${NOISE}
       float lum(vec3 c) { return dot(c, vec3(0.333)); }
       float det(sampler2D t, vec2 u) { return lum(texture2D(t, u).rgb * 0.6 + texture2D(t, u.yx * 0.31 + 0.4).rgb * 0.4) / max(lum(textureLod(t, vec2(0.5), 11.0).rgb), 0.001); }`,
     frag: {
@@ -92,7 +101,7 @@ function groundMeshes(C, tex) {
         vec2 u = (vG - uBox.xy) / uBox.zw, uf = (vG - uFarBox.xy) / (2.0 * uFarBox.z) + 0.5; vec2 b = min(u, 1.0 - u); float near_ = smoothstep(0.0, 0.015, min(b.x, b.y * 1.9));
         vec4 cl = texture2D(uCls, u); float rd = (cl.a - 0.502) * 15.94; if (${under ? `rd < 0.5 || rd > 7.0` : `near_ > 0.0 && rd < ${strip}`}) discard;
         ${isFar ? 'if (vG.x > uHole.x && vG.y > uHole.y && vG.x < uHole.z && vG.y < uHole.w) discard;' : 'if (near_ > 0.0 && texture2D(uWater, u).r > 0.5) discard;'}
-        float edge = max(abs(uf.x - 0.5), abs(uf.y - 0.5)); vec3 fp = mix(texture2D(uFar, uf).rgb, vec3(0.06, 0.075, 0.08), smoothstep(0.44, 0.5, edge));
+        float edge = max(abs(uf.x - 0.5), abs(uf.y - 0.5)); vec3 fp = mix(texture2D(uFar, uf).rgb, ${C.land ? 'texture2D(uHills, (vG - uHillsBox.xy) / (2.0 * uHillsBox.z) + 0.5).rgb' : 'vec3(0.06, 0.075, 0.08)'}, smoothstep(0.44, 0.5, edge));
         vec3 photo = mix(fp, texture2D(uSat, u).rgb, near_); gSea = smoothstep(0.02, 0.006, photo.r) * step(photo.r * 1.4, photo.g) * (1.0 - near_);
         float dist = length(vViewPosition), k = 1.0 - smoothstep(40.0, 220.0, dist), close_ = (1.0 - smoothstep(12.0, 75.0, dist)) * near_; cl *= near_;
         vec3 broad = texture2D(uSat, u, 4.5).rgb; photo = mix(photo, broad, 0.72 * close_); // a satellite pixel is a blur from the driver's seat: up close keep only its broad colour and let the scans do the detail
@@ -100,7 +109,7 @@ function groundMeshes(C, tex) {
         float hard = det(map, vG / 3.0), gr = det(uGrass, vG / 2.4), gv = det(uGravel, vG / 2.0), other = 1.0 - clamp(cl.r + cl.g, 0.0, 1.0);
         float dt = hard * 0.55 * other + 0.45 * other + cl.r * gr + cl.g * gv;
         vec3 c = photo; c = mix(c, vec3(0.052, 0.084, 0.024) * (0.72 + 0.35 * nNoise(vG * 0.05) + 0.3 * nNoise(vG * 0.7)) * (0.8 + 0.4 * smoothstep(-0.2, 0.2, sin(vG.x * 0.52 + vG.y * 0.31))), cl.r * mix(0.35, 0.8, k)); // watered, mown turf
-        float hardL = lum(c), lift = sqrt(hardL * hardL + 0.0036); float blu = smoothstep(1.18, 1.5, photo.b / max(photo.r, 0.004)) * other * near_ * ${PLACE.bluePaint ? '1.0' : '0.0'}; c = mix(c, (c + 0.35 * (vec3(lum(c)) - c)) * lift / max(hardL, 0.003), other * near_ * (1.0 - blu)); c = mix(c, mix(vec3(0.035, 0.12, 0.30), c, 0.25), blu * 0.8);
+        float hardL = lum(c), lift = sqrt(hardL * hardL + 0.0036); float blu = ${Array.isArray(PLACE.bluePaint) ? 'smoothstep(1.8, 3.0, photo.g / max(photo.r, 0.004)) * smoothstep(1.3, 1.8, photo.b / max(photo.r, 0.004))' : 'smoothstep(1.18, 1.5, photo.b / max(photo.r, 0.004))'} * other * near_ * ${PLACE.bluePaint ? '1.0' : '0.0'}; c = mix(c, (c + 0.35 * (vec3(lum(c)) - c)) * lift / max(hardL, 0.003), other * near_ * (1.0 - blu)); c = mix(c, mix(vec3(${Array.isArray(PLACE.bluePaint) ? PLACE.bluePaint.map((v) => v.toFixed(3)).join(', ') : '0.035, 0.12, 0.30'}), c, 0.25), blu * 0.8);
         ${PLACE.warmPaint ? `vec3 raw = mix(texture2D(uSat, u).rgb, texture2D(uSat, u, 1.5).rgb, close_); float warm = (1.0 - smoothstep(0.42, 0.62, raw.b / max(raw.r, 0.004))) * smoothstep(0.22, 0.4, raw.r) * other * near_; c = mix(c, mix(vec3(0.40, 0.035, 0.028), vec3(0.62, 0.43, 0.045), smoothstep(0.42, 0.62, raw.g / max(raw.r, 0.004))), warm * 0.85);` : ''} // the photo's shadows and fresh asphalt come out black; real asphalt never is
         diffuseColor.rgb = c * mix(1.0, clamp(dt, 0.3, 2.2), k) * (0.9 + 0.2 * nNoise(vG * 0.09));`,
       roughnessmap_fragment: 'float roughnessFactor = mix(roughness, 0.18, gSea);',
@@ -108,21 +117,20 @@ function groundMeshes(C, tex) {
   });
   const mat = make(false), low = make(false, true), CH = 48, T = C.track;
   for (let a = 0; a < t.w - 1; a += CH) for (let b = 0; b < t.h - 1; b += CH) {
-    const w = Math.min(CH, t.w - 1 - a) + 1, h = Math.min(CH, t.h - 1 - b) + 1, pos = new Float32Array(w * h * 3), uv = new Float32Array(w * h * 2), nor = new Float32Array(w * h * 3), idx = [], H = (i, j) => heights[Math.min(t.h - 1, Math.max(0, j)) * t.w + Math.min(t.w - 1, Math.max(0, i))] / 100;
+    const w = Math.min(CH, t.w - 1 - a) + 1, h = Math.min(CH, t.h - 1 - b) + 1, pos = new Float32Array(w * h * 3), uv = new Float32Array(w * h * 2), nor = new Float32Array(w * h * 3), idx = [], H = (i, j) => heights[Math.min(t.h - 1, Math.max(0, j)) * t.w + Math.min(t.w - 1, Math.max(0, i))] * unit;
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = j * w + i, x = t.x0 + (a + i) * t.g, y = t.y0 + (b + j) * t.g, A = a + i, B = b + j; pos.set([x, H(A, B), -y], k * 3); uv.set([x / 3, y / 3], k * 2); const dx = (H(A + 1, B) - H(A - 1, B)) / (2 * t.g), dy = (H(A, B + 1) - H(A, B - 1)) / (2 * t.g), l = Math.hypot(dx, dy, 1); nor.set([-dx / l, 1 / l, dy / l], k * 3); if (i < w - 1 && j < h - 1) idx.push(k, k + 1, k + w + 1, k, k + w + 1, k + w); }
     const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(pos, 3)); q.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); q.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); q.setIndex(idx); const m = new THREE.Mesh(q, mat); m.receiveShadow = true; m.renderOrder = 1; out.add(m); /* drawn after the stands, trees and cars, so ground they hide is skipped */
     const ax = t.x0 + a * t.g - 12, ay = t.y0 + b * t.g - 12, e = CH * t.g + 24; if (T.x.some((x, i) => x > ax && x < ax + e && T.y[i] > ay && T.y[i] < ay + e)) { const u = new THREE.Mesh(q, low); u.position.y = -0.5; u.receiveShadow = true; u.renderOrder = 2; out.add(u); }
   }
-  const R = 11000, y = json.farZ - 0.3, fm = new THREE.Mesh(geometry([far.x - R, y, -far.y + R, far.x + R, y, -far.y + R, far.x + R, y, -far.y - R, far.x - R, y, -far.y - R], [0, 1, 2, 0, 2, 3], { uv: [[0, 0, 1, 0, 1, 1, 0, 1], 2] }), make(true)); fm.renderOrder = 2; out.add(fm);
+  const R = 11000, y = json.farZ - 0.3, fm = new THREE.Mesh(C.land ? hills(C.land) : geometry([far.x - R, y, -far.y + R, far.x + R, y, -far.y + R, far.x + R, y, -far.y - R, far.x - R, y, -far.y - R], [0, 1, 2, 0, 2, 3], { uv: [[0, 0, 1, 0, 1, 1, 0, 1], 2] }), make(true)); fm.renderOrder = 2; out.add(fm);
   return { group: out, mats: [mat, low, fm.material] };
 }
 
-function toWall(T, i, side) { const o = {}; for (let d = (side > 0 ? T.wl : T.wr)[i]; d < 45; d += 0.5) { const p = pt(T, i, side * d); T.wall(p[0], -p[2], o); if (o.d < 0.2) return d; } return 20; }
 function gantries(C) {
   const T = C.track, g = new THREE.Group(), steel = new THREE.MeshStandardMaterial({ color: 0xb9bdc2, metalness: 0.5, roughness: 0.45 }), dark = new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 0.6 }); let lights = null;
   const face = canvasTexture(2048, 128, (c, w, h) => { c.fillStyle = '#e10600'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = '700 74px "Titillium Web", system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(`FORMULA 1   ${C.json.event.toUpperCase()}   2026`, w / 2, h * 0.54); }, { wrap: false }), sign = new THREE.MeshStandardMaterial({ map: face, roughness: 0.6 });
   T.gantries.forEach((s, q) => {
-    const i = Math.round(s / T.step) % T.n, dl = toWall(T, i, 1) + 1.2, dr = toWall(T, i, -1) + 1.2, w = dl + dr, f = new THREE.Group(), a = pt(T, i, (dl - dr) / 2), H = 6.6; f.position.set(...a); f.rotation.y = T.hd[i]; // local +x forward, -z left
+    const i = Math.round(s / T.step) % T.n, dl = toWall(T, i, 1, true) + 1.2, dr = toWall(T, i, -1, true) + 1.2, w = dl + dr, f = new THREE.Group(), a = pt(T, i, (dl - dr) / 2), H = 6.6; f.position.set(...a); f.rotation.y = T.hd[i]; // local +x forward, -z left
     const beam = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.5, w), steel); beam.position.y = H + 0.75; const bw = Math.min(w - 1, 22), fr = new THREE.Mesh(new THREE.PlaneGeometry(bw, 1.35), sign); fr.position.set(-1.22, H + 0.75, 0); fr.rotation.y = -Math.PI / 2; const bk = fr.clone(); bk.position.x = 1.22; bk.rotation.y = Math.PI / 2; f.add(beam, fr, bk);
     for (const sd of [1, -1]) for (const x of [-0.9, 0.9]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.35, H + 0.6, 0.35), steel); p.position.set(x, H / 2 - 0.3, sd * (w / 2 - 0.3)); f.add(p); }
     if (q === 0) { // the start lights hang under the first gantry
@@ -148,12 +156,12 @@ function markerBoards(C) { // 150 / 100 / 50 boards before every big braking zon
     let lo = true; for (let q = -25; q <= 25 && lo; q++) if (v[(i + q + n) % n] < v[i] || (q < 0 && v[(i + q + n) % n] === v[i])) lo = false; if (!lo) continue;
     let top = v[i], j = i; while (v[(j - 1 + n) % n] >= v[j] - 0.05 && i - j < 160) { j = (j - 1 + n) % n; top = Math.max(top, v[j]); if (j > i) break; } if (top - v[i] < 28) continue;
     let t = i; for (let q = 0; q < 60; q++) { const a = (i - q + n) % n; if (Math.abs(T.rl.k[a]) > 0.0045) t = a; else if (q > 8) break; } const side = -Math.sign(T.rl.k[i]); spots.push(t * T.step);
-    for (const m of [150, 100, 50]) { const a = Math.round((t * T.step - m) / T.step + n) % n, d = Math.min(toWall(T, a, side) - 0.5, (side > 0 ? T.wl : T.wr)[a] + 5), p = pt(T, a, side * d), o = new THREE.Group(), b = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.25, 1), [post, mats[m], post, post, post, post]); b.position.y = 1.75; const s = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.2, 0.07), post); s.position.y = 0.6; o.add(b, s); o.position.set(p[0], C.groundZ(p[0], -p[2]), p[2]); o.rotation.y = T.hd[a]; o.traverse((q) => { q.castShadow = true; }); g.add(o); }
+    for (const m of [150, 100, 50]) { const a = Math.round((t * T.step - m) / T.step + n) % n, d = Math.min(toWall(T, a, side, true) - 0.5, (side > 0 ? T.wl : T.wr)[a] + 5), p = pt(T, a, side * d), o = new THREE.Group(), b = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.25, 1), [post, mats[m], post, post, post, post]); b.position.y = 1.75; const s = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.2, 0.07), post); s.position.y = 0.6; o.add(b, s); o.position.set(p[0], onBridge(C, a * T.step) ? p[1] : C.groundZ(p[0], -p[2]), p[2]); o.rotation.y = T.hd[a]; o.traverse((q) => { q.castShadow = true; }); g.add(o); }
   }
   return { group: g, mats: [], spots };
 }
 function floodlights(C, lines) {
-  const spots = []; for (const P of lines) { let next = 10; for (const p of P) if (p.s >= next) { next += 62; spots.push({ x: p.x + p.nx * 4, z: -(p.y + p.ny * 4), y: p.z, yaw: Math.atan2(-p.nx, p.ny) }); } }
+  const spots = []; for (const P of lines) { let next = 10; for (const p of P) if (p.s >= next && !p.over && !p.roofed) { next += 62; spots.push({ x: p.x + p.nx * 4, z: -(p.y + p.ny * 4), y: p.z, yaw: Math.atan2(-p.nx, p.ny) }); } }
   const keep = spots.filter((p, k) => !spots.some((q, j) => j < k && Math.hypot(p.x - q.x, p.z - q.z) < 30)).filter((p) => !C.lane || !C.lane.x.some((x, i) => (x - p.x) ** 2 + (C.lane.y[i] + p.z) ** 2 < (Math.max(C.lane.wl?.[i] || 4, C.lane.wr?.[i] || 4) + 1.2) ** 2)), H = 26, pole = new THREE.CylinderGeometry(0.16, 0.34, H, 8); pole.translate(0, H / 2, 0); const rack = new THREE.BoxGeometry(4.2, 1.7, 0.35); rack.translate(0, H, 0); const head = new THREE.PlaneGeometry(4, 1.5, 1, 1); head.rotateX(0.35); head.translate(0, H - 0.05, 0.32);
   const lamps = canvasTexture(256, 96, (c, w, h) => { c.fillStyle = '#05060a'; c.fillRect(0, 0, w, h); for (let a = 0; a < 8; a++) for (let b = 0; b < 3; b++) { const g = c.createRadialGradient(a * 32 + 16, b * 32 + 16, 1, a * 32 + 16, b * 32 + 16, 14); g.addColorStop(0, '#fff'); g.addColorStop(0.55, '#dfe8ff'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(a * 32, b * 32, 32, 32); } });
   const steel = new THREE.MeshStandardMaterial({ color: 0x8a8d92, metalness: 0.6, roughness: 0.5 }), glow = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xffffff, emissiveMap: lamps, emissiveIntensity: 0, side: THREE.DoubleSide }), g = new THREE.Group(), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
@@ -166,7 +174,7 @@ export function buildCircuit(C, base) {
   const tex = { asphalt: t('asphalt_track_diff.webp', true), asphaltN: t('asphalt_track_nor.webp'), grass: t('aerial_grass_rock_diff_1k.jpg', true), gravel: t('sandy_gravel_02_diff_1k.jpg', true) };
   const lines = outlines(C), lamps = floodlights(C, lines), flood = makeFloodMask(T, lamps.spots), road = roadMesh(T, tex), eL = edgeMesh(C, 1), eR = edgeMesh(C, -1), ground = groundMeshes(C, tex), walls = barriers(C, lines), gan = gantries(C), marks = paintMarks(T), boards = markerBoards(C);
   for (const m of [road.material, eL.material, eR.material, ...walls.mats, ...marks.mats, ...gan.mats]) flooded(m, flood, 0.35); for (const m of ground.mats) flooded(m, flood, 0.1);
-  g.add(ground.group, road, eL, eR, marks.group, walls.group, gan.group, boards.group, lamps.group);
+  g.add(ground.group, road, eL, eR, marks.group, walls.group, gan.group, boards.group, lamps.group, structures(C, flood));
   return { group: g, flood, masts: lamps.group, lampGlow: lamps.glow, poles: lamps.spots, startLights: gan.lights, corners: boards.spots, outlines: lines, panels: walls.panels };
 }
 

@@ -22,14 +22,14 @@ export function ahead(n, age, o = {}) {
 }
 const P = {}, W = {}, L = {};
 function guess(n, now, road, inLane, o) { // best guess of the car at this moment
-  const age = clamp(now - n.t, 0, 4); ahead(n, age, o); if (age <= DEAD) return age;
-  road.locate(o.x, o.y, -1, L); const late = age - DEAD, s = L.s + o.u * late * Math.max(0.4, 1 - late * 0.15), q = inLane ? null : road.posAt(s, clamp(L.d, 1 - L.wr, L.wl - 1)); if (q) { o.x = q.x; o.y = q.y; o.hd = q.hd; } return age; // nothing heard for a while: keep to the road
+  const age = clamp(now - n.t, 0, 4), level = road.decks.length > 0; ahead(n, age, o); o.i = level ? road.posAt(n.prog + n.u * Math.min(age, DEAD)).i : -1; /* where the circuit crosses itself the place alone does not say which road it is on, but how far round the lap it is does */ if (age <= DEAD) return age;
+  road.locate(o.x, o.y, o.i, L); const late = age - DEAD, s = L.s + o.u * late * Math.max(0.4, 1 - late * 0.15), q = inLane ? null : road.posAt(s, clamp(L.d, 1 - L.wr, L.wl - 1)); if (q) { o.x = q.x; o.y = q.y; o.hd = q.hd; if (level) o.i = q.i; } return age; // nothing heard for a while: keep to the road
 }
 export function follow(c, now, dt, main, pit) { // moves another player's car; call every frame
   const n = c.net; if (!n) return; const car = c.car, road = c.inLane ? pit : main, age = guess(n, now, road, c.inLane, P);
   if (n.fresh) { n.fresh = false; let jump = !c.from; if (!jump) { guess(c.from, now, road, c.inLane, W); c.ex += W.x - P.x; c.ey += W.y - P.y; c.eh = wrap(c.eh + W.hd - P.hd); jump = Math.hypot(c.ex, c.ey) > SNAP; } if (jump) c.ex = c.ey = c.eh = 0; c.from = n; } // the new guess takes over from the old one smoothly
   const f = Math.exp(-dt / EASE); c.ex *= f; c.ey *= f; c.eh *= f; const same = car.track === road && car.loc.i != null && Math.hypot(P.x + c.ex - car.x, P.y + c.ey - car.y) < 12; car.track = road;
-  Object.assign(car, { x: P.x + c.ex, y: P.y + c.ey, hd: P.hd + c.eh, u: P.u, v: n.v, r: n.r, acc: 0 }); road.locate(car.x, car.y, same ? car.loc.i : -1, car.loc); car.z = car.loc.z; const k = 1 - Math.exp(-dt * 12); car.steer += ((car.wantSteer || 0) - car.steer) * k; car.aero += ((c.aeroWant ? 1 : 0) - car.aero) * Math.min(1, dt * 5);
+  Object.assign(car, { x: P.x + c.ex, y: P.y + c.ey, hd: P.hd + c.eh, u: P.u, v: n.v, r: n.r, acc: 0 }); road.locate(car.x, car.y, same ? car.loc.i : P.i, car.loc); car.z = car.loc.z; const k = 1 - Math.exp(-dt * 12); car.steer += ((car.wantSteer || 0) - car.steer) * k; car.aero += ((c.aeroWant ? 1 : 0) - car.aero) * Math.min(1, dt * 5);
   for (const w of car.w) { w.rot += (car.u / 0.355) * dt; w.steer = w.front ? car.steer : 0; w.slip = 0; w.bump = 0; } c.ghosted = age > STALE || c.off ? 0.2 : 0; c.prog = n.prog + n.u * Math.min(age, 4); c.progress = n.pit; c.lag = age; if (age > STALE) c.show = 0;
 }
 

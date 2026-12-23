@@ -1,6 +1,6 @@
 // One car. Flat rigid body on the track surface, four spinning wheels, combined-slip tyres, speed-squared aero,
 // V6 + hybrid, brakes and driver aids. Fixed 1 kHz steps. No graphics here.
-import { CAR, SURFACE, COMPOUNDS, ersCap } from './params.js';
+import { CAR, SURFACE, COMPOUNDS, ersMost, lapRecharge } from './params.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), G = 9.81, DT = 0.001;
 const P = CAR, TY = P.tyre, TBF = Math.tan(Math.PI / (2 * TY.shape)), TBR = Math.tan(Math.PI / (2 * TY.shapeR)); // peak of the tyre curve sits at slip 1
 export const tyreCurve = (s) => Math.sin(TY.shape * Math.atan(TBF * s)), rearCurve = (s) => Math.sin(TY.shapeR * Math.atan(TBR * s));
@@ -15,9 +15,14 @@ export const gearRatio = (g) => P.rpmPerKmh[g] / WHEEL_RPM_PER_KMH;
 const sp_ = (c) => Math.hypot(c.u, c.v);
 export class Car {
   constructor(track, opts = {}) {
-    this.track = this.main = track; this.wing = track.wing || [1, 1]; this.lane = null; this.compound = 'S'; this.tow = 0; this.limiter = false; this.assists = { tc: 1, abs: 1, autoGears: true, steer: 1, autoAero: true, ...opts.assists }; this.deployMap = opts.deployMap || null;
+    this.track = this.main = track; this.wing = track.wing || [1, 1]; this.lane = null; this.compound = 'S'; this.tow = 0; this.limiter = false; this.assists = { tc: 1, abs: 1, autoGears: true, steer: 1, autoAero: true, ...opts.assists }; this.deployMap = opts.deployMap || null; this.quali = !!opts.quali; /* qualifying's electric rules, and every lap starts on a full battery, as after a lap spent charging */ this.overtakeOn = false; /* Overtake Mode: set by the race */
     this.w = [0, 1, 2, 3].map((i) => ({ front: i < 2, left: i % 2 === 0, x: i < 2 ? P.wheelbase * (1 - P.frontWeight) : -P.wheelbase * P.frontWeight, y: (i % 2 === 0 ? 1 : -1) * (i < 2 ? P.trackFront : P.trackRear) / 2, om: 0, rot: 0, steer: 0, Fz: 1900, temp: 90, core: 88, wear: 0, kappa: 0, alpha: 0, slip: 0, Fx: 0, Fy: 0, surf: SURFACE.asphalt, brakeT: 400, bump: 0 }));
     this.loc = {}; this.fuel = opts.fuel ?? P.fuel; this.bias = P.brake.bias; this.reset(0, 0, 0);
+  }
+  // energy into the battery, unless it is full or the lap's allowance is used up. Returns whether it went in
+  recharge(kw, dt) {
+    if (this.soc >= P.ers.store || this.harvested >= lapRecharge(this.main, { quali: this.quali, overtake: this.overtakeOn })) return false;
+    const mj = (kw * dt) / 1000; this.soc = Math.min(P.ers.store, this.soc + mj); this.harvested += mj; this.ersKw = -kw; return true;
   }
   repair() {
     this.damage = 0;
@@ -40,7 +45,7 @@ export class Car {
   // into the pit lane when the car drives through its entrance, back to the track at its exit
   changeRoad() {
     const p = this.lane; if (!p) return; const L = this.loc;
-    if (this.track === this.main) { const s = L.s; if ((p.right > 0 ? L.d > -this.main.wr[L.i] : L.d < this.main.wl[L.i]) || s < p.ms[p.enter] - 5 || s > p.ms[p.enter] + 60) return; const i = p.nearest(this.x, this.y), q = p.locate(this.x, this.y, i, {}); if (q.s < p.enter || q.s > p.enter + 40 || q.d > q.wl || q.d < -q.wr) return; this.track = p; p.locate(this.x, this.y, i, L); this.pitted = true; }
+    if (this.track === this.main) { const s = L.s; if ((p.onRight ? L.d > -this.main.wr[L.i] : L.d < this.main.wl[L.i]) || s < p.ms[p.enter] - 5 || s > p.ms[p.enter] + 60) return; const i = p.nearest(this.x, this.y), q = p.locate(this.x, this.y, i, {}); if (q.s < p.enter || q.s > p.enter + 40 || q.d > q.wl || q.d < -q.wr) return; this.track = p; p.locate(this.x, this.y, i, L); this.pitted = true; }
     else if (L.s > p.leave) { this.track = this.main; this.main.locate(this.x, this.y, -1, L); }
   }
   get inPit() { return this.track !== this.main; }
@@ -50,7 +55,7 @@ export class Car {
   get mass() { return P.mass + this.fuel; }
   // steering lock that just reaches the front tyres' best angle at this speed; keyboards and pads steer within it
   steerLimit() {
-    const v = Math.max(this.u, 4), A = P.aero.corner, m = this.mass, ay = TY.mu * (G + (0.5 * P.aero.rho * A.cla * this.wing[0] * v * v) / m); const k = Math.min(((this.gripScale || 1) * (this.main.grip || 1) * ay) / (v * v), 0.085);
+    const v = Math.max(this.u, 4), A = P.aero.corner, m = this.mass, ay = TY.mu * (G + (0.5 * P.aero.rho * A.cla * this.wing[0] * v * v) / m); const k = Math.min(((this.gripScale || 1) * (this.main.grip || 1) * ay + G * Math.abs(this.loc.bank || 0)) / (v * v), 0.085);
     return Math.min(P.steerMax, P.wheelbase * k + TY.peakAngleF * 0.92 + Math.max(0, Math.abs(this.v / v) - 0.03)); // and more when catching a slide
   }
   // c: { steer -1..1 (left positive), throttle 0..1, brake 0..1, up, down, aero, overtake, deploy }
@@ -65,7 +70,7 @@ export class Car {
   }
   step(dt) {
     const c = this.in, T = this.track; this.rubber = COMPOUNDS[this.compound].grip; const wearRate = COMPOUNDS[this.compound].wear * (this.wearScale ?? 1), L = this.loc, m = this.mass, W = this.w, a = this.assists; this.t += dt; this.tick++; this.sinceShift += dt; this.hit *= 1 - 3 * dt;
-    if (this.tick % 4 === 1) { const s0 = L.s; T.locate(this.x, this.y, L.i, L); if (T === this.main && s0 > T.length * 0.9 && L.s < T.length * 0.1) this.harvested = this.deployed = 0; /* a new lap, a new recharge allowance */ if (this.lane && this.tick % 16 === 1) { this.changeRoad(); if (this.track !== T) return; } this.senseWheels(); this.autoSystems(0.004); }
+    if (this.tick % 4 === 1) { const s0 = L.s; T.locate(this.x, this.y, L.i, L); if (T === this.main && s0 > T.length * 0.9 && L.s < T.length * 0.1) { this.harvested = this.deployed = 0; /* a new lap, a new recharge allowance */ if (this.quali) this.soc = P.ers.store; } if (this.lane && this.tick % 16 === 1) { this.changeRoad(); if (this.track !== T) return; } this.senseWheels(); this.autoSystems(0.004); }
     const u = this.u, v = this.v, r = this.r, sp = Math.hypot(u, v), kmh = Math.abs(u) * 3.6, off = this.wrecked ? 0 : 1;
     // pedals and steering have a little physical travel time
     this.thr += clamp((c.throttle * off) - this.thr, -dt * 12, dt * 9); this.brk += clamp(c.brake - this.brk, -dt * 14, dt * 11);
@@ -77,8 +82,8 @@ export class Car {
     const down = q * this.wing[0] * (A.corner.cla + (A.straight.cla - A.corner.cla) * e) * dm * yawLoss * (1 - 0.1 * this.tow), drag = q * this.wing[1] * (1 - 0.3 * this.tow) * ((A.corner.cda + (A.straight.cda - A.corner.cda) * e) * (1 + 0.12 * this.damage + 0.22 * pods) + 0.9 * (v / Math.max(sp, 8)) ** 2), fs = (A.frontShare + (A.frontShareStraight - A.frontShare) * e) + Math.min(0.05, 0.22 * Math.max(0, yaw - 0.06));
     // ---- loads: weight, downforce, crests and dips, load transfer
     this.axS += (this.ax - this.axS) * dt * 28; this.ayS += (this.ay - this.ayS) * dt * 28;
-    const cosd = Math.cos(this.hd) * L.tx + Math.sin(this.hd) * L.ty, vs = u * cosd, wt = m * Math.max(1.5, G + L.kz * vs * vs), hL = P.cgHeight / P.wheelbase, lo = m * this.axS * hL;
-    const fa = wt * P.frontWeight + down * fs * (1 - 0.91 * this.parts.front) - lo, ra = wt * (1 - P.frontWeight) + down * (1 - fs) * (1 - 0.77 * this.parts.rear) + lo, lf = (m * this.ayS * P.cgHeight * P.rollFront) / P.trackFront, lr = (m * this.ayS * P.cgHeight * (1 - P.rollFront)) / P.trackRear;
+    const cosd = Math.cos(this.hd) * L.tx + Math.sin(this.hd) * L.ty, vs = u * cosd, tilt = Math.atan(L.bank || 0), level = Math.cos(tilt), toLeft = this.ayS * cosd + this.axS * (L.tx * Math.sin(this.hd) - L.ty * Math.cos(this.hd)), wt = m * Math.max(1.5, G * level + L.kz * vs * vs - toLeft * Math.sin(tilt)), /* turning on a banked road presses the car into it */ hL = P.cgHeight / P.wheelbase, lo = m * this.axS * hL;
+    const fa = wt * P.frontWeight + down * fs * (1 - 0.91 * this.parts.front) - lo, ra = wt * (1 - P.frontWeight) + down * (1 - fs) * (1 - 0.77 * this.parts.rear) + lo, leanS = (this.ayS + G * (L.bank || 0) * cosd) * level, lf = (m * leanS * P.cgHeight * P.rollFront) / P.trackFront, lr = (m * leanS * P.cgHeight * (1 - P.rollFront)) / P.trackRear;
     W[0].Fz = fa / 2 - lf; W[1].Fz = fa / 2 + lf; W[2].Fz = ra / 2 - lr; W[3].Fz = ra / 2 + lr;
     // ---- power
     const gr = gearRatio(this.gear), omR = (W[2].om + W[3].om) / 2, shaft = omR * gr * 9.549; let drive = 0; const spinning = Math.max(P.ice.idle, shaft);
@@ -89,20 +94,20 @@ export class Car {
     else {
       const ice = ICE_KW(this.rpm); drive = this.thr * Math.min(tq(ice, this.rpm), 420) - ease * (1 - this.thr) * (25 + spinning * 0.004) * clamp(omR / 12, 0, 1); /* the clutch opens as the car stops, so the engine can't push it backwards */ if (this.limiter && u > this.limiter) drive = Math.min(drive, (this.limiter - u) * 150);
       if (kmh > P.ers.minSpeedFromStart) this.launched = true;
-      const full = this.thr > 0.97 && this.brk < 0.02 && !this.inPit; let k = 0; const ov = c.overtake, cap = Math.min(ersCap(kmh, ov), (P.ers.torque * spinning) / 9549);
+      const full = this.thr > 0.97 && this.brk < 0.02 && !this.inPit; let k = 0; const ov = c.overtake, rule = { quali: this.quali, overtake: this.overtakeOn }, cap = Math.min(ersMost(this.main, L.s, kmh, rule), (P.ers.torque * spinning) / 9549);
       if (this.launched && this.soc > 0.01 && this.thr > 0.3 && !this.inPit) { const plan = this.deployMap ? this.deployMap[L.i] : 1; k = ov ? 1 : full ? plan : Math.max(0, plan) * this.thr; }
       // part throttle: the engine answers the pedal first, and what it can make beyond that charges the battery. The torque at the wheels stays what the pedal asked for
       const part = this.launched && !ov && !full && this.thr > 0.05 && this.brk < 0.02 && kmh > 60 && !this.inPit && !this.limiter; if (part) { const top = Math.min(tq(ice, this.rpm), 420), ask = drive + (k > 0 ? tq(k * cap * (1 - this.tcCut), spinning) : 0), spare = ((top - ask) * Math.max(spinning, 2500)) / 9549; k = 0;
         if (spare < 0) { const kw = Math.min(-spare, cap); drive = top + tq(kw, spinning); this.soc = Math.max(0, this.soc - kw * dt / 1000); this.deployed += kw * dt / 1000; this.ersKw = kw; }
-        else { drive = ask; const kw = Math.min(spare, P.ers.partLoad) * 0.95; if (this.soc < P.ers.store && this.harvested < P.ers.lapRecharge) { this.soc = Math.min(P.ers.store, this.soc + kw * dt / 1000); this.harvested += kw * dt / 1000; this.ersKw = -kw; } } }
-      if (part); else if (full && k < 0 && this.soc < P.ers.store) { const kw = -k * P.ers.power; drive -= tq(kw, spinning); this.soc = Math.min(P.ers.store, this.soc + kw * dt / 1000); this.harvested += kw * dt / 1000; this.ersKw = -kw; }
+        else { drive = ask; const kw = Math.min(spare, P.ers.partLoad) * 0.95; this.recharge(kw, dt); } }
+      if (part); else if (full && k < 0) { const kw = -k * P.ers.power; if (this.recharge(kw, dt)) drive -= tq(kw, spinning); }
       else if (k > 0) { const kw = k * cap * (1 - this.tcCut); drive += tq(kw, spinning); this.soc = Math.max(0, this.soc - kw * dt / 1000); this.deployed += kw * dt / 1000; this.ersKw = kw; }
-      else if (this.thr < 0.05 && this.brk < 0.05 && kmh > 60 && this.soc < P.ers.store) { const kw = P.ers.offThrottle * ease; drive -= tq(kw, spinning); this.soc += kw * dt / 1000; this.harvested += kw * dt / 1000; this.ersKw = -kw; }
+      else if (this.thr < 0.05 && this.brk < 0.05 && kmh > 60) { const kw = P.ers.offThrottle * ease; if (this.recharge(kw, dt)) drive -= tq(kw, spinning); }
     }
     if (drive > 0) drive *= (1 - this.tcCut) * (1 - 0.62 * (this.holdS || 0)); const Tw = (drive * gr * (drive > 0 ? P.driveline : 1)) / 2;
     // ---- brakes, with hybrid recovery on the rear axle
     const hold = this.thr < 0.02 && Math.abs(u) < 1.2 ? 0.12 : 0; /* standing on a slope: the brakes hold the car until the throttle is pressed */ const BF = Math.max(this.brk, hold) * P.brake.maxForce * P.wheelRadius, bt = [BF * this.bias / 2, BF * this.bias / 2, BF * (1 - this.bias) / 2, BF * (1 - this.bias) / 2]; const spread = clamp(60 * (W[2].om - W[3].om), -1, 1) * (70 + 0.3 * Math.abs(Tw)); // limited-slip differential
-    if (this.brk > 0.03 && kmh > 25 && this.soc < P.ers.store) { const kw = Math.min(P.ers.power, (bt[2] * W[2].om * W[2].abs + bt[3] * W[3].om * W[3].abs) / 1000) * 0.95; if (kw > 0) { this.soc = Math.min(P.ers.store, this.soc + kw * dt / 1000); this.harvested += kw * dt / 1000; this.ersKw = -kw; } }
+    if (this.brk > 0.03 && kmh > 25) { const kw = Math.min(P.ers.power, (bt[2] * W[2].om * W[2].abs + bt[3] * W[3].om * W[3].abs) / 1000) * 0.95; if (kw > 0) this.recharge(kw, dt); }
     // ---- tyres
     let Fx = 0, Fy = 0, Mz = 0, rollR = 0; const cs = Math.cos(this.steer), sn = Math.sin(this.steer), R = P.wheelRadius;
     for (let i = 0; i < 4; i++) {
@@ -121,7 +126,7 @@ export class Car {
       w.brakeT += dt * ((bt[i] * w.abs * Math.abs(om)) / 1000 * 0.46 - (w.brakeT - 60) * (0.012 + sp * 0.0011));
     }
     // ---- body
-    const along = G * L.slope * m, hx = Math.cos(this.hd), hy = Math.sin(this.hd), sx = L.tx * hx + L.ty * hy, sy = -L.tx * hy + L.ty * hx; Fx -= along * sx; Fy -= along * sy; const dv = drag / Math.max(sp, 0.1); Fx -= dv * u; Fy -= dv * v;
+    const along = G * L.slope * m, hx = Math.cos(this.hd), hy = Math.sin(this.hd), sx = L.tx * hx + L.ty * hy, sy = -L.tx * hy + L.ty * hx; Fx -= along * sx; Fy -= along * sy; if (L.bank) { const fall = G * L.bank * m; Fy = Fy / level - fall * sx; Fx += fall * sy; } /* a banked road carries part of the turn: x and y are measured on the map, so sideways tyre force counts for a little more */ const dv = drag / Math.max(sp, 0.1); Fx -= dv * u; Fy -= dv * v;
     if (this.push || this.hold || this.pushS || this.holdS) { // power-ups: a shove or a drag through the centre of the car, so it never upsets the tyres
       this.pushS = (this.pushS || 0) + clamp((this.push || 0) - (this.pushS || 0), -dt * 14, dt * 14); this.holdS = (this.holdS || 0) + clamp((this.hold || 0) - (this.holdS || 0), -dt * 1.6, dt * 2.4);
       Fx += m * this.pushS * this.thr * (this.brk < 0.02 ? 1 : 0) * clamp(1.35 - Math.abs(this.ayS) / 14, 0, 1) * clamp((100 - u) / 32, 0, 1) - m * 5.5 * this.holdS * clamp((u - (this.holdTo || 40)) / 14, 0, 1);
@@ -138,7 +143,7 @@ export class Car {
   autoSystems(dt) { // gearbox, wings, traction control and ABS
     const c = this.in, a = this.assists, W = this.w, u = this.u, kmh = u * 3.6;
     if (a.autoGears && this.shiftT <= 0 && this.sinceShift > 0.09) { const rp = kmh * P.rpmPerKmh[this.gear]; if (rp > P.shiftUp && this.gear < 8 && this.thr > 0.2 && W[2].slip < 2.2) this.shift(1); else if (this.gear > 1 && kmh * P.rpmPerKmh[this.gear - 1] < (this.brk > 0.1 ? 11300 : 10300)) this.shift(-1); }
-    const zone = this.inModeZone(); const ask = a.autoAero ? zone && this.thr > 0.9 && Math.abs(this.ay) < 14 : c.aero && zone; this.aeroOpen = ask && this.brk < 0.05 && u > 20; this.modeZone = zone;
+    const zone = this.inModeZone(); const ask = a.autoAero ? zone && this.thr > 0.9 && Math.abs(this.ay) < P.aero.shutAt : c.aero && zone; this.aeroOpen = ask && this.brk < 0.05 && u > 20; this.modeZone = zone;
     if (a.tc) { const s = Math.max(W[2].slip * Math.sign(Math.max(0, W[2].kappa)), W[3].slip * Math.sign(Math.max(0, W[3].kappa))), high = a.tc === 2, tgt = high ? 0.8 : 1.35; this.tcCut = clamp(this.tcCut + dt * (s > tgt ? (s - tgt) * (high ? 42 : 10) : high ? -3.2 : -8), 0, high ? 0.97 : 0.6); } else this.tcCut = 0; // Low only softens wheelspin, so the throttle can still turn the car round
     for (const w of W) { if (!a.abs) { w.abs = 1; continue; }  const s = w.kappa < 0 ? w.slip : 0; w.abs = clamp(w.abs + dt * (s > 1.0 ? -(s - 1.0) * 60 : 7), 0.02, 1); }
   }
@@ -147,7 +152,7 @@ export class Car {
     const c = Math.cos(this.hd), s = Math.sin(this.hd), o = (this._w ||= {}), hw = P.width / 2;
     if (this.inPit) this.track.hint = this.loc.i;
     for (let i = 0; i < 4; i++) {
-      const lx = i < 2 ? P.noseX : P.tailX, ly = i % 2 ? -hw : hw, rx = c * lx - s * ly, ry = s * lx + c * ly; this.track.wall(this.x + rx, this.y + ry, o); if (o.d >= 0) continue;
+      const lx = i < 2 ? P.noseX : P.tailX, ly = i % 2 ? -hw : hw, rx = c * lx - s * ly, ry = s * lx + c * ly; this.track.wall(this.x + rx, this.y + ry, o, this.loc); if (o.d >= 0) continue;
       const pen = Math.min(0.6, -o.d); this.x += o.nx * pen; this.y += o.ny * pen;
       const vx = this.u * c - this.v * s - this.r * ry, vy = this.u * s + this.v * c + this.r * rx, vn = vx * o.nx + vy * o.ny; if (vn >= 0) continue;
       const m = this.mass, rn = rx * o.ny - ry * o.nx, jn = (-(1 + 0.12) * vn) / (1 / m + (rn * rn) / P.yawInertia), tx = -o.ny, ty = o.nx, vt = vx * tx + vy * ty, rt = rx * ty - ry * tx, jt = clamp(-vt / (1 / m + (rt * rt) / P.yawInertia), -0.55 * jn, 0.55 * jn), ix = jn * o.nx + jt * tx, iy = jn * o.ny + jt * ty;
