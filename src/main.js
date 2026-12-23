@@ -36,7 +36,7 @@ import { LapTimer } from './game/laps.js';
 import { PLACE, PLACES } from './world/places.js';
 import { Hud, clock } from './game/hud.js';
 import { TIPS } from './game/tips.js';
-import { firstDetail, nextDetail, LEAST } from './game/detail.js';
+import { firstDetail, Pace } from './game/detail.js';
 import { NEWS, VERSION, unseen, seen } from './game/news.js';
 
 const $ = (id) => document.getElementById(id), BASE = import.meta.env.BASE_URL, Q = new URLSearchParams(location.search);
@@ -72,10 +72,10 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.1
 const lens = new Lens(renderer, scene, camera), cockpit = new Cockpit(scene, renderer), rearView = new RearView(scene, renderer, $('rear'));
 const warm = new Warmup(renderer, scene, camera, lens.main); let hold = false; // hold: keep the last picture up while new shaders are built
 const gpuName = () => { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER); };
-let detail = firstDetail(gpuName(), innerWidth * innerHeight * Math.min(devicePixelRatio, 2) ** 2); // resolution scale, lowered further if the computer can't hold 60 fps
+const sharpness = new Pace(firstDetail(gpuName(), innerWidth * innerHeight * Math.min(devicePixelRatio, 2) ** 2)); // resolution scale, lowered further while the computer can't hold 60 fps
 function resize() {
   document.documentElement.style.setProperty('--hud', Math.min(1, innerHeight / 975, innerWidth / 1050)); /* the whole display shrinks with the window, so its panels never overlap */
-  const r = Math.min(devicePixelRatio, 2) * detail * (S.quality === 'high' ? 1 : 0.75); renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight, false);
+  const r = Math.min(devicePixelRatio, 2) * sharpness.detail * (S.quality === 'high' ? 1 : 0.75); renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight, false);
   lens.setSize(Math.max(2, Math.floor(innerWidth * r)), Math.max(2, Math.floor(innerHeight * r))); lens.shade = S.quality === 'high'; lens.blur = S.blur === '1'; camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
@@ -159,7 +159,7 @@ function end(toMenu = true) { // leave the session
 let autoFast = false; // Fast graphics chosen by the game itself, for this visit only
 const save = () => { try { localStorage.setItem('lights-out-2', JSON.stringify(autoFast ? { ...S, quality: 'high' } : S)); } catch { /* private mode */ } };
 async function setOpt(k, v, tell) {
-  if (k === 'quality') autoFast = false; S[k] = v; save();
+  if (k === 'quality') { autoFast = sharpness.fast = false; sharpness.reset(); } S[k] = v; save();
   if (tell) hud.note(`${OPTS[k][0]}: ${OPTS[k][1].find(([q]) => q === v)[1]}`); if (k === 'view') cams.set(v); applyOpts();
   if (k === 'time') { hold = true; try { await sky.set(v); await warm.compile(); } finally { hold = false; } } /* the last picture stays up while the new lighting's shaders are built */ if (k === 'quality' || k === 'blur') resize(); if (k === 'help') Object.assign(S, HELP_SET[v]); if (k === 'tc' || k === 'abs' || k === 'steer') S.help = Object.keys(HELP_SET).find((h) => ['tc', 'abs', 'steer'].every((q) => HELP_SET[h][q] === S[q])) || ''; if (k === 'help' || k === 'tc' || k === 'abs' || k === 'steer') { save(); applyOpts(); }
   if (k === 'driver') { room?.update({ team: seat().team, name: myName() }); if (!ses) await setTeam(seat().team); }
@@ -348,7 +348,7 @@ function noise(dt) { // the four nearest cars are heard too
 }
 
 // ---------- frame loop
-let last = 0, time = 0, frames = 0, since = 0, fps = 0, slow = 0, tried = null, stuck = false, calm = 0; // tried: a lower resolution being tested, put back if it did not help (the limit is then the processor or the screen)
+let last = 0, time = 0, frames = 0, since = 0, fps = 0, calm = 0;
 const hot = Array.from({ length: 4 }, () => ({ p: new THREE.Vector3(), size: 0, d: 0 }));
 function hotAir(cars) { // the exhausts of the nearest running cars
   if (!cars.length) return []; const l = cars.filter((c) => c.model?.visible && !c.out).map((c) => [c, c.model.position.distanceToSquared(camera.position)]).sort((a, b) => a[1] - b[1]).slice(0, 4);
@@ -372,12 +372,12 @@ try { // a hidden tab gets no frames: in an online race a small timer keeps this
 function frame(now) {
   requestAnimationFrame(frame); if (!last) { last = now; return; } const real = (now - last) / 1000, dt = Math.min(0.05, real); last = now; time += dt; if (ses?.kind === 'online') catchUp(real); else simulate(dt); if (!hold) { warm.step(ses ? 2 : 5); draw(dt); } noise(dt); if (ses) hud.race(ses.race, me(), ses.kind === 'quali' ? ses.opt.q : null); hud.update(dt, car(), laps, fps, ses?.race.open ? ghost : null);
   frames++; since += real; if (since < 0.5) return; fps = Math.round(frames / since); frames = since = 0;
-  if (document.visibilityState !== 'visible' || Q.has('shot') || starting) return; if (hold || now < calm) { slow = 0; return; } slow = fps < 57 ? slow + 1 : 0; // calm: the first seconds of a session are busy, so not judged
-  if (tried) { tried.sum += fps; if (++tried.n >= 4) { if (tried.sum / 4 < tried.fps * 1.04 + 0.5) { detail = tried.detail; stuck = true; resize(); } tried = null; } }
-  else if (slow > 5 && detail > LEAST && !stuck) { tried = { fps, detail, n: 0, sum: 0 }; detail = nextDetail(detail, fps); slow = 0; resize(); }
-  else if (slow > 8 && fps < 45 && S.quality === 'high' && ses && !paused) { slow = 0; S.quality = 'fast'; autoFast = true; resize(); hud.note('Graphics on Fast for now, to keep the game smooth', 4); }
+  if (document.visibilityState !== 'visible' || Q.has('shot') || starting || hold || now < calm) return; // calm: the first seconds of a session are busy, so not judged
+  if (!sharpness.feed(fps, (S.quality === 'high' || autoFast) && !!ses && !paused)) return;
+  if (sharpness.fast !== autoFast) { autoFast = sharpness.fast; S.quality = autoFast ? 'fast' : 'high'; if (autoFast) hud.note('Graphics on Fast for now, to keep the game smooth', 4); }
+  resize();
 }
-window.LO = { T, C, lane, cams, camera, scene, renderer, lens, sky, hud, input, draw, setOpt, begin, end, menu, sound, ghost, pits, fx, boosts, act, joinRoom, startOnline, openMenu, closeMenu, S, get car() { return car(); }, get model() { return model; }, get laps() { return laps; }, get ses() { return ses; }, get room() { return room; }, get paused() { return paused; }, get fps() { return fps; }, get detail() { return detail; } };
+window.LO = { T, C, lane, cams, camera, scene, renderer, lens, sky, hud, input, draw, setOpt, begin, end, menu, sound, ghost, pits, fx, boosts, act, joinRoom, startOnline, openMenu, closeMenu, S, get car() { return car(); }, get model() { return model; }, get laps() { return laps; }, get ses() { return ses; }, get room() { return room; }, get paused() { return paused; }, get fps() { return fps; }, get detail() { return sharpness.detail; } };
 await step(0.9, 'Warming up'); $('hud').hidden = false; applyOpts(); await Promise.all([warm.compile(), arrived()]); warm.all(); await step(1, 'Ready'); openMenu('home');
 if (Q.get('go') || Q.has('shot')) await begin(Q.get('go') || 'practice'); else if (comeBack) joinRoom(comeBack.code, { seat: comeBack }); else if (joinCode && onlineReady()) menu.show('online'); else if (unseen() || Q.has('news')) menu.show('news'); else if (STARTS.includes(Q.get('menu'))) menu.show(Q.get('menu')); // a new circuit was chosen on that page
 draw(0.016); $('load').remove(); requestAnimationFrame(frame);

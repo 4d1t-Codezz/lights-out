@@ -55,7 +55,7 @@ function flatten(scene) {
   for (const o of meshes) {
     const g = toFloat(o.geometry.clone()); g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(turn, o.matrixWorld));
     const m = new THREE.Mesh(g, o.material); m.name = o.material?.name || o.name; m.castShadow = true; m.receiveShadow = true;
-    const n = m.name || '', p = g.attributes.position, q = g.attributes.normal; if (o.material?.map) o.material.map.anisotropy = 8; if (q && o.material?.transparent && !/glass/i.test(n)) { const lift = /sw[_ ]/i.test(n) ? 0.0006 : 0.0015; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + q.getX(i) * lift, p.getY(i) + q.getY(i) * lift, p.getZ(i) + q.getZ(i) * lift); } // stickers lie exactly on the paint and would flicker through it
+    const n = m.name || '', p = g.attributes.position, q = g.attributes.normal; if (o.material?.transparent) o.material.forceSinglePass = true; /* see-through and two-sided would be drawn twice, with its shader looked up again each time; stickers are flat */ if (o.material?.map) o.material.map.anisotropy = 8; if (q && o.material?.transparent && !/glass/i.test(n)) { const lift = /sw[_ ]/i.test(n) ? 0.0006 : 0.0015; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + q.getX(i) * lift, p.getY(i) + q.getY(i) * lift, p.getZ(i) + q.getZ(i) * lift); } // stickers lie exactly on the paint and would flicker through it
     root.add(m);
   }
   const box = new THREE.Box3().setFromObject(root);
