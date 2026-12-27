@@ -1,7 +1,7 @@
 // Broad, round-headed trees (live oak, cedar elm): a forked trunk and a crown of leafy sprays lit as one soft ball.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { W, simplerFar, reindexed, canvasTexture, geometry, patch, flooded, rng } from './util.js';
+import { W, simplerFar, reindexed, canvasTexture, geometry, patch, flooded, rng, sunThrough } from './util.js';
 export function oaks(C, flood) {
   const rand = rng(11), between = (a, b) => a + rand() * (b - a), g = new THREE.Group(), t = C.scenery.trees; if (!t.length) return g;
   const leaf = canvasTexture(512, 512, (c, w) => { // one spray: twigs running out from the middle, crowded with small leaves
@@ -21,7 +21,7 @@ export function oaks(C, flood) {
     const distant = reindexed(crown, fi), trunks = mergeGeometries(limbs); distant.setAttribute('position', new THREE.Float32BufferAttribute(wide, 3)); return [trunks, crown, reindexed(trunks, Array.from(trunks.index.array).slice(0, 42)), distant];
   });
   const wood = flooded(new THREE.MeshStandardMaterial({ color: 0x5a4f43, roughness: 1 }), flood, 0.1), green = flooded(new THREE.MeshStandardMaterial({ map: leaf, vertexColors: true, alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.8 }), flood, 0.1);
-  patch(green, 'palm', { frag: { normal_fragment_begin: 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;' } });
+  patch(green, 'palm', { frag: { normal_fragment_begin: 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;' } }); sunThrough(green, 0.38);
   const cells = new Map(), q = new THREE.Quaternion(), e = new THREE.Euler(), tint = new THREE.Color();
   for (let k = 0; k < t.length; k += 2) { const x = t[k], y = t[k + 1], wall = {}; C.track.wall(x, y, wall); if (wall.d > -1) continue; const s = between(0.65, 1.25), key = `${Math.floor(x / 250)},${Math.floor(y / 250)},${k / 2 % 3}`; if (!cells.has(key)) cells.set(key, []); cells.get(key).push(new THREE.Matrix4().compose(W(x, y, C.groundZ(x, y) - 0.1), q.setFromEuler(e.set(0, rand() * 6.28, 0)), new THREE.Vector3(s, s * between(0.8, 1.1), s))); }
   for (const [key, list] of cells) { const [limb, crown, pole, distant] = kinds[+key.split(',')[2]]; for (const [geo, mat, far] of [[limb, wood, pole], [crown, green, distant]]) { const m = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((M, k) => { m.setMatrixAt(k, M); const v = 0.8 + ((k * 37) % 23) / 60; m.setColorAt(k, tint.setRGB(v * (1 + ((k * 13) % 7) * 0.035), v, v * 0.9)); }); m.computeBoundingSphere(); m.castShadow = true; simplerFar(m, far, 130); g.add(m); } }

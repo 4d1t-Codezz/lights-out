@@ -5,10 +5,10 @@ import { grab, picture } from './util.js';
 import { PLACE } from './places.js';
 const SUN_AZIMUTH = PLACE.sun; // degrees clockwise from north, late on race day
 export const TIMES = {
-  day: { label: 'Daylight', file: 'sky_day', night: 0, sun: 8.85, color: 0xfff3e2, at: PLACE.day, hemi: 0.5, hemiColor: 0xd6e4f5, env: 1, sky: 0.95, exposure: 0.84, bloom: 0.004, fog: 0xb9c7d6, fogD: 0.00013 },
-  sunset: { label: 'Sunset', file: 'sky_sunset', night: 0, sun: 3.6, color: 0xffbd80, elev: 13, hemi: 0.95, hemiColor: 0xffe2c4, env: 0.62, sky: 0.75, exposure: 0.85, bloom: 0.006, fog: 0xc7a68c, fogD: 0.00016 },
-  twilight: { label: 'Floodlit dusk', file: 'sky_dusk', night: 0.75, sun: 3.3, second: 2.6, color: 0xfff8ee, elev: 48, hemi: 0.5, env: 0.15, sky: 0.2, exposure: 1.08, bloom: 0.16, fog: 0x2b2b3a, fogD: 0.00022 },
-  night: { label: 'Night', file: null, night: 1, sun: 3.2, second: 2.7, color: 0xf3f5ff, elev: 48, hemi: 0.55, env: 0.75, sky: 1, exposure: 1.22, bloom: 0.26, fog: 0x15131c, fogD: 0.0002 },
+  day: { label: 'Daylight', file: 'sky_day', night: 0, sun: 8.85, color: 0xfff3e2, at: PLACE.day, hemi: 0.5, hemiColor: 0xd6e4f5, env: 1, sky: 0.95, exposure: 0.7, bloom: 0.004, fog: 0xb9c7d6, fogD: 0.00013, haze: 0.00012 },
+  sunset: { label: 'Sunset', file: 'sky_sunset', night: 0, sun: 3.6, color: 0xffbd80, elev: 13, hemi: 0.95, hemiColor: 0xffe2c4, env: 0.62, sky: 0.75, exposure: 0.85, bloom: 0.006, fog: 0xc7a68c, fogD: 0.00016, haze: 0.0002 },
+  twilight: { label: 'Floodlit dusk', file: 'sky_dusk', night: 0.75, sun: 3.3, second: 2.6, color: 0xfff8ee, elev: 48, hemi: 0.5, env: 0.15, sky: 0.2, exposure: 1.08, bloom: 0.16, fog: 0x2b2b3a, fogD: 0.00022, haze: 0.00008 },
+  night: { label: 'Night', file: null, night: 1, sun: 3.2, second: 2.7, color: 0xf3f5ff, elev: 48, hemi: 0.55, env: 0.75, sky: 1, exposure: 1.22, bloom: 0.26, fog: 0x15131c, fogD: 0.0002, haze: 0.00006 },
 };
 
 // The photographed skies come packed small (scripts/sky.py): a JPEG, a coarse map of how much brighter each part really is, and the pixels too bright for
@@ -66,7 +66,7 @@ export function makeSky(scene, renderer, base, shadowSize) {
   const lamp = new THREE.DirectionalLight(0xfff4e4, 0), R2 = 20, side = new THREE.Vector3(); lamp.castShadow = true; lamp.shadow.mapSize.set(shadowSize / 2, shadowSize / 2); Object.assign(lamp.shadow.camera, { left: -R2, right: R2, top: R2, bottom: -R2, near: 1, far: 300 }); lamp.shadow.bias = -0.0004; lamp.shadow.normalBias = 0.02; lamp.shadow.radius = 3; scene.add(lamp, lamp.target);
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 2.5; scene.add(sun, sun.target, hemi); scene.fog = new THREE.FogExp2(0xffffff, 0.0002);
   return {
-    night: 0, bloom: 0.1, name: null, cover: 0,
+    night: 0, bloom: 0.1, name: null, cover: 0, air: { density: 0, sun: dir, color: scene.fog.color, glow: new THREE.Color() }, // air: what the haze between us and far things looks like (post.js)
     // Under a tunnel's roof most of the sky is hidden. in_: 0 or 1; the change takes about a third of a second, like driving in.
     shelter(in_, dt) { this.cover += (in_ - this.cover) * Math.min(1, dt * 6); const t = TIMES[this.name]; if (!t) return; const k = this.cover * (1 - t.night); scene.environmentIntensity = t.env * (1 - 0.55 * k); hemi.intensity = t.hemi + 1.5 * k; hemi.color.set(t.hemiColor ?? 0xc8d4ea).lerp(LAMPS, k); },
     async set(name) {
@@ -79,7 +79,7 @@ export function makeSky(scene, renderer, base, shadowSize) {
       scene.background = cache[name].bg; scene.environment = cache[name].env; scene.backgroundIntensity = t.sky; scene.environmentIntensity = t.env;
       const a = THREE.MathUtils.degToRad(t.at?.[0] ?? SUN_AZIMUTH), e = THREE.MathUtils.degToRad(t.at?.[1] ?? t.elev); dir.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); snap.lookAt(dir, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)); inv.copy(snap).invert();
       lamp.visible = !!t.second; lamp.intensity = t.second || 0; const b = a + 2.3; side.set(Math.sin(b) * Math.cos(e), Math.sin(e), -Math.cos(b) * Math.cos(e)); lamp.shadow.intensity = 0.8;
-      sun.intensity = t.sun; sun.shadow.intensity = 1 - 0.2 * t.night; sun.color.set(t.color); hemi.intensity = t.hemi; hemi.color.set(t.hemiColor ?? 0xc8d4ea); scene.fog.color.set(t.fog); scene.fog.density = t.fogD; renderer.toneMappingExposure = t.exposure; this.night = t.night; this.bloom = t.bloom;
+      sun.intensity = t.sun; sun.shadow.intensity = 1 - 0.2 * t.night; sun.color.set(t.color); hemi.intensity = t.hemi; hemi.color.set(t.hemiColor ?? 0xc8d4ea); scene.fog.color.set(t.fog); scene.fog.density = t.fogD; renderer.toneMappingExposure = t.exposure; this.night = t.night; this.bloom = t.bloom; this.air.density = t.haze; this.air.glow.set(t.color).multiplyScalar(0.55 * (1 - t.night));
     },
     follow(p) { // keep the shadow map round the car, moving in whole texels so shadows don't shimmer
       const texel = (2 * R) / sun.shadow.mapSize.x; q.copy(p).applyMatrix4(inv); q.x = Math.round(q.x / texel) * texel; q.y = Math.round(q.y / texel) * texel; q.applyMatrix4(snap);

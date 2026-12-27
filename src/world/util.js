@@ -51,6 +51,21 @@ export const NOISE = `
   float nNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(nHash(i), nHash(i + vec2(1, 0)), f.x), mix(nHash(i + vec2(0, 1)), nHash(i + vec2(1, 1)), f.x), f.y); }`;
 
+// The same kind of noise from a small picture: one lookup instead of a page of sums, and it fades to plain grey far away instead of flickering. Four unrelated patterns, 0 to 1.
+let grains = null;
+export function noiseMap() {
+  if (grains) return grains; const N = 256, r = rng(4711), px = new Uint8Array(N * N * 4).map(() => r() * 256);
+  grains = new THREE.DataTexture(px, N, N, THREE.RGBAFormat); grains.wrapS = grains.wrapT = THREE.RepeatWrapping; grains.magFilter = THREE.LinearFilter; grains.minFilter = THREE.LinearMipmapLinearFilter; grains.generateMipmaps = true; grains.anisotropy = 8; grains.needsUpdate = true; return grains;
+}
+export const GRAIN = `uniform sampler2D uGrain; vec4 tNoise(vec2 p) { return texture2D(uGrain, p / 256.0); }`;
+
+// Leaves and thin cloth let some of the sunlight through: they glow when the sun is behind them, and their shaded side is never black. `directLight` is three.js's own, the key light.
+export const sunThrough = (mat, share, tint = [1.09, 1.06, 0.82]) => patch(mat, `thin${share} ${tint}`, { frag: { lights_fragment_end: `@
+  #if NUM_DIR_LIGHTS > 0
+    { float away = clamp(0.5 - 0.5 * dot(geometryNormal, directLight.direction), 0.0, 1.0), facing = pow(clamp(dot(-geometryViewDir, directLight.direction), 0.0, 1.0), 5.0);
+      reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(${tint.map((v) => v.toFixed(2)).join(', ')}) * RECIPROCAL_PI * ${share.toFixed(2)} * (0.55 * away + 1.6 * facing); }
+  #endif` } });
+
 // After dark only the circuit is lit: a mask (bright near the track, pools under the lights, dark further out)
 // scales the light reaching every material that asks for it.
 export function makeFloodMask(track, poles) {

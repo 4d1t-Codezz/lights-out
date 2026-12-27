@@ -2,7 +2,7 @@
 // the hotel over the track, bridges, trees, the marina and its boats.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { W, canvasTexture, loadTexture, geometry, patch, flooded, rng, NOISE, pitBuilding, simplerFar, swapShapes, reindexed } from './util.js';
+import { W, canvasTexture, loadTexture, geometry, patch, flooded, rng, NOISE, pitBuilding, simplerFar, swapShapes, reindexed, sunThrough } from './util.js';
 import { makeCrowd } from './crowd.js';
 import { oaks } from './oaks.js';
 import { crossings } from './structures.js';
@@ -45,7 +45,7 @@ function canopy(P, depth, y, mat, flat) {
   }
   const m = new THREE.Mesh(geometry(pos, idx, { uv: [uv, 2] }), mat); m.castShadow = true; m.receiveShadow = true; return m;
 }
-const sailMaterial = () => new THREE.MeshStandardMaterial({ color: 0xf3f0e8, roughness: 0.75, side: THREE.DoubleSide, emissive: 0xfff4e2, emissiveIntensity: 0 });
+const sailMaterial = () => sunThrough(new THREE.MeshStandardMaterial({ color: 0xf3f0e8, roughness: 0.75, side: THREE.DoubleSide, emissive: 0xfff4e2, emissiveIntensity: 0 }), 0.3, [1, 0.98, 0.93]);
 
 // ---------- grandstands
 function grandstands(C, flood) {
@@ -258,7 +258,7 @@ function palms(C, flood) {
   }, { wrap: false });
   const bark = canvasTexture(128, 512, (c, w, h) => { c.fillStyle = '#6f5f4a'; c.fillRect(0, 0, w, h); for (let r = 0; r < 26; r++) for (let q = -1; q < 5; q++) { const x = (q + (r % 2) / 2) * 32, y = r * 20, v = 78 + ((r * 31 + q * 17) % 40); c.fillStyle = `rgb(${v + 26},${v + 8},${v - 16})`; c.beginPath(); c.moveTo(x, y + 18); c.lineTo(x + 16, y - 4); c.lineTo(x + 32, y + 18); c.closePath(); c.fill(); c.strokeStyle = 'rgba(30,22,14,.75)'; c.lineWidth = 3; c.stroke(); } });
   const wood = flooded(new THREE.MeshStandardMaterial({ map: bark, roughness: 1 }), flood, 0.1), green = flooded(new THREE.MeshStandardMaterial({ map: leaf, vertexColors: true, alphaTest: 0.32, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.62 }), flood, 0.1), crown = mergeGeometries(fronds), distant = reindexed(crown, far), g = new THREE.Group();
-  patch(green, 'palm', { frag: { normal_fragment_begin: 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;' } }); // light the crown as one soft ball, whichever side of a leaf faces us
+  patch(green, 'palm', { frag: { normal_fragment_begin: 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;' } }); sunThrough(green, 0.4); // light the crown as one soft ball, whichever side of a leaf faces us
   const t = C.scenery.trees, cells = new Map(), q = new THREE.Quaternion(), e = new THREE.Euler(), tint = new THREE.Color(); // planted in 250 m squares, so the ones out of view cost nothing
   for (let k = 0; k < t.length; k += 2) { const x = t[k], y = t[k + 1], s = between(0.7, 1.2), key = `${Math.floor(x / 250)},${Math.floor(y / 250)}`; if (!cells.has(key)) cells.set(key, []); cells.get(key).push(new THREE.Matrix4().compose(W(x, y, C.groundZ(x, y) - 0.1), q.setFromEuler(e.set(between(-0.035, 0.035), rand() * 6.28, between(-0.035, 0.035))), new THREE.Vector3(s, s * between(0.85, 1.15), s))); }
   for (const list of cells.values()) for (const [geo, mat] of [[trunk, wood], [crown, green]]) { const m = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((M, k) => { m.setMatrixAt(k, M); const v = 0.82 + ((k * 37) % 23) / 60; m.setColorAt(k, tint.setRGB(v * (1 + ((k * 13) % 7) * 0.02), v, v * 0.94)); }); m.computeBoundingSphere(); m.castShadow = true; g.add(m); if (geo === crown) simplerFar(m, distant, 130); }

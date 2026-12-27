@@ -8,28 +8,35 @@ const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(posit
 const IGN = 'float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }';
 const SHUTTER = 1 / 85; // s the camera's shutter stays open; longer means more streaking
 
-// Darkens creases and the places where things touch, from the depth buffer alone.
-const aoMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tDepth: { value: null }, uInv: { value: new THREE.Matrix4() }, uPx: { value: new THREE.Vector2() }, uScale: { value: 1 }, uNear: { value: 0.1 }, uFar: { value: 1 } }, vertexShader: VERT,
-  fragmentShader: `varying vec2 vUv; uniform sampler2D tDepth; uniform mat4 uInv; uniform vec2 uPx; uniform float uScale, uNear, uFar; ${IGN}
+// Darkens creases and the places where things touch (GTAO): from each point it looks both ways along two lines for the highest thing in view, and works out how much of the sky is left.
+const REACH = 1.6; // m, how far away something can still shade a point; less for things right in front of the camera
+const aoMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tDepth: { value: null }, uInv: { value: new THREE.Matrix4() }, uPx: { value: new THREE.Vector2() }, uScale: { value: 1 } }, vertexShader: VERT,
+  fragmentShader: `varying vec2 vUv; uniform sampler2D tDepth; uniform mat4 uInv; uniform vec2 uPx; uniform float uScale; ${IGN}
     // This runs at half size, so its pixels sit exactly between the depth picture's. Reading there rounds up in some rows and down in others (dark bands on the road on a Mac): always read at the middle of a depth pixel.
     vec2 mid(vec2 u) { return (floor(u / uPx) + 0.5) * uPx; }
     vec3 at(vec2 u) { vec4 p = uInv * vec4(vec3(u, texture2D(tDepth, u).r) * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
+    float R; float horizon(vec2 c, vec2 dir, float r, float j, vec3 p, vec3 V, float low) {
+      float h = low; for (int i = 0; i < 4; i++) { float t = (float(i) + j) / 4.0; vec2 u = c + dir * max(r * t * t, 1.5 * uPx.y * float(i + 1)); if (u.x < 0.0 || u.y < 0.0 || u.x > 1.0 || u.y > 1.0) break; vec3 v = at(mid(u)) - p; float l = length(v); h = max(h, mix(low, dot(v, V) / max(l, 1e-4), clamp(1.6 - 1.6 * l / R, 0.0, 1.0))); } return h;
+    }
     void main() {
-      vec2 c = mid(vUv - 0.25 * uPx); vec3 p = at(c); float z = -p.z; if (z > 120.0) { gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0); return; }
+      vec2 c = mid(vUv - 0.25 * uPx); vec3 p = at(c); float z = -p.z; if (z > 120.0) { gl_FragColor = vec4(1.0, 1.0, 0.0, 1.0); return; }
       vec3 r = at(c + vec2(uPx.x, 0.0)), l = at(c - vec2(uPx.x, 0.0)), u = at(c + vec2(0.0, uPx.y)), d = at(c - vec2(0.0, uPx.y)); // the nearer neighbour on each side keeps edges clean
-      vec3 dx = abs(r.z - p.z) < abs(l.z - p.z) ? r - p : p - l, dy = abs(u.z - p.z) < abs(d.z - p.z) ? u - p : p - d, n = normalize(cross(dx, dy));
-      float R = min(0.55 + 0.012 * z, 0.04 + 0.3 * z), // smaller close up, or a cockpit seen from the seat goes black
-         px = clamp(uScale * R / z, 3.0 * uPx.y, 0.22), a0 = ign(gl_FragCoord.xy) * 6.2832, sum = 0.0; vec2 asp = vec2(uPx.x / uPx.y, 1.0);
-      for (int i = 0; i < 14; i++) { float f = (float(i) + 0.5) / 14.0, a = a0 + f * 6.2832 * 5.0; vec3 v = at(mid(c + vec2(cos(a), sin(a)) * asp * px * f)) - p; float vv = dot(v, v), vn = dot(v, n) - 0.012 - 0.0012 * z; float g = max(0.0, R * R - vv); sum += g * g * g * max(vn / (vv + 0.004), 0.0); }
-      float ao = max(0.0, 1.0 - sum * 5.0 * 1.15 / (pow(R, 6.0) * 14.0) * R * 0.62); gl_FragColor = vec4(mix(ao, 1.0, smoothstep(70.0, 120.0, z)), z / 120.0, 0.0, 1.0);
+      vec3 dx = abs(r.z - p.z) < abs(l.z - p.z) ? r - p : p - l, dy = abs(u.z - p.z) < abs(d.z - p.z) ? u - p : p - d, N = normalize(cross(dx, dy)), V = normalize(-p); p += N * (0.004 + 0.0012 * z);
+      R = min(${REACH.toFixed(1)}, 0.3 + 0.4 * z); float reach = min(0.28, R * uScale / z), jit = ign(gl_FragCoord.xy), jit2 = fract(jit * 7.31 + 0.37), open_ = 0.0;
+      for (int i = 0; i < 2; i++) {
+        float a = (float(i) + jit) * 1.5707963; vec2 way = vec2(cos(a), sin(a)); vec3 D = vec3(way, 0.0), side = normalize(cross(D, V)), ortho = D - V * dot(D, V), flat_ = N - side * dot(N, side); float len = max(length(flat_), 1e-4), n = sign(dot(ortho, flat_)) * acos(clamp(dot(flat_, V) / len, -1.0, 1.0));
+        vec2 dir = way * vec2(uPx.x / uPx.y, 1.0); float h1 = acos(horizon(c, dir, reach, jit2, p, V, cos(n + 1.5707963))), h0 = -acos(horizon(c, -dir, reach, jit2, p, V, cos(n - 1.5707963)));
+        open_ += len * 0.25 * (-cos(2.0 * h0 - n) - cos(2.0 * h1 - n) + 2.0 * cos(n) + 2.0 * (h0 + h1) * sin(n));
+      }
+      float ao = pow(clamp(open_ * 0.5, 0.0, 1.0), 1.35); gl_FragColor = vec4(mix(ao, 1.0, smoothstep(70.0, 120.0, z)), z / 120.0, 0.0, 1.0);
     }` });
 const aoBlurMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tAo: { value: null }, uDir: { value: new THREE.Vector2() } }, vertexShader: VERT,
   fragmentShader: `varying vec2 vUv; uniform sampler2D tAo; uniform vec2 uDir;
     void main() { vec2 c = texture2D(tAo, vUv).rg; float s = c.r, w = 1.0; for (int i = -3; i <= 3; i++) { if (i == 0) continue; vec2 q = texture2D(tAo, vUv + uDir * float(i)).rg; float k = max(0.0, 1.0 - abs(q.g - c.g) * 120.0 / (0.25 + c.g * 12.0)) * exp(-float(i * i) * 0.12); s += q.r * k; w += k; } gl_FragColor = vec4(s / w, c.g, 0.0, 1.0); }` });
 
 const lensMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false,
-  uniforms: { tColor: { value: null }, tDepth: { value: null }, tAo: { value: null }, uBack: { value: new THREE.Matrix4() }, uBlur: { value: 0 }, uAo: { value: 1 }, uTime: { value: 0 }, uAspect: { value: 1 }, uHeat: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) } }, vertexShader: VERT,
-  fragmentShader: `varying vec2 vUv; uniform sampler2D tColor, tDepth, tAo; uniform mat4 uBack; uniform float uBlur, uAo, uTime, uAspect; uniform vec4 uHeat[4]; ${IGN}
+  uniforms: { tColor: { value: null }, tDepth: { value: null }, tAo: { value: null }, uBack: { value: new THREE.Matrix4() }, uBlur: { value: 0 }, uAo: { value: 1 }, uTime: { value: 0 }, uAspect: { value: 1 }, uInvP: { value: new THREE.Matrix4() }, uHaze: { value: 0 }, uSun: { value: new THREE.Vector3() }, uAir: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uHeat: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) } }, vertexShader: VERT,
+  fragmentShader: `varying vec2 vUv; uniform sampler2D tColor, tDepth, tAo; uniform mat4 uBack, uInvP; uniform vec3 uSun, uAir, uGlow; uniform float uHaze, uBlur, uAo, uTime, uAspect; uniform vec4 uHeat[4]; ${IGN}
     void main() {
       vec2 uv = vUv; vec4 c = texture2D(tColor, uv); float car = step(c.a, 0.25), dep = texture2D(tDepth, uv).r;
       for (int i = 0; i < 4; i++) { vec4 h = uHeat[i]; if (h.w <= 0.0 || car > 0.5) continue; vec2 q = (uv - h.xy) * vec2(uAspect, 1.0) / h.w; float m = exp(-dot(q * vec2(1.0, 0.8), q * vec2(1.0, 0.8)) * 1.6) * step(h.z, dep); // hot air behind the exhaust bends what is beyond it
@@ -39,7 +46,9 @@ const lensMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWri
         vec4 was = uBack * vec4(vec3(uv, texture2D(tDepth, uv).r) * 2.0 - 1.0, 1.0); vec2 v = was.w > 0.0 ? (uv - (was.xy / was.w * 0.5 + 0.5)) * uBlur : vec2(0.0); float l = length(v * vec2(uAspect, 1.0)); v *= min(1.0, 0.075 / max(l, 1e-5));
         if (l > 0.0012) { float j = ign(gl_FragCoord.xy + fract(uTime * 7.13) * 61.0), w = 1.0; for (int i = 0; i < 12; i++) { vec4 s = texture2D(tColor, uv + v * ((float(i) + j) / 12.0 - 0.5)); float k = step(0.25, s.a); col += min(s.rgb, vec3(24.0)) * k; w += k; } col /= w; }
       }
-      gl_FragColor = vec4(col * mix(1.0, texture2D(tAo, vUv).r, uAo), 1.0);
+      float ao = mix(1.0, texture2D(tAo, vUv).r, uAo * (1.0 - 0.7 * smoothstep(0.12, 0.7, max(col.r, max(col.g, col.b))))); col *= ao; // only light from the sky is blocked by near things, so what stands in the sun keeps its colour
+      if (dep < 1.0 && uHaze > 0.0) { vec4 v = uInvP * vec4(vec3(uv, dep) * 2.0 - 1.0, 1.0); v.xyz /= v.w; float far_ = length(v.xyz), k = 1.0 - exp(-far_ * uHaze), sunward = pow(max(dot(v.xyz / far_, uSun), 0.0), 4.0); col = mix(col, uAir + uGlow * sunward, k); } // haze: thicker with distance, brighter towards the sun
+      gl_FragColor = vec4(col, 1.0);
     }` });
 
 const filmMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tColor: { value: null }, uTime: { value: 0 }, uPx: { value: new THREE.Vector2() }, uGrain: { value: 0.012 }, uSat: { value: 1.06 }, uVisor: { value: 0 } }, vertexShader: VERT,
@@ -83,7 +92,7 @@ export class Lens {
       const s = q.soft.material.uniforms; s.tAo.value = this.ao[0].texture; s.uDir.value.set(1 / this.ao[0].width, 0); this.pass(q.soft, this.ao[1]); s.tAo.value = this.ao[1].texture; s.uDir.value.set(0, 1 / this.ao[0].height); this.pass(q.soft, this.ao[0]); ao = this.ao[0].texture;
     }
     const l = q.lens.material.uniforms; this.vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); const cut = this.fresh || this.eye.distanceTo(c.position) > 5 + 130 * dt; l.uBack.value.copy(this.vp).invert().premultiply(this.was);
-    l.uBlur.value = this.blur && !cut && dt > 0 ? Math.min(3, SHUTTER / dt) : 0; l.tColor.value = this.main.texture; l.tDepth.value = this.main.depthTexture; l.tAo.value = ao; l.uTime.value = this.time; l.uAspect.value = c.aspect; this.was.copy(this.vp); this.eye.copy(c.position); this.fresh = false;
+    l.uBlur.value = this.blur && !cut && dt > 0 ? Math.min(3, SHUTTER / dt) : 0; l.tColor.value = this.main.texture; l.tDepth.value = this.main.depthTexture; l.tAo.value = ao; l.uTime.value = this.time; l.uAspect.value = c.aspect; l.uInvP.value.copy(c.projectionMatrixInverse); if (this.air) { const a = this.air; l.uHaze.value = a.density; l.uAir.value.copy(a.color); l.uGlow.value.copy(a.glow); l.uSun.value.copy(a.sun).transformDirection(c.matrixWorldInverse); } this.was.copy(this.vp); this.eye.copy(c.position); this.fresh = false;
     for (let i = 0; i < 4; i++) { const h = this.heat[i], o = l.uHeat.value[i]; o.w = 0; if (!h) continue; this.v.copy(h.p).applyMatrix4(c.matrixWorldInverse); const z = -this.v.z; if (z < 1 || z > 90) continue; this.v.applyMatrix4(c.projectionMatrix); o.set(this.v.x / 2 + 0.5, this.v.y / 2 + 0.5, this.v.z / 2 + 0.5, (h.size * c.projectionMatrix.elements[5]) / 2 / z); }
     this.pass(q.lens, this.mid); this.bloom.strength = this.strength; if (this.strength > 0) this.bloom.render(r, null, this.mid, dt, false);
     r.toneMapping = tone; const f = q.film.material.uniforms; f.tColor.value = this.mid.texture; f.uTime.value = this.time; f.uVisor.value = this.visor ? 1 : 0; f.uPx.value.set(1 / this.w, 1 / this.h); this.pass(q.film, null);

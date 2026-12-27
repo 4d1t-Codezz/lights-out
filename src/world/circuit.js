@@ -1,6 +1,6 @@
 // The circuit itself: road, edge paint, kerbs, ground, barriers, fences, gantries, marker boards and floodlights.
 import * as THREE from 'three';
-import { W, NOISE, canvasTexture, loadTexture, geometry, patch, makeFloodMask, flooded, toWall } from './util.js';
+import { W, NOISE, GRAIN, noiseMap, canvasTexture, loadTexture, geometry, patch, makeFloodMask, flooded, toWall } from './util.js';
 import { DECK } from '../sim/track.js';
 import { structures, onBridge, underBridge } from './structures.js';
 import { PLACE } from './places.js';
@@ -23,26 +23,35 @@ function roadMesh(T, tex) {
   const g = band(T, 0, T.n, (i) => Array.from({ length: wide }, (_, q) => (1 - q / across) * (q < across ? T.wl : T.wr)[i]).map((d) => [d, 0, [d, T.wl[i], T.wr[i], T.line[i]]]), ['aRoad']);
   const s = new Float32Array(g.attributes.position.count); for (let k = 0; k < s.length; k++) s[k] = Math.floor(k / wide) * T.step; g.setAttribute('aS', new THREE.BufferAttribute(s, 1));
   const slow = new Float32Array(s.length); for (let k = 0; k < s.length; k++) { const i = Math.floor(k / wide) % T.n, a = T.speed[(i + T.n - 6) % T.n], b = T.speed[(i + 6) % T.n], c = (b * b - a * a) / (24 * T.step); slow[k] = c < 0 ? Math.min(1, -c / 30) : Math.min(0.75, (c / 11) * Math.max(0, 1 - T.speed[i] / 55)); } g.setAttribute('aSlow', new THREE.BufferAttribute(slow, 1)); // where tyres work hardest: braking zones and corner exits
-  const mat = new THREE.MeshStandardMaterial({ map: tex.asphalt, normalMap: tex.asphaltN, normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.86 });
+  const mat = new THREE.MeshStandardMaterial({ map: tex.asphalt, normalMap: tex.asphaltN, normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.9 });
   patch(mat, 'road', {
+    uniforms: { uGrain: { value: noiseMap() }, uPatched: { value: PLACE.patched ?? 0.12 } }, // patched: the share of 40 m stretches with a repaired strip
     vertHead: 'attribute vec4 aRoad; attribute float aS, aSlow; varying vec4 vRoad; varying float vS, vSlow;', vert: { begin_vertex: '@\nvRoad = aRoad; vS = aS; vSlow = aSlow;' },
-    fragHead: `varying vec4 vRoad; varying float vS, vSlow; float gRub; float gPaint; ${NOISE}`,
+    fragHead: `varying vec4 vRoad; varying float vS, vSlow; uniform float uPatched; float gRub, gPaint, gDust, gNew, gStone; ${GRAIN}
+      float box(float x, float a, float b, float s) { return smoothstep(a - s, a + s, x) * smoothstep(b + s, b - s, x); }`,
     frag: {
       map_fragment: `
-        float d = vRoad.x, q = (d - vRoad.w) / 1.9, aa = fwidth(d) + 0.004;
+        float d = vRoad.x, o = d - vRoad.w, q = o / 1.75, aa = fwidth(d) + 0.004, as = fwidth(vS) + 0.01, e = d > 0.0 ? vRoad.y - d : vRoad.z + d; // o: metres from the racing line, e: from the road's edge
         vec3 scan = texture2D(map, vMapUv).rgb, scan2 = texture2D(map, vMapUv.yx * 0.37 + 0.21).rgb; // two scales hide the repeat
-        float mean = dot(textureLod(map, vec2(0.5), 11.0).rgb, vec3(0.333)), grain = clamp(dot(scan * 0.6 + scan2 * 0.4, vec3(0.333)) / mean, 0.35, 2.4);
-        float macro = 0.82 + 0.2 * nNoise(vec2(vS * 0.02, d * 0.25)) + 0.14 * nNoise(vMapUv * 0.9);
-        float streak = 0.7 + 0.3 * nNoise(vec2(vS * 0.05, d * 5.0)) ;
-        gRub = exp(-q * q) * streak * (0.75 + 0.4 * vSlow);
-        float o = d - vRoad.w, tl = 0.0; for (int i = 0; i < 4; i++) { float fi = float(i), sh = (nNoise(vec2(vS * 0.013 + fi * 7.3, fi * 3.1)) - 0.5) * 2.6, on = smoothstep(0.5, 0.75, nNoise(vec2(vS * 0.028 + fi * 19.0, fi * 5.7))); float w = 0.13 + 0.05 * fi * 0.5; tl += on * (smoothstep(w + aa, w - aa, abs(o - sh - 0.78)) + smoothstep(w + aa, w - aa, abs(o - sh + 0.78))); } // pairs of black lines left by locked and spinning tyres
-        float lines = min(1.0, tl * 0.55) * vSlow * (0.55 + 0.45 * nNoise(vec2(vS * 1.3, d * 9.0))); float wide = exp(-q * q * 0.16) * 0.35 * streak; // the racing line, and a broader grey band round it
-        float alb = 0.092 * mix(1.0, grain, 0.5) * macro * (1.0 - 0.5 * gRub) * (1.0 - wide) * (1.0 - 0.6 * lines); alb *= 1.12;
-        float seam = smoothstep(0.03 + aa, 0.02, abs(d + 0.6)) * 0.1; alb *= 1.0 - seam; // where two strips of asphalt meet
-        vec3 col = vec3(alb, alb * 0.995, alb * 0.985);
-        float e = d > 0.0 ? vRoad.y - d : vRoad.z + d; gPaint = smoothstep(0.02 - aa, 0.02 + aa, e) * smoothstep(0.17 + aa, 0.17 - aa, e); // white edge line
-        col = mix(col, vec3(0.62) * (0.8 + 0.2 * grain), gPaint * 0.93); diffuseColor.rgb = col;`,
-      roughnessmap_fragment: 'float roughnessFactor = roughness - 0.2 * gRub - 0.25 * gPaint;',
+        float mean = dot(textureLod(map, vec2(0.5), 11.0).rgb, vec3(0.333)); gStone = clamp(dot(scan * 0.6 + scan2 * 0.4, vec3(0.333)) / mean, 0.35, 2.4);
+        vec4 big = tNoise(vec2(vS * 0.021, d * 0.24)), mid = tNoise(vMapUv * 1.3), run = tNoise(vec2(vS * 0.045, d * 4.3)), fine = tNoise(vec2(vS, d) * 9.0); // cloudy tone, stains, streaks along the road, dirt
+        // the paver lays strips of about 4 m side by side, each a slightly different mix, with a joint between them
+        float lane = (d + 40.0) / 3.9, strip = floor(lane), joint = (fract(lane + 0.5) - 0.5) * 3.9, tone = tNoise(vec2(strip * 17.3 + 0.5, floor(vS / 310.0) * 7.0 + 0.5)).r - 0.5;
+        // repairs: a strip or two dug out and laid again, darker and smoother, its edge sealed with tar
+        float cell = floor(vS / 40.0); vec4 dice = texture2D(uGrain, (vec2(cell * 3.0 + 0.5, strip * 5.0 + 0.5)) / 256.0, -8.0); float at = fract(vS / 40.0) * 40.0, from = 1.5 + dice.g * 16.0, to = from + 5.0 + dice.b * 17.0, isNew = step(1.0 - uPatched, dice.r);
+        gNew = isNew * box(at, from, to, as) * smoothstep(0.0, aa + 0.02, abs(joint)); float seal = isNew * box(at, from - 0.05, to + 0.05, as) * (1.0 - box(at, from + 0.03, to - 0.03, as)) + isNew * box(at, from, to, as) * box(abs(joint), 0.02, 0.055, 0.012 + 0.5 * aa);
+        float streak = 0.55 + 0.9 * (run.r - 0.5) + 0.45, load = 0.62 + 0.5 * vSlow; gRub = clamp(exp(-q * q) * streak * load + exp(-q * q * 0.2) * 0.3 * streak, 0.0, 1.0); // rubber: dark and dense where every car goes, a grey band around it
+        float pairs = 0.0; for (int i = 0; i < 3; i++) { float fi = float(i); vec4 t = tNoise(vec2(vS * 0.013 + fi * 37.3, fi * 23.1 + 0.5)); float sh = (t.r - 0.5) * 3.2, on = smoothstep(0.5, 0.72, t.g), w = 0.12 + 0.04 * fi; pairs += on * (smoothstep(w + aa, w - aa, abs(o - sh - 0.78)) + smoothstep(w + aa, w - aa, abs(o - sh + 0.78))); } // black pairs left by locked and spinning tyres
+        float lines = min(1.0, pairs * 0.6) * smoothstep(0.1, 0.5, vSlow) * (0.5 + 0.6 * run.g);
+        gDust = smoothstep(2.2, 5.0, abs(o)) * (0.45 + 0.9 * (big.b - 0.3)) + 0.8 * smoothstep(0.9, 0.1, e) * mid.g; gDust = clamp(gDust, 0.0, 1.0); // nobody sweeps the outside
+        float near_ = 1.0 - smoothstep(25.0, 60.0, length(vViewPosition)), crumb = tNoise(vec2(vS, d) * 34.0).b, off = abs(o) - 2.9; float marble = near_ * smoothstep(0.74, 0.86, crumb) * smoothstep(1.7, 0.0, abs(off - 0.6)) * smoothstep(0.35, 0.65, mid.b) * (0.4 + 0.6 * vSlow); // rolled-up rubber thrown clear of the line
+        float alb = 0.098 * mix(1.0, gStone, 0.72) * (0.80 + 0.26 * big.r + 0.16 * mid.r) * (1.0 + 0.22 * tone);
+        alb *= 1.0 - 0.32 * gNew; alb *= 1.0 - 0.6 * seal; alb *= 1.0 - 0.13 * smoothstep(0.035 + aa, 0.02, abs(joint)); alb *= 1.0 - 0.66 * gRub; alb *= 1.0 - 0.62 * lines; alb *= 1.0 - 0.75 * marble;
+        vec3 col = alb * mix(vec3(1.0, 0.992, 0.975), vec3(1.30, 1.21, 1.06), gDust * (0.7 + 0.6 * fine.r));
+        gPaint = smoothstep(0.02 - aa, 0.02 + aa, e) * smoothstep(0.17 + aa, 0.17 - aa, e) * (0.62 + 0.38 * smoothstep(0.25, 0.5, mid.a + 0.5 * run.b)) * (1.0 - 0.55 * gRub); // the white edge line, worn, and blackened where cars cross it
+        col = mix(col, vec3(0.60) * (0.72 + 0.28 * gStone), gPaint); diffuseColor.rgb = col;`,
+      roughnessmap_fragment: 'float roughnessFactor = clamp(roughness - 0.30 * gRub - 0.10 * gNew - 0.22 * gPaint + 0.06 * gDust + 0.10 * (1.0 - gStone), 0.42, 1.0);', // polished rubber shines against a low sun, dust doesn't
+      normal_fragment_maps: 'vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0; mapN.xy *= normalScale * (1.0 - 0.55 * gRub) * (1.0 - 0.35 * gNew) * (1.0 - 0.4 * gPaint); normal = normalize(tbn * mapN);', // rubber and paint fill the gaps between the stones
     },
   });
   const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.frustumCulled = false; return m;
@@ -88,12 +97,12 @@ function groundMeshes(C, tex) {
   const { json, heights } = C, t = json.terrain, unit = heightUnit(t), g = json.ground, far = C.scenery.far, out = new THREE.Group(), n = g.w * g.h, px = new Uint8Array(n * 4);
   for (let i = 0; i < n; i++) { const s = C.surf[i]; px[i * 4] = s === 2 ? 255 : 0; px[i * 4 + 1] = s === 3 ? 255 : 0; px[i * 4 + 2] = s === 0 ? 255 : 0; px[i * 4 + 3] = C.roadDist[i]; }
   const cls = new THREE.DataTexture(px, g.w, g.h, THREE.RGBAFormat); cls.magFilter = cls.minFilter = THREE.LinearFilter; cls.needsUpdate = true;
-  const U = { uCls: { value: cls }, uSat: { value: loadTexture(C.dir + 'sat.jpg', { srgb: true, wrap: false, preview: C.dir + 'sat_s.jpg' }) }, uFar: { value: loadTexture(C.dir + 'far.jpg', { srgb: true, wrap: false, preview: C.dir + 'far_s.jpg' }) }, uWater: { value: loadTexture(C.dir + 'water.png', { wrap: false }) }, ...(C.land ? { uHills: { value: loadTexture(C.dir + 'hills.jpg', { srgb: true, wrap: false }) }, uHillsBox: { value: new THREE.Vector3(C.land.x, C.land.y, C.land.r1) } } : {}), uGrass: { value: tex.grass }, uGravel: { value: tex.gravel },
+  const U = { uCls: { value: cls }, uSat: { value: loadTexture(C.dir + 'sat.jpg', { srgb: true, wrap: false, preview: C.dir + 'sat_s.jpg' }) }, uFar: { value: loadTexture(C.dir + 'far.jpg', { srgb: true, wrap: false, preview: C.dir + 'far_s.jpg' }) }, uWater: { value: loadTexture(C.dir + 'water.png', { wrap: false }) }, ...(C.land ? { uHills: { value: loadTexture(C.dir + 'hills.jpg', { srgb: true, wrap: false }) }, uHillsBox: { value: new THREE.Vector3(C.land.x, C.land.y, C.land.r1) } } : {}), uGrain: { value: noiseMap() }, uGrass: { value: tex.grass }, uGravel: { value: tex.gravel },
     uBox: { value: new THREE.Vector4(g.x0, g.y0, g.w * g.g, g.h * g.g) }, uFarBox: { value: new THREE.Vector3(far.x, far.y, far.r) }, uHole: { value: new THREE.Vector4(t.x0, t.y0, t.x0 + (t.w - 1) * t.g, t.y0 + (t.h - 1) * t.g) } };
   const strip = Math.max(0.5, C.scenery.paint.vergeWidth - 0.1).toFixed(2); // under the kerbs and the painted strip the ground is not drawn; a copy a little lower fills any gap at their edge
   const make = (isFar, under) => patch(new THREE.MeshStandardMaterial({ map: tex.asphalt, normalMap: isFar ? null : tex.asphaltN, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 8 }), 'ground' + isFar + under, {
     uniforms: U, vertHead: 'varying vec2 vG;', vert: { begin_vertex: '@\nvG = vec2(position.x, -position.z);' },
-    fragHead: `varying vec2 vG; uniform sampler2D uCls, uSat, uFar, uWater, uGrass, uGravel; uniform vec4 uBox, uHole; uniform vec3 uFarBox; ${C.land ? 'uniform sampler2D uHills; uniform vec3 uHillsBox;' : ''} float gSea; ${NOISE}
+    fragHead: `varying vec2 vG; uniform sampler2D uCls, uSat, uFar, uWater, uGrass, uGravel; uniform vec4 uBox, uHole; uniform vec3 uFarBox; ${C.land ? 'uniform sampler2D uHills; uniform vec3 uHillsBox;' : ''} float gSea; ${GRAIN}
       float lum(vec3 c) { return dot(c, vec3(0.333)); }
       float det(sampler2D t, vec2 u) { return lum(texture2D(t, u).rgb * 0.6 + texture2D(t, u.yx * 0.31 + 0.4).rgb * 0.4) / max(lum(textureLod(t, vec2(0.5), 11.0).rgb), 0.001); }`,
     frag: {
@@ -108,10 +117,12 @@ function groundMeshes(C, tex) {
         photo = mix(photo, vec3(lum(photo)), 0.18) * 0.72 + 0.006; float pl = lum(photo), po = max(0.0, pl - 0.14); photo *= (min(pl, 0.14) + po / (1.0 + 3.5 * po)) / max(pl, 0.003) * mix(vec3(1.0), vec3(1.06, 1.0, 0.86), cl.g); /* bright ground in the photo has sunlight in it already: gravel and concrete reflect about 30% */ // the photo is punchier than real ground
         float hard = det(map, vG / 3.0), gr = det(uGrass, vG / 2.4), gv = det(uGravel, vG / 2.0), other = 1.0 - clamp(cl.r + cl.g, 0.0, 1.0);
         float dt = hard * 0.55 * other + 0.45 * other + cl.r * gr + cl.g * gv;
-        vec3 c = photo; c = mix(c, vec3(0.052, 0.084, 0.024) * (0.72 + 0.35 * nNoise(vG * 0.05) + 0.3 * nNoise(vG * 0.7)) * (0.8 + 0.4 * smoothstep(-0.2, 0.2, sin(vG.x * 0.52 + vG.y * 0.31))), cl.r * mix(0.35, 0.8, k)); // watered, mown turf
+        vec3 c = photo; c = mix(c, vec3(0.052, 0.084, 0.024) * (0.72 + 0.35 * tNoise(vG * 0.05).r + 0.3 * tNoise(vG * 0.7).g) * (0.8 + 0.4 * smoothstep(-0.2, 0.2, sin(vG.x * 0.52 + vG.y * 0.31))), cl.r * mix(0.35, 0.8, k)); // watered, mown turf
         float hardL = lum(c), lift = sqrt(hardL * hardL + 0.0036); float blu = ${Array.isArray(PLACE.bluePaint) ? 'smoothstep(1.8, 3.0, photo.g / max(photo.r, 0.004)) * smoothstep(1.3, 1.8, photo.b / max(photo.r, 0.004))' : 'smoothstep(1.18, 1.5, photo.b / max(photo.r, 0.004))'} * other * near_ * ${PLACE.bluePaint ? '1.0' : '0.0'}; c = mix(c, (c + 0.35 * (vec3(lum(c)) - c)) * lift / max(hardL, 0.003), other * near_ * (1.0 - blu)); c = mix(c, mix(vec3(${Array.isArray(PLACE.bluePaint) ? PLACE.bluePaint.map((v) => v.toFixed(3)).join(', ') : '0.035, 0.12, 0.30'}), c, 0.25), blu * 0.8);
         ${PLACE.warmPaint ? `vec3 raw = mix(texture2D(uSat, u).rgb, texture2D(uSat, u, 1.5).rgb, close_); float warm = (1.0 - smoothstep(0.42, 0.62, raw.b / max(raw.r, 0.004))) * smoothstep(0.22, 0.4, raw.r) * other * near_; c = mix(c, mix(vec3(0.40, 0.035, 0.028), vec3(0.62, 0.43, 0.045), smoothstep(0.42, 0.62, raw.g / max(raw.r, 0.004))), warm * 0.85);` : ''} // the photo's shadows and fresh asphalt come out black; real asphalt never is
-        diffuseColor.rgb = c * mix(1.0, clamp(dt, 0.3, 2.2), k) * (0.9 + 0.2 * nNoise(vG * 0.09));`,
+        vec4 clump = tNoise(vG * 0.33), stain = tNoise(vG * 0.06); float dry = smoothstep(0.35, 0.75, stain.g) * cl.r; c = mix(c, vec3(0.115, 0.098, 0.044) * (0.7 + 0.6 * clump.r), dry * 0.4); // grass grows in clumps, with drier patches
+        c *= mix(1.0, 0.66 + 0.68 * (0.6 * clump.g + 0.4 * tNoise(vG * 1.9).r), near_ * (cl.r * 0.8 + 0.35)) * mix(1.0, 0.8 + 0.12 * stain.r, other * near_); // weathered concrete is darker than it looks from above
+        diffuseColor.rgb = c * mix(1.0, clamp(dt, 0.3, 2.2), k) * (0.9 + 0.2 * stain.b);`,
       roughnessmap_fragment: 'float roughnessFactor = mix(roughness, 0.18, gSea);',
     },
   });
