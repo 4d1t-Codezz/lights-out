@@ -9,27 +9,13 @@ import { crossings } from './structures.js';
 import { PLACE } from './places.js';
 import { polyline, seatLine } from './seating.js';
 import { stadium } from './stadium.js';
+import { sweep, along } from './build.js';
+import { cota } from './cota.js';
 
 const rand = rng(7), between = (a, b) => a + rand() * (b - a);
 const ROW = 0.9, RISE = 0.48, SEAT = 0.55, BASE = 2.4, BAY = 18;
 const FONT = '"Titillium Web", system-ui';
 
-// Sweeps a profile of [outward, height] pairs along the line. Every profile segment is its own strip, so steps keep hard edges.
-function sweep(P, profile, uvScale = 1) {
-  const pos = [], uv = [], idx = [], acc = [0];
-  for (let q = 1; q < profile.length; q++) acc.push(acc[q - 1] + Math.hypot(profile[q][0] - profile[q - 1][0], profile[q][1] - profile[q - 1][1]));
-  for (let q = 0; q + 1 < profile.length; q++) P.forEach((p, k) => {
-    for (const e of [q, q + 1]) { pos.push(p.x + p.nx * profile[e][0], p.z0 + profile[e][1], -(p.y + p.ny * profile[e][0])); uv.push(p.s * uvScale, acc[e] * uvScale); }
-    if (k) { const b = pos.length / 3 - 2; idx.push(b - 2, b, b - 1, b - 1, b, b + 1); }
-  });
-  return geometry(pos, idx, { uv: [uv, 2] });
-}
-function along(P, s) {
-  let k = 1; while (k < P.length - 1 && P[k].s < s) k++;
-  const a = P[k - 1], b = P[k], f = (s - a.s) / (b.s - a.s || 1), o = {};
-  for (const m of ['x', 'y', 'nx', 'ny', 'z0']) o[m] = a[m] + (b[m] - a[m]) * f;
-  return o;
-}
 // Yas-style white sail roof: peaks at the masts every bay, dips between them, scalloped front edge.
 function canopy(P, depth, y, mat, flat) {
   const pos = [], idx = [], uv = [], J = 9, L = P[P.length - 1].s, sub = 8, N = Math.max(1, Math.round(L / BAY)) * sub;
@@ -48,7 +34,7 @@ function canopy(P, depth, y, mat, flat) {
 const sailMaterial = () => sunThrough(new THREE.MeshStandardMaterial({ color: 0xf3f0e8, roughness: 0.75, side: THREE.DoubleSide, emissive: 0xfff4e2, emissiveIntensity: 0 }), 0.3, [1, 0.98, 0.93]);
 
 // ---------- grandstands
-function grandstands(C, flood) {
+function grandstands(C, flood, own) { // own: the circuit draws its own (cota.js)
   const g = new THREE.Group(), chunks = [], time = { value: 0 }, two = { side: THREE.DoubleSide };
   const conc = new THREE.MeshStandardMaterial({ color: 0x8f9296, roughness: 0.9, ...two }), clad = new THREE.MeshStandardMaterial({ color: 0xc9ccd2, roughness: 0.6, ...two });
   const steel = new THREE.MeshStandardMaterial({ color: 0xaeb3b9, metalness: 0.5, roughness: 0.5 }), sail = sailMaterial();
@@ -58,7 +44,7 @@ function grandstands(C, flood) {
     for (let k = 0; k < 4; k++) c.fillText(k % 2 ? C.json.name.toUpperCase() : 'FORMULA 1', ((k + 0.5) * w) / 4, h * 0.54);
   }) });
   const poles = [];
-  for (const st of C.scenery.stands) {
+  for (const st of own ? [] : C.scenery.stands) {
     const P = seatLine(st.front, st.depth + 5), z0 = Math.max(...P.map((p) => C.groundZ(p.x, p.y))) - 0.05; for (const p of P) p.z0 = z0;
     const rows = Math.max(8, Math.min(30, Math.floor((st.depth - 2) / ROW))), top = BASE + rows * RISE, L = P[P.length - 1].s, D = 0.15 + rows * ROW;
     const covered = !PLACE.roofs || PLACE.roofs.test(st.name || ''), eave = covered ? 5.2 : 1.3;
@@ -81,19 +67,18 @@ function grandstands(C, flood) {
       for (let k = 1; k < P.length; k++) {
         const a = P[k - 1], b = P[k], ax = a.x + a.nx * o, ay = a.y + a.ny * o, bx = b.x + b.nx * o, by = b.y + b.ny * o, l = Math.hypot(bx - ax, by - ay), yaw = Math.atan2(-(a.nx + b.nx), a.ny + b.ny);
         for (; acc < l; acc += SEAT) {
-          const f = acc / l, s = a.s + (b.s - a.s) * f; if (s % BAY < 1.2 || rand() > 0.93) continue; // aisles and empty seats
+          const f = acc / l, s = a.s + (b.s - a.s) * f; const block = Math.sin(Math.floor(s / BAY) * 12.9 + Math.floor(P[0].x) + (Math.floor(r / 7) * 4.1)) * 43758.5; if (s % BAY < 1.2 || rand() > 0.95 * (0.7 + 0.32 * (block - Math.floor(block)))) continue; // aisles, empty seats, and blocks that sold badly
           sets[Math.min(nb - 1, Math.floor((s / L) * nb))].push(new THREE.Matrix4().makeRotationY(yaw + between(-0.15, 0.15)).setPosition(ax + (bx - ax) * f, y, -(ay + (by - ay) * f)));
         }
         acc -= l;
       }
     }
-    for (const set of sets) if (set.length) { const c = makeCrowd(set, time); c.setDetail(2); g.add(c.group); chunks.push(c); }
+    for (const set of sets) if (set.length) { const c = makeCrowd(set, time); g.add(c.group); chunks.push(c); }
   }
   const pg = new THREE.CylinderGeometry(0.16, 0.2, 1, 8); pg.translate(0, 0.5, 0);
   const pm = new THREE.InstancedMesh(pg, steel, poles.length), M = new THREE.Matrix4();
-  poles.forEach(([x, y, z, h], k) => pm.setMatrixAt(k, M.makeScale(1, h, 1).setPosition(x, y, z))); pm.castShadow = true; g.add(pm);
+  poles.forEach(([x, y, z, h], k) => pm.setMatrixAt(k, M.makeScale(1, h, 1).setPosition(x, y, z))); pm.castShadow = true; if (poles.length) g.add(pm);
   for (const m of [conc, clad, seatMat, bannerMat, steel]) flooded(m, flood, 0.25);
-  if (chunks[0]) flooded(chunks[0].material, flood, 0.3);
   return { group: g, chunks, time, sail };
 }
 
@@ -151,11 +136,11 @@ function pitFront(T, R) {
   }
   return pts.length > 10 ? polyline(pts.flat()) : null; // travelling along the lap, "outward" is to the right, away from the track
 }
-function buildings(C, flood) {
+function buildings(C, flood, replaced) {
   const g = new THREE.Group(), B = STYLES.map(() => ({ p: [], uv: [], c: [] })), pit = { p: [], uv: [] }, roof = { near: { p: [], uv: [] }, far: { p: [], uv: [] } };
   const col = new THREE.Color(), G = C.json.ground, F = C.scenery.far; let front = null;
   for (const b of C.scenery.buildings) {
-    if (b.k === 'shell' || b.name === 'Sphere' || b.name === 'Hard Rock Stadium') continue; /* the Sphere in Las Vegas is drawn as a ball by sphere(), Miami's stadium by stadium.js */
+    if (replaced && (b.h < 20 || b.h > 70)) continue; /* cota.js draws these, and the tower */ if (b.k === 'shell' || b.name === 'Sphere' || b.name === 'Hard Rock Stadium') continue; /* the Sphere in Las Vegas is drawn as a ball by sphere(), Miami's stadium by stadium.js */
     const own = b.k === 'pit' ? pitBuilding(C) : null, n = own ? own.ring.length : b.p.length / 2, P = own ? own.ring : []; let a2 = 0; if (!own) for (let i = 0; i < n; i++) P.push([b.p[2 * i], b.p[2 * i + 1]]);
     P.forEach(([x, y], i) => { const [u, v] = P[(i + 1) % n]; a2 += x * v - u * y; }); const R = a2 > 0 ? P : P.slice().reverse();
     const g0 = C.groundZ(P[0][0], P[0][1]), L = C.lane, z = b.k === 'pit' ? Math.max(g0, ...[...L.boxes].map((s) => L.z[Math.round(s)] - 0.02)) : g0, base = b.b || 0, y0 = base ? z + base : Math.min(...P.map(([x, y]) => C.groundZ(x, y))) - 1, /* on a slope the walls reach down to the lowest corner */ y1 = z + Math.max(b.h, base + 2.5), hash = Math.abs(Math.round(P[0][0] * 7 + P[0][1] * 3)), town = PLACE.town, /* what this city is built of; elsewhere anything tall is glass */ st = b.h > (town?.glass ?? 25) ? (hash % 4 ? 0 : 2) : b.k ? 1 : town ? (hash % 10 < town.balconies ? 3 : 1) : hash % 3, walls = town?.walls || TINT.wall;
@@ -231,6 +216,8 @@ function bridges(C, flood) {
     if (crossings(C).some((q) => { const o = T.posAt(q.over), n = b.p.length, x = b.p[n - 2] - b.p[0], y = b.p[n - 1] - b.p[1], l = Math.hypot(x, y); return Math.hypot((b.p[0] + b.p[n - 2]) / 2 - o.x, (b.p[1] + b.p[n - 1]) / 2 - o.y) < 20 && Math.abs(x * Math.cos(o.hd) + y * Math.sin(o.hd)) > 0.9 * l; })) continue; // the map lists the circuit's own bridge too, and structures.js draws that one
     const P = polyline(b.p), h = T.z[Math.round(b.s / T.step) % T.n] + (b.w > 5 ? 7.2 : 6.4), w = b.w / 2, o = {}; for (const p of P) p.z0 = h;
     const m = new THREE.Mesh(sweep(P, [[-w, 1.1], [-w, -1.2], [w, -1.2], [w, 1.1], [w - 0.25, 1.1], [w - 0.25, 0], [-w + 0.25, 0], [-w + 0.25, 1.1], [-w, 1.1]], 0.2), b.c ? painted(b.c) : deck); m.castShadow = m.receiveShadow = true; g.add(m);
+    if (PLACE.own) for (const e of [-1, 1]) { // a printed sheet along each side, a little weathered
+      const print = flooded(new THREE.MeshStandardMaterial({ roughness: 0.75, side: THREE.DoubleSide, map: canvasTexture(2048, 128, (c, q, y) => { c.fillStyle = '#14203f'; c.fillRect(0, 0, q, y); c.fillStyle = '#b3121c'; c.fillRect(0, y * 0.86, q, y * 0.14); c.fillStyle = '#f0eee8'; c.font = `700 76px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(C.json.name.toUpperCase(), q * 0.28, y * 0.47); c.fillText('FORMULA 1', q * 0.77, y * 0.47); for (let k = 0; k < 260; k++) { c.fillStyle = `rgba(${k % 2 ? '20,18,14' : '230,225,215'},${0.03 + rand() * 0.05})`; c.fillRect(rand() * q, 0, 2 + rand() * 14, y * (0.2 + 0.8 * rand())); } }) }), flood, 0.35), geo = sweep(P, [[e * (w + 0.03), -1.1], [e * (w + 0.03), 1.05]], 1), u = geo.attributes.uv; for (let k = 0; k < u.count; k++) u.setXY(k, (e * u.getX(k)) / 34, u.getY(k) / 2.15); g.add(new THREE.Mesh(geo, print)); }
     if (b.w < 5) g.add(new THREE.Mesh(sweep(P, [[-w, 1.1], [-w, 2.8], [w, 2.8], [w, 1.1]]), glass));
     for (let s = 2; s < P[P.length - 1].s; s += 14) { const p = along(P, s); T.wall(p.x, p.y, o); if (o.d > -1.5) continue; const z = C.groundZ(p.x, p.y), c = new THREE.Mesh(new THREE.CylinderGeometry(b.w / 10 + 0.15, b.w / 10 + 0.2, h - z, 10), deck); c.position.set(p.x, (h + z) / 2 - 0.6, -p.y); c.castShadow = true; g.add(c); } // legs, outside the walls only
   }
@@ -284,11 +271,12 @@ function marina(C) {
   return { group: g, time, glass };
 }
 
+const OWN_TIME = { value: 0 }; // the clock of the crowds a circuit's own buildings bring
 export function buildSurroundings(C, flood) {
-  const g = new THREE.Group(), st = grandstands(C, flood), bl = buildings(C, flood), ho = hotel(C), sp = sphere(C), arena = stadium(C, flood), ma = marina(C), woods = PLACE.trees === 'oak' ? oaks(C, flood) : palms(C, flood), br = bridges(C, flood); g.add(st.group, bl.group, br, woods); if (PLACE.sea) g.add(ma.group); if (ho) g.add(ho.group); if (sp) g.add(sp.mesh); if (arena) g.add(arena);
+  const g = new THREE.Group(), own = PLACE.own ? cota(C, flood, OWN_TIME) : null, st = grandstands(C, flood, !!own), bl = buildings(C, flood, !!own), ho = hotel(C), sp = sphere(C), arena = stadium(C, flood), ma = marina(C), woods = PLACE.trees === 'oak' ? oaks(C, flood) : palms(C, flood), br = bridges(C, flood); g.add(st.group, bl.group, br, woods); if (PLACE.sea) g.add(ma.group); if (ho) g.add(ho.group); if (sp) g.add(sp.mesh); if (arena) g.add(arena); if (own) { g.add(own.group); st.chunks.push(...own.chunks); } if (st.chunks[0]) flooded(st.chunks[0].material, flood, 0.3);
   return { group: g, update(time, night, cam, car, zoom = 1) { // zoom: a long lens brings things nearer, 1 for a normal one
-    st.time.value = time; ma.time.value = time; if (st.chunks[0]) st.chunks[0].material.userData.uniforms.uFocus.value.copy(car);
-    swapShapes(cam, zoom); for (const c of st.chunks) { const d = c.center.distanceTo(cam) * zoom - c.radius; c.setDetail(d < 20 ? 0 : d < 110 ? 1 : d < 240 ? 2 : 3); }
+    st.time.value = OWN_TIME.value = time; own?.update(night); ma.time.value = time; if (st.chunks[0]) st.chunks[0].material.userData.uniforms.uFocus.value.copy(car);
+    swapShapes(cam, zoom);
     for (const m of bl.mats) { m.emissiveIntensity = 0.75 * night; m.color.setScalar(0.8 - 0.35 * night); }
     bl.pitMat.emissiveIntensity = 0.25 + 0.5 * night; bl.sail.emissiveIntensity = st.sail.emissiveIntensity = 0.2 * night; ma.glass.emissiveIntensity = 0.6 * night;
     br.userData.glass.emissiveIntensity = 0.55 * night; br.userData.glass.opacity = 0.45 + 0.4 * night;

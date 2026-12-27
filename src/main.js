@@ -18,7 +18,8 @@ import { standStill } from './world/util.js';
 import { makeSky, TIMES } from './world/sky.js';
 import { grab, arrived, fullPictures } from './world/util.js';
 import { Warmup } from './world/warm.js';
-import { loadCar, TEAMS, wheelSpin, carFile } from './world/car-models.js';
+import { Wet } from './world/wet.js';
+import { loadCar, TEAMS, wheelSpin, raining, carFile } from './world/car-models.js';
 import { buildPit } from './world/pit.js';
 import { Effects } from './world/effects.js';
 import { PowerUpView } from './world/powerups.js';
@@ -53,11 +54,11 @@ const YN = [['1', 'On'], ['0', 'Off']], nice = (t) => TEAM_NAME[t] || t;
 const OPTS = {
   track: ['Circuit', Object.entries(PLACES).map(([k, p]) => [k, p.name])],
   tc: ['Traction control', [['2', 'High'], ['1', 'Low'], ['0', 'Off']]], abs: ['Anti-lock brakes', YN], autoGears: ['Automatic gears', YN], autoAero: ['Automatic straight mode', YN], steer: ['Slide control', [['2', 'High'], ['1', 'Low'], ['0', 'Off']]], help: ['Driving help', [['easy', 'Full'], ['mid', 'Some'], ['real', 'None']]], line: ['Racing line', YN], autoPit: ['Automatic pit lane', YN],
-  time: ['Time of day', [['race', `As the real race (${TIMES[PLACE.time].label.toLowerCase()})`], ...Object.entries(TIMES).map(([k, t]) => [k, t.label])]], quality: ['Graphics', [['high', 'High'], ['fast', 'Fast']]], blur: ['Motion blur', YN], vol: ['Sound', [['0', 'Off'], ['0.25', '25%'], ['0.5', '50%'], ['0.8', '80%'], ['1', '100%']]], rumble: ['Controller rumble', YN], view: ['Camera', CAMERAS], rear: ['Rear view at the top', YN], pillar: ['Halo pillar in the cockpit', [['clear', 'See-through'], ['solid', 'Solid']]],
+  time: ['Time of day', [['race', `As the real race (${TIMES[PLACE.time].label.toLowerCase()})`], ...Object.entries(TIMES).map(([k, t]) => [k, t.label])]], weather: ['Weather', [['dry', 'Dry'], ['rain', 'Rain']]], quality: ['Graphics', [['high', 'High'], ['fast', 'Fast']]], blur: ['Motion blur', YN], vol: ['Sound', [['0', 'Off'], ['0.25', '25%'], ['0.5', '50%'], ['0.8', '80%'], ['1', '100%']]], rumble: ['Controller rumble', YN], view: ['Camera', CAMERAS], rear: ['Rear view at the top', YN], pillar: ['Halo pillar in the cockpit', [['clear', 'See-through'], ['solid', 'Solid']]],
   driver: ['Driver', DRIVERS.map((d) => [d.code, d.name])], laps: ['Laps', [3, 5, 8, 12, 20].map((n) => [String(n), String(n)])], opp: ['Opponents', [1, 5, 9, 13, 17, 21].map((n) => [String(n), String(n)])], spread: ['Gap between drivers', [['0.0005', 'Close'], ['0.0011', 'Like the real grid'], ['0.0022', 'Wide']]], adapt: ['Adjust to my pace', [['0', 'Off'], ['1', 'After each race']]], grid: ['Your grid place', [['last', 'Last'], ['mid', 'Middle'], ['pole', 'Pole']]],
   tyre: ['Start tyres', Object.entries(COMPOUNDS).map(([k, c]) => [k, c.name])], ghost: ['Race against', [['best', 'My best lap'], ['pole', 'Real 2026 pole'], ['off', 'Nobody']]], traffic: ['Other cars', [['0', 'None'], ['5', '5'], ['11', '11']]], power: ['Power-ups', [['0', 'Off'], ['1', 'On'], ['2', 'Fun Mode']]],
 };
-const S = { track: 'yas-marina', tc: '1', abs: '1', autoGears: '1', autoAero: '1', steer: '1', line: '1', autoPit: '1', time: 'race', sky: 1, quality: 'high', blur: '1', vol: '0.8', rumble: '1', view: 'chase', rear: '0', pillar: 'clear', help: 'mid', driver: 'NOR', laps: '5', opp: '13', level: '70', aggr: '50', slips: '30', spread: '0.0011', adapt: '0', grid: 'mid', tyre: 'S', ghost: 'best', traffic: '0', power: '0', name: '' };
+const S = { track: 'yas-marina', tc: '1', abs: '1', autoGears: '1', autoAero: '1', steer: '1', line: '1', autoPit: '1', time: 'race', weather: 'dry', sky: 1, quality: 'high', blur: '1', vol: '0.8', rumble: '1', view: 'chase', rear: '0', pillar: 'clear', help: 'mid', driver: 'NOR', laps: '5', opp: '13', level: '70', aggr: '50', slips: '30', spread: '0.0011', adapt: '0', grid: 'mid', tyre: 'S', ghost: 'best', traffic: '0', power: '0', name: '' };
 try { const old = JSON.parse(localStorage.getItem('lights-out-2') || '{}'); if (!old.sky || old.timeV !== 2) delete old.time; /* once: back to each circuit's real race time */ Object.assign(S, old, { timeV: 2 }); } catch { /* start fresh */ }
 for (const k of Object.keys(OPTS)) { if (Q.has(k)) S[k] = Q.get(k); if (!OPTS[k][1].some(([v]) => v === S[k])) S[k] = OPTS[k][1][0][0]; }
 
@@ -71,7 +72,7 @@ $('view').addEventListener('webglcontextlost', () => {
   if (was.length < 3) setTimeout(() => location.reload(), 400); else if ($('loadmsg')) $('loadmsg').textContent = 'The graphics driver keeps stopping. Close other programs, then reload this page.'; else hud?.note('The graphics driver keeps stopping. Reload the page.', 60);
 });
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.15, 14000);
-const lens = new Lens(renderer, scene, camera), cockpit = new Cockpit(scene, renderer), rearView = new RearView(scene, renderer, $('rear'));
+const lens = new Lens(renderer, scene, camera), cockpit = new Cockpit(scene, renderer), rearView = new RearView(scene, renderer, $('rear')), wet = new Wet(renderer, scene), setSky = () => { const on = S.weather === 'rain'; wet.set(on); raining.value = on; return sky.set(S.time, on); };
 const warm = new Warmup(renderer, scene, camera, lens.main); let hold = false; // hold: keep the last picture up while new shaders are built
 const gpuName = () => { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER); };
 const sharpness = new Pace(firstDetail(gpuName(), innerWidth * innerHeight * Math.min(devicePixelRatio, 2) ** 2)); // resolution scale, lowered further while the computer can't hold 60 fps
@@ -109,7 +110,7 @@ pits.loan = { take: (team) => getModel(team, true), back: (m) => freeModel(m) };
 function freeModel(m) { const p = pool.find((q) => q.model === m); if (p) { p.busy = false; m.visible = false; } }
 let model = null, myTeam = null, want = null, crewFor = null; // your car, also on show behind the menus
 async function setTeam(team) { want = team; if (team === myTeam && model) return; const m = await getModel(team, false); if (want !== team) return freeModel(m); if (model) freeModel(model); model = m; myTeam = team; m.visible = true; if (crewFor) readyCrew(); }
-await Promise.all([setTeam(seat().team), sky.set(S.time)]);
+await Promise.all([setTeam(seat().team), setSky()]);
 
 // ---------- session
 const input = new Input(), ctl = input.out, cams = new Cameras(camera, T, lane, C.scenery.bridges), hud = new Hud(T, lane), sound = new Sound(), ghost = new Ghost(T, pole);
@@ -163,7 +164,7 @@ const save = () => { try { localStorage.setItem('lights-out-2', JSON.stringify(a
 async function setOpt(k, v, tell) {
   if (k === 'quality') { autoFast = sharpness.fast = false; sharpness.reset(); } S[k] = v; save();
   if (tell) hud.note(`${OPTS[k][0]}: ${OPTS[k][1].find(([q]) => q === v)[1]}`); if (k === 'view') cams.set(v); applyOpts();
-  if (k === 'time') { hold = true; try { await sky.set(v); await warm.compile(); } finally { hold = false; } } /* the last picture stays up while the new lighting's shaders are built */ if (k === 'quality' || k === 'blur') resize(); if (k === 'help') Object.assign(S, HELP_SET[v]); if (k === 'tc' || k === 'abs' || k === 'steer') S.help = Object.keys(HELP_SET).find((h) => ['tc', 'abs', 'steer'].every((q) => HELP_SET[h][q] === S[q])) || ''; if (k === 'help' || k === 'tc' || k === 'abs' || k === 'steer') { save(); applyOpts(); }
+  if (k === 'time' || k === 'weather') { hold = true; try { await setSky(); await warm.compile(); } finally { hold = false; } } /* the last picture stays up while the new lighting's shaders are built */ if (k === 'quality' || k === 'blur') resize(); if (k === 'help') Object.assign(S, HELP_SET[v]); if (k === 'tc' || k === 'abs' || k === 'steer') S.help = Object.keys(HELP_SET).find((h) => ['tc', 'abs', 'steer'].every((q) => HELP_SET[h][q] === S[q])) || ''; if (k === 'help' || k === 'tc' || k === 'abs' || k === 'steer') { save(); applyOpts(); }
   if (k === 'driver') { room?.update({ team: seat().team, name: myName() }); if (!ses) await setTeam(seat().team); }
 }
 const row = (k) => ({ label: OPTS[k][0], tip: TIPS[k], values: OPTS[k][1], get: () => S[k], set: (v) => setOpt(k, v) }), driverRow = () => ({ label: 'Driver', note: `${seat().name}, ${nice(seat().team)}`, go: () => menu.show('driver') }), head = (label) => ({ head: label }),
@@ -225,7 +226,7 @@ const pages = {
   settings: () => {
     const pad = [...(navigator.getGamepads?.() || [])].find((p) => p?.connected), tab = {
       driving: () => ['help', 'tc', 'steer', 'abs', 'autoGears', 'autoAero', 'line', 'autoPit'].map(row),
-      picture: () => ['quality', 'time', 'blur', 'view', 'rear', 'pillar'].map(row),
+      picture: () => ['quality', 'time', 'weather', 'blur', 'view', 'rear', 'pillar'].map(row),
       sound: () => ['vol', 'rumble'].map(row),
       controls: () => [{ text: pad ? `${input.nameOf(pad)} connected.` : 'No controller found. Plug one in and press a button on it.' }, page('Keyboard', 'keyboard', 'See and change the keys'), page('Controller', 'gamepad', 'Test and change the buttons'), pad && pad.mapping !== 'standard' ? main('Set up my wheel', () => input.startCalibration((m) => { menu.box.querySelector('.info').textContent = m; }, () => hud.note('Wheel ready'))) : null],
     };
@@ -358,7 +359,7 @@ function hotAir(cars) { // the exhausts of the nearest running cars
 }
 function draw(dt) {
   pose(dt); look(dt); const p = model.position, lit = ses ? ses.race.lights : 0, cars = ses ? ses.race.cars : [], run = frozen() ? 0 : dt; wheelSpin.value = ses ? Math.min(1, car().speed / 35) : 0; sky.follow(p); sky.shelter(T.inTunnel(car().lapS) ? 1 : 0, dt); circuit.flood.uNight.value = sky.night; circuit.lampGlow.emissiveIntensity = 5 * sky.night; circuit.masts.visible = !!PLACE.masts || sky.night > 0; lens.strength = sky.bloom; lens.air = sky.air; const R = ses?.race, live = R && R.state === 'race'; circuit.panels.update(time, live && R.t > 15 ? cars.filter((c) => !c.out && !c.car.inPit && c.finish == null && c.car.speed < 14).map((c) => c.car.lapS) : [], live && !R.open && R.t < 8); circuit.startLights?.forEach((m, i) => { m.emissiveIntensity = i < lit ? 7 : 0; });
-  boosts.update(run, time, cars, ses ? me() : null, !!ses && inCar(cams.mode) && !cams.behind && me().finish == null, sky.night); if (ses?.kind === 'online') nameTags(cars); fx.update(run, cars, sky.night, camera); pits.garaged = !!ses && ses.kind !== 'race' && ses.kind !== 'online'; pits.update(run, time, sky.night, cars, me(), camera); const zoom = Math.min(1, Math.tan((camera.fov * Math.PI) / 360) / 0.45); around.update(time, sky.night, camera.position, p, zoom); wild?.update(time, camera, p, zoom); if (aid.visible) aid.userData.update(car().lapS, car().speed); const on = !!ses && (inCar(cams.mode) || cams.mode === 'tcam'), in_ = on && inCar(cams.mode) && !cams.behind && ses.race.state !== 'grid' && me().finish == null; cockpit.attach(model); model.userData.driver.visible = !in_; cockpit.clear(in_ && S.pillar !== 'solid'); lens.visor = in_ && cams.mode === 'helmet'; cockpit.update(dt, on, car(), laps, ses?.race.open ? ghost.delta(car(), laps.time) : null, [aid, ...(ghostModel ? [ghostModel] : [])]); lens.heat = hotAir(cars); lens.render(run);
+  boosts.update(run, time, cars, ses ? me() : null, !!ses && inCar(cams.mode) && !cams.behind && me().finish == null, sky.night); if (ses?.kind === 'online') nameTags(cars); fx.update(run, cars, sky.night, camera, wet.on); pits.garaged = !!ses && ses.kind !== 'race' && ses.kind !== 'online'; pits.update(run, time, sky.night, cars, me(), camera); const zoom = Math.min(1, Math.tan((camera.fov * Math.PI) / 360) / 0.45); around.update(time, sky.night, camera.position, p, zoom); wild?.update(time, camera, p, zoom); if (aid.visible) aid.userData.update(car().lapS, car().speed); const on = !!ses && (inCar(cams.mode) || cams.mode === 'tcam'), in_ = on && inCar(cams.mode) && !cams.behind && ses.race.state !== 'grid' && me().finish == null; cockpit.attach(model); model.userData.driver.visible = !in_; cockpit.clear(in_ && S.pillar !== 'solid'); lens.visor = in_ && cams.mode === 'helmet'; cockpit.update(dt, on, car(), laps, ses?.race.open ? ghost.delta(car(), laps.time) : null, [aid, ...(ghostModel ? [ghostModel] : [])]); lens.heat = wet.on ? [] : hotAir(cars); wet.before(run, camera, model, lens.w, lens.h, [aid, fx.marks.m, ...(wild?.unseen ?? [])], sky.night, T.inTunnel(car().lapS)); lens.render(run); wet.after();
   const label = binding(input,'rear') + (S.rear === '1' ? ' · Hide mirror' : ' · Show mirror');
   if ($('mirrorToggle').textContent !== label) $('mirrorToggle').textContent = label;
   const rear = S.rear === '1' && !!ses && !cams.behind && hud.shown; $('hud').classList.toggle('rear', rear); rearView.render(rear, model, [model, aid, ...(wild?.unseen ?? []), ...(ghostModel ? [ghostModel] : [])], S.quality === 'high' && fps > 57 ? 1 : 2); // the mirror is a second picture of the whole track
@@ -379,7 +380,7 @@ function frame(now) {
   if (sharpness.fast !== autoFast) { autoFast = sharpness.fast; S.quality = autoFast ? 'fast' : 'high'; if (autoFast) hud.note('Graphics on Fast for now, to keep the game smooth', 4); }
   resize();
 }
-window.LO = { T, C, lane, cams, camera, scene, renderer, lens, sky, hud, input, draw, setOpt, begin, end, menu, sound, ghost, pits, fx, boosts, act, joinRoom, startOnline, openMenu, closeMenu, S, get car() { return car(); }, get model() { return model; }, get laps() { return laps; }, get ses() { return ses; }, get room() { return room; }, get paused() { return paused; }, get fps() { return fps; }, get detail() { return sharpness.detail; } };
+window.LO = { setSky, T, C, lane, cams, camera, scene, renderer, lens, sky, hud, input, draw, setOpt, begin, end, menu, sound, ghost, pits, fx, boosts, act, joinRoom, startOnline, openMenu, closeMenu, S, get car() { return car(); }, get model() { return model; }, get laps() { return laps; }, get ses() { return ses; }, get room() { return room; }, get paused() { return paused; }, get fps() { return fps; }, get detail() { return sharpness.detail; } };
 await step(0.9, 'Warming up'); $('hud').hidden = false; applyOpts(); await Promise.all([warm.compile(), arrived()]); warm.all(); await step(1, 'Ready'); openMenu('home');
 if (Q.get('go') || Q.has('shot')) await begin(Q.get('go') || 'practice'); else if (comeBack) joinRoom(comeBack.code, { seat: comeBack }); else if (joinCode && onlineReady()) menu.show('online'); else if (unseen() || Q.has('news')) menu.show('news'); else if (STARTS.includes(Q.get('menu'))) menu.show(Q.get('menu')); // a new circuit was chosen on that page
 draw(0.016); $('load').remove(); requestAnimationFrame(frame);

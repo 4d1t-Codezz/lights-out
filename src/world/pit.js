@@ -5,6 +5,7 @@ import { geometry, patch, flooded, canvasTexture, loadTexture, pitBuilding, NOIS
 import { Parts, Quads, put, glowMat, BOX, CYL, O } from './parts.js';
 import { furnish, perch, teamArt, Screens, panelOf, TEAM_COLOR } from './garage.js';
 import { band } from './circuit.js';
+import { wettable } from './wet.js';
 import { loadPerson, bakePeople, crowd, Crew, kitOf, LIT } from './crew.js';
 const FONT = '"Titillium Web", system-ui', clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const DEEP = 9, OPEN_H = 4.2, TOP_H = 5.9; // garage depth, door height, top of the team sign
@@ -37,7 +38,7 @@ function laneRoad(L, tex, flood) {
       roughnessmap_fragment: 'float roughnessFactor = roughness - 0.25 * gP;', opaque_fragment: 'outgoingLight += diffuseColor.rgb * uLit;\n@',
     },
   });
-  patch(mat, 'lit', { uniforms: { uLit: LIT }, fragHead: 'uniform float uLit;' }); flooded(mat, flood, 0.5); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.frustumCulled = false; return m;
+  patch(mat, 'lit', { uniforms: { uLit: LIT }, fragHead: 'uniform float uLit;' }); wettable(mat, 'lane'); flooded(mat, flood, 0.5); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.frustumCulled = false; return m;
 }
 
 // concrete walls: along the lane where the track's own barrier is not already standing, and down both sides of the tunnel

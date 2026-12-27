@@ -6,6 +6,7 @@ import { structures, onBridge, underBridge } from './structures.js';
 import { PLACE } from './places.js';
 import { heightUnit } from './land.js';
 import { outlines, barriers } from './barriers.js';
+import { wettable } from './wet.js';
 
 const pt = (T, i, d, lift = 0) => { const k = (i + T.n) % T.n; return [T.x[k] - T.ty[k] * d, T.heightAt(k, d) + lift, -(T.y[k] + T.tx[k] * d)]; };
 // a band along the track between two lateral offsets; cols(i) lists [offset, lift, ...attribute values]
@@ -185,6 +186,7 @@ export function buildCircuit(C, base) {
   const T = C.track, g = new THREE.Group(), t = (f, srgb) => loadTexture(`${base}tex/${f}`, { srgb });
   const tex = { asphalt: t('asphalt_track_diff.webp', true), asphaltN: t('asphalt_track_nor.webp'), grass: t('aerial_grass_rock_diff_1k.jpg', true), gravel: t('sandy_gravel_02_diff_1k.jpg', true) };
   const lines = outlines(C), lamps = floodlights(C, lines), flood = makeFloodMask(T, lamps.spots), road = roadMesh(T, tex), eL = edgeMesh(C, 1), eR = edgeMesh(C, -1), ground = groundMeshes(C, tex), walls = barriers(C, lines), gan = gantries(C), marks = paintMarks(T), boards = markerBoards(C);
+  wettable(road.material, 'road', '1.0', 'gRub', 'uGrain'); for (const m of [eL.material, eR.material]) wettable(m, 'edge'); for (const m of ground.mats) wettable(m, 'ground', '(1.0 - clamp(cl.r + cl.g, 0.0, 1.0)) * near_', '0.0', 'uGrain');
   for (const m of [road.material, eL.material, eR.material, ...walls.mats, ...marks.mats, ...gan.mats]) flooded(m, flood, 0.35); for (const m of ground.mats) flooded(m, flood, 0.1);
   g.add(ground.group, road, eL, eR, marks.group, walls.group, gan.group, boards.group, lamps.group, structures(C, flood));
   return { group: g, flood, masts: lamps.group, lampGlow: lamps.glow, poles: lamps.spots, startLights: gan.lights, corners: boards.spots, outlines: lines, panels: walls.panels, maps: ground.maps };

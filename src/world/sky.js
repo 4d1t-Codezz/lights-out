@@ -11,6 +11,10 @@ export const TIMES = {
   night: { label: 'Night', file: null, night: 1, sun: 3.2, second: 2.7, color: 0xf3f5ff, elev: 48, hemi: 0.55, env: 0.75, sky: 1, exposure: 1.22, bloom: 0.26, fog: 0x15131c, fogD: 0.0002, haze: 0.00006 },
 };
 
+// The same hours in the rain: no sun to speak of, light from the whole sky, and air you can see.
+const RAIN = { file: 'sky_rain', at: undefined, sun: 0.9, color: 0xe6ecf2, elev: 62, hemi: 0.42, hemiColor: 0xd5dde6, env: 0.85, sky: 0.72, exposure: 0.74, fog: 0x8f979e, fogD: 0.00045, haze: 0.0011, bloom: 0.02 };
+export const WET_TIMES = { day: { ...TIMES.day, ...RAIN }, sunset: { ...TIMES.sunset, ...RAIN, color: 0xffe0c8, hemiColor: 0xe8d8cc, sun: 0.7, env: 0.55, sky: 0.45, exposure: 0.8, fog: 0x77716e, bloom: 0.04 }, twilight: { ...TIMES.twilight, file: 'sky_rain', env: 0.16, sky: 0.085, fog: 0x2a2d35, haze: 0.0008, fogD: 0.0004 }, night: { ...TIMES.night, fog: 0x1d1c22, haze: 0.0007, fogD: 0.0004 } };
+
 // The photographed skies come packed small (scripts/sky.py): a JPEG, a coarse map of how much brighter each part really is, and the pixels too bright for
 // either, mostly the sun. The graphics card puts them back together at full range, turned so the sun sits at the circuit's real bearing.
 const unpack = { vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `precision highp float; precision highp int; uniform sampler2D tBase, tGain; uniform int uShift, uW, uH, uGW, uGH; uniform float uSoft;
@@ -70,15 +74,15 @@ export function makeSky(scene, renderer, base, shadowSize) {
   return {
     night: 0, bloom: 0.1, name: null, cover: 0, air: { density: 0, sun: dir, color: scene.fog.color, glow: new THREE.Color() }, // air: what the haze between us and far things looks like (post.js)
     // Under a tunnel's roof most of the sky is hidden. in_: 0 or 1; the change takes about a third of a second, like driving in.
-    shelter(in_, dt) { this.cover += (in_ - this.cover) * Math.min(1, dt * 6); const t = TIMES[this.name]; if (!t) return; const k = this.cover * (1 - t.night); scene.environmentIntensity = t.env * (1 - 0.55 * k); hemi.intensity = t.hemi + 1.5 * k; hemi.color.set(t.hemiColor ?? 0xc8d4ea).lerp(LAMPS, k); },
-    async set(name) {
-      if (name === 'race') name = PLACE.time; const t = TIMES[name]; this.name = name;
-      if (!cache[name]) {
-        if (t.file) { let env; const flat = await packedSky(renderer, `${base}tex/${t.file}`, t.at?.[0] ?? SUN_AZIMUTH, (sky) => { env = pmrem.fromEquirectangular(sky).texture; }, PLACE.wild && name === 'day' ? 1 : 0), cube = new THREE.WebGLCubeRenderTarget(flat.height).fromEquirectangularTexture(renderer, flat.texture); cache[name] = { bg: cube.texture, env }; flat.dispose(); } // the sky is drawn from the cube; the flat picture is only needed to make it
-        else { const bg = nightSky(); cache[name] = { bg, env: pmrem.fromEquirectangular(lampSky()).texture }; }
+    shelter(in_, dt) { this.cover += (in_ - this.cover) * Math.min(1, dt * 6); const t = this.now; if (!t) return; const k = this.cover * (1 - t.night); scene.environmentIntensity = t.env * (1 - 0.55 * k); hemi.intensity = t.hemi + 1.5 * k; hemi.color.set(t.hemiColor ?? 0xc8d4ea).lerp(LAMPS, k); },
+    async set(name, wet = false) {
+      if (name === 'race') name = PLACE.time; const t = (wet ? WET_TIMES : TIMES)[name], key = t.file ?? 'night', ask = this.ask = {}; this.name = name;
+      if (!cache[key]) {
+        if (t.file) { let env; const flat = await packedSky(renderer, `${base}tex/${t.file}`, t.at?.[0] ?? SUN_AZIMUTH, (sky) => { env = pmrem.fromEquirectangular(sky).texture; }, PLACE.wild && key === 'sky_day' ? 1 : 0), cube = new THREE.WebGLCubeRenderTarget(flat.height).fromEquirectangularTexture(renderer, flat.texture); cache[key] = { bg: cube.texture, env }; flat.dispose(); } // the sky is drawn from the cube; the flat picture is only needed to make it
+        else { const bg = nightSky(); cache[key] = { bg, env: pmrem.fromEquirectangular(lampSky()).texture }; }
       }
-      if (this.name !== name) return; // another choice was made while this one loaded
-      scene.background = cache[name].bg; scene.environment = cache[name].env; scene.backgroundIntensity = t.sky; scene.environmentIntensity = t.env;
+      if (this.ask !== ask) return; this.now = t; // another choice was made while this one loaded
+      scene.background = cache[key].bg; scene.environment = cache[key].env; scene.backgroundIntensity = t.sky; scene.environmentIntensity = t.env;
       const a = THREE.MathUtils.degToRad(t.at?.[0] ?? SUN_AZIMUTH), e = THREE.MathUtils.degToRad(t.at?.[1] ?? t.elev); dir.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); snap.lookAt(dir, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)); inv.copy(snap).invert();
       lamp.visible = !!t.second; lamp.intensity = t.second || 0; const b = a + 2.3; side.set(Math.sin(b) * Math.cos(e), Math.sin(e), -Math.cos(b) * Math.cos(e)); lamp.shadow.intensity = 0.8;
       sun.intensity = t.sun; sun.shadow.intensity = 1 - 0.2 * t.night; sun.color.set(t.color); hemi.intensity = t.hemi; hemi.color.set(t.hemiColor ?? 0xc8d4ea); scene.fog.color.set(t.fog); scene.fog.density = t.fogD; renderer.toneMappingExposure = t.exposure; this.night = t.night; this.bloom = t.bloom; this.air.density = t.haze; this.air.glow.set(t.color).multiplyScalar(0.55 * (1 - t.night));

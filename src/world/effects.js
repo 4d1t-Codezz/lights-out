@@ -1,6 +1,6 @@
 // Tyre smoke, dust, gravel, sparks and the black marks tyres leave. Everything lives in three fixed-size buffers, so it never slows down.
 import * as THREE from 'three';
-const PUFFS = 700, SPARKS = 260, MARKS = 5000, rnd = Math.random;
+const PUFFS = 1100, SPARKS = 260, MARKS = 5000, rnd = Math.random;
 
 // soft round puffs that grow, drift and fade
 class Puffs {
@@ -52,7 +52,7 @@ class Marks {
 
 export class Effects {
   constructor(scene, T) { this.T = T; this.puffs = new Puffs(scene); this.sparks = new Sparks(scene); this.marks = new Marks(scene); for (const a of Object.values(this.marks.m.geometry.attributes)) a.onUpload?.(() => {}); }
-  update(dt, cars, night, camera) {
+  update(dt, cars, night, camera, wet = false) {
     const cam = camera.position, marks = this.marks; if (dt > 0) for (const c of cars || []) {
       const car = c.car, v = car.speed, dx = car.x - cam.x, dz = -car.y - cam.z, far = dx * dx + dz * dz; if (c.out && v < 0.5 || far > 62500) continue; const ch = Math.cos(car.hd), sh = Math.sin(car.hd), vx = car.u * ch - car.v * sh, vz = -(car.u * sh + car.v * ch), close = far < 14400, G = c.model?.userData.pivots;
       ['FL', 'FR', 'RL', 'RR'].forEach((k, i) => {
@@ -61,8 +61,10 @@ export class Effects {
         if (slide > 0.16 && rnd() < dt * (close ? 46 : 16) * Math.min(1.6, slide)) { const s = Math.min(1, slide); this.puffs.add(x + (rnd() - 0.5) * 0.3, y + 0.12, z + (rnd() - 0.5) * 0.3, vx * 0.22 + (rnd() - 0.5) * 1.6, 0.5 + rnd() * 0.8, vz * 0.22 + (rnd() - 0.5) * 1.6, 0.3, 1.3 + s * 1.3, 0.8 + s * 1.1, 0.82, 0.83, 0.85, 0.06 + 0.11 * s); }
         if (loose && v > 6 && rnd() < dt * (close ? 34 : 12) * Math.min(1, v / 30)) { const sand = w.surf.drag > 0.12; this.puffs.add(x, y + 0.1, z, vx * 0.35 + (rnd() - 0.5) * 2, 0.8 + rnd() * 1.4, vz * 0.35 + (rnd() - 0.5) * 2, 0.4, 2.6, 1.3 + rnd() * 1.2, ...(sand ? [0.62, 0.53, 0.4] : [0.45, 0.4, 0.3]), 0.3); }
       });
+      if (wet && v > 12 && far < 32400) for (let n = dt * Math.min(1, v / 55) * (close ? 85 : 30) + rnd(); n >= 1; n--) { // water thrown up by the rear tyres and the floor, hanging in the air behind the car
+        const side = (rnd() - 0.5) * 1.7, k = 0.35 + rnd() * 0.25; this.puffs.add(car.x - ch * 2.3 + sh * side, car.z + 0.15 + rnd() * 0.5, -(car.y - sh * 2.3 - ch * side), vx * k + (rnd() - 0.5) * 3, 1.6 + rnd() * 2.4, vz * k + (rnd() - 0.5) * 3, 0.45, 2.8 + v * 0.02, 0.9 + rnd() * 0.9, 0.60, 0.63, 0.66, 0.05 + 0.07 * Math.min(1, v / 70)); }
       const spark = (n, bx, bz, up, life) => { for (let q = 0; q < n; q++) this.sparks.add(car.x + ch * bx + sh * bz, car.z + 0.05, -(car.y + sh * bx - ch * bz), vx * (0.45 + rnd() * 0.3) + (rnd() - 0.5) * 5, rnd() * up, vz * (0.45 + rnd() * 0.3) + (rnd() - 0.5) * 5, life); };
-      const bump = Math.max(...car.w.map((w) => Math.abs(w.bump))); if (close && v > 62 && (bump > 0.25 || rnd() < dt * 1.6 * Math.max(0, (v - 72) / 20))) c.sparkT = 0.12 + rnd() * 0.25; if (c.sparkT > 0) { c.sparkT -= dt; if (rnd() < dt * 120) spark(1, -1.3, (rnd() - 0.5) * 0.5, 2.6, 0.55); }
+      const bump = Math.max(...car.w.map((w) => Math.abs(w.bump))); if (!wet && close && v > 62 && (bump > 0.25 || rnd() < dt * 1.6 * Math.max(0, (v - 72) / 20))) c.sparkT = 0.12 + rnd() * 0.25; if (c.sparkT > 0) { c.sparkT -= dt; if (rnd() < dt * 120) spark(1, -1.3, (rnd() - 0.5) * 0.5, 2.6, 0.55); }
       if (car.hit > 1.5 && rnd() < dt * 200) spark(2, 1.6 * (rnd() - 0.5) * 2, (rnd() - 0.5) * 1.8, 3.5, 0.6);
     }
     this.puffs.update(dt, 0.92 - 0.5 * night, cam); this.sparks.update(dt);

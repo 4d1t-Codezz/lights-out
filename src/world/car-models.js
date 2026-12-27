@@ -152,7 +152,7 @@ function driver(color) {
 }
 
 // Spinning wheels: printed detail smears into rings with speed. The tread is scrubbed grey rubber with fine grain, not flat black.
-export const wheelSpin = { value: 0 };
+export const wheelSpin = { value: 0 }, raining = { value: false }; // raining: every car must show its rain light
 const wheelMaterials = new WeakMap();
 export function compoundLook(m, compound) {
   const source = wheelMaterials.get(m)?.source || m;
@@ -260,7 +260,7 @@ export async function loadCar(base, team, P, { lod = false, color = '#ddd' } = {
     if (front) front.visible = nose.visible;
     if (rear) rear.visible = (car.parts?.rear || 0) < 1;
     if (rear) rear.rotation.z = -0.5 * car.aero; if (front) front.rotation.z = -0.26 * car.aero; if (wheel) { wheel.rotation.x = -car.steer * 5.5; limbs(); } man.rotation.set(car.ay * 0.004, car.steer * 0.5, -0.05 + car.ax * 0.0016);
-    rain.emissiveIntensity = car.ersKw < -20 && (time * 8) % 1 < 0.5 ? 6 : 0;
+    rain.emissiveIntensity = (raining.value && (time * 4) % 1 < 0.5) || (car.ersKw < -20 && (time * 8) % 1 < 0.5) ? 6 : 0;
   };
   return g;
 }
