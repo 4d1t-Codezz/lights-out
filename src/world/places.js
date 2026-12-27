@@ -2,7 +2,7 @@
 const TEAL = [0.03, 0.25, 0.16]; // for bluePaint: true where the run-off is painted blue, or the colour it has in the photo (red, green, blue, linear)
 export const PLACES = {
   'yas-marina': { name: 'Yas Marina', where: 'Abu Dhabi', sun: 243, day: [211, 36], time: 'twilight', trees: 'palm', trackside: 'YAS MARINA CIRCUIT', sea: true, bluePaint: true, masts: true, ground: 'Building the grandstands and marina' },
-  cota: { warmPaint: true, patched: 0.34, name: 'Circuit of the Americas', where: 'Austin, Texas', sun: 256, day: [226, 34], time: 'day', trees: 'oak', trackside: 'CIRCUIT OF THE AMERICAS', sea: false, bluePaint: true, ground: 'Building the grandstands and the tower' },
+  cota: { warmPaint: true, patched: 0.2, wild: true, name: 'Circuit of the Americas', where: 'Austin, Texas', sun: 256, day: [226, 34], time: 'day', trees: 'oak', trackside: 'CIRCUIT OF THE AMERICAS', sea: false, bluePaint: true, ground: 'Building the grandstands and the tower' },
   monza: { name: 'Monza', where: 'Italy', sun: 266, day: [229, 40], time: 'day', trees: 'oak', rails: true, trackside: 'AUTODROMO NAZIONALE MONZA', sea: false, roofs: /Laterale (Destra|Sinistra)|Centrale|Piscina|Vedano/, ground: 'Building the grandstands and the forest' },
   'las-vegas': { name: 'Las Vegas', where: 'Las Vegas, Nevada', sun: 245, day: [214, 27], time: 'night', trees: 'palm', trackside: 'LAS VEGAS STRIP CIRCUIT', sea: false, masts: true, ground: 'Building the Strip' },
   silverstone: { rails: true, name: 'Silverstone', where: 'Northamptonshire, England', sun: 290, day: [241, 48], time: 'day', trees: 'oak', trackside: 'SILVERSTONE', sea: false, ground: 'Building the grandstands and the Wing' },

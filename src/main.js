@@ -13,6 +13,8 @@ import { RearView } from './world/rearview.js';
 import { loadCircuit } from './world/data.js';
 import { buildCircuit, racingLine } from './world/circuit.js';
 import { buildSurroundings } from './world/surroundings.js';
+import { buildWild } from './world/wild.js';
+import { standStill } from './world/util.js';
 import { makeSky, TIMES } from './world/sky.js';
 import { grab, arrived, fullPictures } from './world/util.js';
 import { Warmup } from './world/warm.js';
@@ -92,9 +94,9 @@ await step(0.08, `Loading ${PLACE.name}`); await document.fonts.load('700 20px "
 const json = (f) => grab(f).then((b) => b.text()).then(JSON.parse), [C, poleData, aiData] = await Promise.all([loadCircuit(BASE, PLACE.id), json(`${BASE}tracks/${PLACE.id}/pole.json`).catch(() => null), json(`${BASE}tracks/${PLACE.id}/ai.json`).catch(() => null)]);
 const T = C.track, lane = C.lane, pole = poleData && poleLap(poleData, T.length), pace = aiData?.laps ?? null;
 await step(0.3, 'Building the circuit'); const circuit = buildCircuit(C, BASE); scene.add(circuit.group);
-await step(0.45, PLACE.ground); const around = buildSurroundings(C, circuit.flood); scene.add(around.group);
+await step(0.45, PLACE.ground); const wild = PLACE.wild ? await buildWild(C, circuit) : null; if (wild) scene.add(wild.group); const around = buildSurroundings(C, circuit.flood); scene.add(around.group); for (const q of [circuit.group, around.group, ...(wild ? [wild.group] : [])]) standStill(q);
 await step(0.6, 'Opening the garages'); const pits = await buildPit(C, circuit.flood, BASE); scene.add(pits.group); pits.gun = (at, long) => { const d = camera.position.distanceTo(at); if (d > 70) return; const p = rel.copy(at).project(camera); sound.gun(0, 1 / (1 + d / 9), Math.max(-0.8, Math.min(0.8, p.z > 1 ? -p.x : p.x)), long); };
-await step(0.75, 'Loading the car and sky'); const sky = makeSky(scene, renderer, BASE, S.quality === 'high' ? 4096 : 2048), aid = racingLine(T), fx = new Effects(scene, T), boosts = new PowerUpView(scene, T, fx); scene.add(aid);
+await step(0.75, 'Loading the car and sky'); const sky = makeSky(scene, renderer, BASE, S.quality === 'high' ? 3072 : 2048), aid = racingLine(T), fx = new Effects(scene, T), boosts = new PowerUpView(scene, T, fx); scene.add(aid);
 
 // ---------- car models: full detail for yours, light versions for everyone else, kept for reuse
 const pool = []; // { key, model, busy }
@@ -356,10 +358,10 @@ function hotAir(cars) { // the exhausts of the nearest running cars
 }
 function draw(dt) {
   pose(dt); look(dt); const p = model.position, lit = ses ? ses.race.lights : 0, cars = ses ? ses.race.cars : [], run = frozen() ? 0 : dt; wheelSpin.value = ses ? Math.min(1, car().speed / 35) : 0; sky.follow(p); sky.shelter(T.inTunnel(car().lapS) ? 1 : 0, dt); circuit.flood.uNight.value = sky.night; circuit.lampGlow.emissiveIntensity = 5 * sky.night; circuit.masts.visible = !!PLACE.masts || sky.night > 0; lens.strength = sky.bloom; lens.air = sky.air; const R = ses?.race, live = R && R.state === 'race'; circuit.panels.update(time, live && R.t > 15 ? cars.filter((c) => !c.out && !c.car.inPit && c.finish == null && c.car.speed < 14).map((c) => c.car.lapS) : [], live && !R.open && R.t < 8); circuit.startLights?.forEach((m, i) => { m.emissiveIntensity = i < lit ? 7 : 0; });
-  boosts.update(run, time, cars, ses ? me() : null, !!ses && inCar(cams.mode) && !cams.behind && me().finish == null, sky.night); if (ses?.kind === 'online') nameTags(cars); fx.update(run, cars, sky.night, camera); pits.garaged = !!ses && ses.kind !== 'race' && ses.kind !== 'online'; pits.update(run, time, sky.night, cars, me(), camera); around.update(time, sky.night, camera.position, p); if (aid.visible) aid.userData.update(car().lapS, car().speed); const on = !!ses && (inCar(cams.mode) || cams.mode === 'tcam'), in_ = on && inCar(cams.mode) && !cams.behind && ses.race.state !== 'grid' && me().finish == null; cockpit.attach(model); model.userData.driver.visible = !in_; cockpit.clear(in_ && S.pillar !== 'solid'); lens.visor = in_ && cams.mode === 'helmet'; cockpit.update(dt, on, car(), laps, ses?.race.open ? ghost.delta(car(), laps.time) : null, [aid, ...(ghostModel ? [ghostModel] : [])]); lens.heat = hotAir(cars); lens.render(run);
+  boosts.update(run, time, cars, ses ? me() : null, !!ses && inCar(cams.mode) && !cams.behind && me().finish == null, sky.night); if (ses?.kind === 'online') nameTags(cars); fx.update(run, cars, sky.night, camera); pits.garaged = !!ses && ses.kind !== 'race' && ses.kind !== 'online'; pits.update(run, time, sky.night, cars, me(), camera); const zoom = Math.min(1, Math.tan((camera.fov * Math.PI) / 360) / 0.45); around.update(time, sky.night, camera.position, p, zoom); wild?.update(time, camera, p, zoom); if (aid.visible) aid.userData.update(car().lapS, car().speed); const on = !!ses && (inCar(cams.mode) || cams.mode === 'tcam'), in_ = on && inCar(cams.mode) && !cams.behind && ses.race.state !== 'grid' && me().finish == null; cockpit.attach(model); model.userData.driver.visible = !in_; cockpit.clear(in_ && S.pillar !== 'solid'); lens.visor = in_ && cams.mode === 'helmet'; cockpit.update(dt, on, car(), laps, ses?.race.open ? ghost.delta(car(), laps.time) : null, [aid, ...(ghostModel ? [ghostModel] : [])]); lens.heat = hotAir(cars); lens.render(run);
   const label = binding(input,'rear') + (S.rear === '1' ? ' · Hide mirror' : ' · Show mirror');
   if ($('mirrorToggle').textContent !== label) $('mirrorToggle').textContent = label;
-  const rear = S.rear === '1' && !!ses && !cams.behind && hud.shown; $('hud').classList.toggle('rear', rear); rearView.render(rear, model, [model, aid, ...(ghostModel ? [ghostModel] : [])], S.quality === 'high' && fps > 57 ? 1 : 2); // the mirror is a second picture of the whole track
+  const rear = S.rear === '1' && !!ses && !cams.behind && hud.shown; $('hud').classList.toggle('rear', rear); rearView.render(rear, model, [model, aid, ...(wild?.unseen ?? []), ...(ghostModel ? [ghostModel] : [])], S.quality === 'high' && fps > 57 ? 1 : 2); // the mirror is a second picture of the whole track
 }
 const tagAt = new THREE.Vector3();
 function nameTags(cars) { // over the other players' cars, not the AI's

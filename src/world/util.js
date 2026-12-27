@@ -108,8 +108,10 @@ function clearOfTrack(T, pt, s0, s1, D0) {
   for (let D = D0; D >= 11; D -= 3) { const b = corner(s1, -1, D, pt((s0 + s1) / 2, D)), a = corner(s0, 1, D, pt((s0 + s1) / 2, D)); if (a && b) return [...b.pts, ...a.pts.reverse()]; }
   return [pt(s1, 11), pt(s0, 11)];
 }
+// Scenery never moves: working out where each of its thousands of pieces stands once, instead of every frame, leaves the processor time for the race.
+export const standStill = (root) => root.traverse((o) => { if (o.matrixAutoUpdate) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
 // Repeated things (trees, tyre walls) swap to a simpler shape once the whole group is `reach` metres away.
 const SWAPS = []; export const simplerFar = (mesh, far, reach) => { SWAPS.push({ mesh, near: mesh.geometry, far, reach }); };
-export const swapShapes = (cam) => { for (const { mesh: m, near, far, reach } of SWAPS) m.geometry = m.boundingSphere.center.distanceTo(cam) - m.boundingSphere.radius > reach ? far : near; };
+export const swapShapes = (cam, zoom = 1) => { for (const { mesh: m, near, far, reach } of SWAPS) m.geometry = m.boundingSphere.center.distanceTo(cam) * zoom - m.boundingSphere.radius > reach ? far : near; };
 export const eachSwap = (fn) => { for (const { mesh, near, far } of SWAPS) fn(mesh, near, far); };
 export const reindexed = (geo, index) => { const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(index); return g; };

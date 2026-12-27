@@ -13,16 +13,18 @@ export const TIMES = {
 
 // The photographed skies come packed small (scripts/sky.py): a JPEG, a coarse map of how much brighter each part really is, and the pixels too bright for
 // either, mostly the sun. The graphics card puts them back together at full range, turned so the sun sits at the circuit's real bearing.
-const unpack = { vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `precision highp float; precision highp int; uniform sampler2D tBase, tGain; uniform int uShift, uW, uH, uGW, uGH;
+const unpack = { vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `precision highp float; precision highp int; uniform sampler2D tBase, tGain; uniform int uShift, uW, uH, uGW, uGH; uniform float uSoft;
   float gain(int x, int y) { return texelFetch(tGain, ivec2(x, y), 0).r * 255.0 / 16.0 - 12.0; }
   void main() {
     int x = (int(gl_FragCoord.x) - uShift + uW) % uW, y = uH - 1 - int(gl_FragCoord.y); vec3 s = texelFetch(tBase, ivec2(x, y), 0).rgb, c = mix(s / 12.92, pow((s + 0.055) / 1.055, vec3(2.4)), step(0.04045, s));
     vec2 g = (vec2(x, y) + 0.5) / 16.0 - 0.5; float gy = clamp(g.y, 0.0, float(uGH - 1)); int y0 = int(floor(gy)), y1 = min(y0 + 1, uGH - 1), x0 = int(floor(g.x)), x1 = (x0 + 1) % uGW; float fy = gy - float(y0), fx = g.x - float(x0); x0 = (x0 + uGW) % uGW;
-    gl_FragColor = vec4(c * exp2(mix(mix(gain(x0, y0), gain(x1, y0), fx), mix(gain(x0, y1), gain(x1, y1), fx), fy)), 1.0);
+    c *= exp2(mix(mix(gain(x0, y0), gain(x1, y0), fx), mix(gain(x0, y1), gain(x1, y1), fx), fy));
+    float el = (0.5 - (float(y) + 0.5) / float(uH)) * 180.0; vec3 milk = vec3(0.80, 0.91, 1.04) * 1.35; // humid air: pale and bright low down, less blue overhead, as a camera on a car sees it
+    c = mix(c, mix(vec3(dot(c, vec3(0.25, 0.6, 0.15))), c, 0.86) * 1.3 + 0.03, uSoft); c = mix(c, milk, uSoft * (el > 0.0 ? 0.10 + 0.66 * exp(-el / 8.0) : 0.0)); gl_FragColor = vec4(c, 1.0);
   }` };
 const dots = { vertexShader: 'attribute vec3 color; varying vec3 vC; void main() { vC = color; gl_PointSize = 1.0; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'varying vec3 vC; void main() { gl_FragColor = vec4(vC, 1.0); }' };
 // shade(texture) is handed the sky without its sun, which is what lights the shade: the sun itself is the key light, and counting it here too would light every shadow.
-export async function packedSky(renderer, url, azimuth, shade) {
+export async function packedSky(renderer, url, azimuth, shade, soft = 0) {
   const [{ img }, bin] = await Promise.all([grab(url + '.jpg').then((b) => picture(b, false)), grab(url + '.bin').then((b) => b.arrayBuffer())]);
   const [w, h, gw, gh, sunX, n] = new Uint32Array(bin, 0, 8), a = THREE.MathUtils.degToRad(azimuth), want = (Math.atan2(-Math.cos(a), Math.sin(a)) / (2 * Math.PI) + 0.5) * w, shift = ((Math.round(want - sunX) % w) + w) % w;
   const base = new THREE.Texture(img); base.flipY = false; base.generateMipmaps = false; base.minFilter = base.magFilter = THREE.NearestFilter; base.colorSpace = THREE.NoColorSpace; base.needsUpdate = true;
@@ -30,7 +32,7 @@ export async function packedSky(renderer, url, azimuth, shade) {
   const at = new Uint16Array(bin, 32 + gw * gh, n * 2), e = new Uint8Array(bin, 32 + gw * gh + n * 4, n * 4), pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { const k = 2 ** (e[i * 4 + 3] - 128) / 255; pos.set([(((at[i * 2] + shift) % w) + 0.5) / w * 2 - 1, (h - at[i * 2 + 1] - 0.5) / h * 2 - 1, 0], i * 3); col.set([e[i * 4] * k, e[i * 4 + 1] * k, e[i * 4 + 2] * k], i * 3); }
   const out = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), scene = new THREE.Scene(), cam = new THREE.Camera();
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...unpack, uniforms: { tBase: { value: base }, tGain: { value: gain }, uShift: { value: shift }, uW: { value: w }, uH: { value: h }, uGW: { value: gw }, uGH: { value: gh } }, depthTest: false, depthWrite: false }));
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...unpack, uniforms: { tBase: { value: base }, tGain: { value: gain }, uShift: { value: shift }, uW: { value: w }, uH: { value: h }, uGW: { value: gw }, uGH: { value: gh }, uSoft: { value: soft } }, depthTest: false, depthWrite: false }));
   const pts = new THREE.BufferGeometry(); pts.setAttribute('position', new THREE.BufferAttribute(pos, 3)); pts.setAttribute('color', new THREE.BufferAttribute(col, 3)); const sun = new THREE.Points(pts, new THREE.ShaderMaterial({ ...dots, depthTest: false, depthWrite: false })); sun.renderOrder = 1; quad.frustumCulled = sun.frustumCulled = false; scene.add(quad, sun);
   const was = renderer.getRenderTarget(), tone = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; out.texture.mapping = THREE.EquirectangularReflectionMapping; out.texture.colorSpace = THREE.LinearSRGBColorSpace; if (shade) { sun.visible = false; renderer.setRenderTarget(out); renderer.render(scene, cam); renderer.setRenderTarget(was); shade(out.texture); sun.visible = true; }
   renderer.setRenderTarget(out); renderer.render(scene, cam); renderer.setRenderTarget(was); renderer.toneMapping = tone;
@@ -72,7 +74,7 @@ export function makeSky(scene, renderer, base, shadowSize) {
     async set(name) {
       if (name === 'race') name = PLACE.time; const t = TIMES[name]; this.name = name;
       if (!cache[name]) {
-        if (t.file) { let env; const flat = await packedSky(renderer, `${base}tex/${t.file}`, t.at?.[0] ?? SUN_AZIMUTH, (sky) => { env = pmrem.fromEquirectangular(sky).texture; }), cube = new THREE.WebGLCubeRenderTarget(flat.height).fromEquirectangularTexture(renderer, flat.texture); cache[name] = { bg: cube.texture, env }; flat.dispose(); } // the sky is drawn from the cube; the flat picture is only needed to make it
+        if (t.file) { let env; const flat = await packedSky(renderer, `${base}tex/${t.file}`, t.at?.[0] ?? SUN_AZIMUTH, (sky) => { env = pmrem.fromEquirectangular(sky).texture; }, PLACE.wild && name === 'day' ? 1 : 0), cube = new THREE.WebGLCubeRenderTarget(flat.height).fromEquirectangularTexture(renderer, flat.texture); cache[name] = { bg: cube.texture, env }; flat.dispose(); } // the sky is drawn from the cube; the flat picture is only needed to make it
         else { const bg = nightSky(); cache[name] = { bg, env: pmrem.fromEquirectangular(lampSky()).texture }; }
       }
       if (this.name !== name) return; // another choice was made while this one loaded

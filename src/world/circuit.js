@@ -25,29 +25,29 @@ function roadMesh(T, tex) {
   const slow = new Float32Array(s.length); for (let k = 0; k < s.length; k++) { const i = Math.floor(k / wide) % T.n, a = T.speed[(i + T.n - 6) % T.n], b = T.speed[(i + 6) % T.n], c = (b * b - a * a) / (24 * T.step); slow[k] = c < 0 ? Math.min(1, -c / 30) : Math.min(0.75, (c / 11) * Math.max(0, 1 - T.speed[i] / 55)); } g.setAttribute('aSlow', new THREE.BufferAttribute(slow, 1)); // where tyres work hardest: braking zones and corner exits
   const mat = new THREE.MeshStandardMaterial({ map: tex.asphalt, normalMap: tex.asphaltN, normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.9 });
   patch(mat, 'road', {
-    uniforms: { uGrain: { value: noiseMap() }, uPatched: { value: PLACE.patched ?? 0.12 } }, // patched: the share of 40 m stretches with a repaired strip
-    vertHead: 'attribute vec4 aRoad; attribute float aS, aSlow; varying vec4 vRoad; varying float vS, vSlow;', vert: { begin_vertex: '@\nvRoad = aRoad; vS = aS; vSlow = aSlow;' },
-    fragHead: `varying vec4 vRoad; varying float vS, vSlow; uniform float uPatched; float gRub, gPaint, gDust, gNew, gStone; ${GRAIN}
+    uniforms: { uGrain: { value: noiseMap() }, uPatched: { value: PLACE.patched ?? 0.12 }, uWild: { value: PLACE.wild ? 1 : 0 } }, // patched: the share of 40 m stretches with a repaired strip
+    vertHead: 'attribute vec4 aRoad; attribute float aS, aSlow; varying vec4 vRoad; varying float vS, vSlow, vMean; uniform sampler2D map;', vert: { begin_vertex: '@\nvRoad = aRoad; vS = aS; vSlow = aSlow; vMean = dot(textureLod(map, vec2(0.5), 11.0).rgb, vec3(0.333));' } /* vMean: how bright the scan is on the whole, the same everywhere, so it is looked up here and not at every pixel */,
+    fragHead: `varying vec4 vRoad; varying float vS, vSlow, vMean; uniform float uPatched, uWild; float gRub, gPaint, gDust, gNew, gStone; ${GRAIN}
       float box(float x, float a, float b, float s) { return smoothstep(a - s, a + s, x) * smoothstep(b + s, b - s, x); }`,
     frag: {
       map_fragment: `
         float d = vRoad.x, o = d - vRoad.w, q = o / 1.75, aa = fwidth(d) + 0.004, as = fwidth(vS) + 0.01, e = d > 0.0 ? vRoad.y - d : vRoad.z + d; // o: metres from the racing line, e: from the road's edge
         vec3 scan = texture2D(map, vMapUv).rgb, scan2 = texture2D(map, vMapUv.yx * 0.37 + 0.21).rgb; // two scales hide the repeat
-        float mean = dot(textureLod(map, vec2(0.5), 11.0).rgb, vec3(0.333)); gStone = clamp(dot(scan * 0.6 + scan2 * 0.4, vec3(0.333)) / mean, 0.35, 2.4);
+        gStone = clamp(dot(scan * 0.6 + scan2 * 0.4, vec3(0.333)) / vMean, 0.35, 2.4);
         vec4 big = tNoise(vec2(vS * 0.021, d * 0.24)), mid = tNoise(vMapUv * 1.3), run = tNoise(vec2(vS * 0.045, d * 4.3)), fine = tNoise(vec2(vS, d) * 9.0); // cloudy tone, stains, streaks along the road, dirt
         // the paver lays strips of about 4 m side by side, each a slightly different mix, with a joint between them
         float lane = (d + 40.0) / 3.9, strip = floor(lane), joint = (fract(lane + 0.5) - 0.5) * 3.9, tone = tNoise(vec2(strip * 17.3 + 0.5, floor(vS / 310.0) * 7.0 + 0.5)).r - 0.5;
         // repairs: a strip or two dug out and laid again, darker and smoother, its edge sealed with tar
         float cell = floor(vS / 40.0); vec4 dice = texture2D(uGrain, (vec2(cell * 3.0 + 0.5, strip * 5.0 + 0.5)) / 256.0, -8.0); float at = fract(vS / 40.0) * 40.0, from = 1.5 + dice.g * 16.0, to = from + 5.0 + dice.b * 17.0, isNew = step(1.0 - uPatched, dice.r);
         gNew = isNew * box(at, from, to, as) * smoothstep(0.0, aa + 0.02, abs(joint)); float seal = isNew * box(at, from - 0.05, to + 0.05, as) * (1.0 - box(at, from + 0.03, to - 0.03, as)) + isNew * box(at, from, to, as) * box(abs(joint), 0.02, 0.055, 0.012 + 0.5 * aa);
-        float streak = 0.55 + 0.9 * (run.r - 0.5) + 0.45, load = 0.62 + 0.5 * vSlow; gRub = clamp(exp(-q * q) * streak * load + exp(-q * q * 0.2) * 0.3 * streak, 0.0, 1.0); // rubber: dark and dense where every car goes, a grey band around it
-        float pairs = 0.0; for (int i = 0; i < 3; i++) { float fi = float(i); vec4 t = tNoise(vec2(vS * 0.013 + fi * 37.3, fi * 23.1 + 0.5)); float sh = (t.r - 0.5) * 3.2, on = smoothstep(0.5, 0.72, t.g), w = 0.12 + 0.04 * fi; pairs += on * (smoothstep(w + aa, w - aa, abs(o - sh - 0.78)) + smoothstep(w + aa, w - aa, abs(o - sh + 0.78))); } // black pairs left by locked and spinning tyres
-        float lines = min(1.0, pairs * 0.6) * smoothstep(0.1, 0.5, vSlow) * (0.5 + 0.6 * run.g);
+        float streak = 0.55 + 0.9 * (run.r - 0.5) + 0.45, load = mix(0.62, 0.86, uWild) + 0.5 * vSlow; gRub = clamp(exp(-q * q) * streak * load + exp(-q * q * 0.2) * mix(0.3, 0.42, uWild) * streak, 0.0, 1.0); // rubber: dark and dense where every car goes, a grey band around it
+        float pairs = 0.0; for (int i = 0; i < 3; i++) { float fi = float(i); vec4 t = tNoise(vec2(vS * 0.013 + fi * 37.3, fi * 23.1 + 0.5)); float sh = (t.r - 0.5) * 3.2, on = smoothstep(mix(0.5, 0.36, uWild), 0.72, t.g), w = 0.12 + 0.04 * fi; pairs += on * (smoothstep(w + aa, w - aa, abs(o - sh - 0.78)) + smoothstep(w + aa, w - aa, abs(o - sh + 0.78))); } // black pairs left by locked and spinning tyres
+        float lines = min(1.0, pairs * mix(0.6, 0.95, uWild)) * max(0.6 * uWild, smoothstep(0.1, 0.5, vSlow)) * (0.5 + 0.6 * run.g);
         gDust = smoothstep(2.2, 5.0, abs(o)) * (0.45 + 0.9 * (big.b - 0.3)) + 0.8 * smoothstep(0.9, 0.1, e) * mid.g; gDust = clamp(gDust, 0.0, 1.0); // nobody sweeps the outside
         float near_ = 1.0 - smoothstep(25.0, 60.0, length(vViewPosition)), crumb = tNoise(vec2(vS, d) * 34.0).b, off = abs(o) - 2.9; float marble = near_ * smoothstep(0.74, 0.86, crumb) * smoothstep(1.7, 0.0, abs(off - 0.6)) * smoothstep(0.35, 0.65, mid.b) * (0.4 + 0.6 * vSlow); // rolled-up rubber thrown clear of the line
-        float alb = 0.098 * mix(1.0, gStone, 0.72) * (0.80 + 0.26 * big.r + 0.16 * mid.r) * (1.0 + 0.22 * tone);
-        alb *= 1.0 - 0.32 * gNew; alb *= 1.0 - 0.6 * seal; alb *= 1.0 - 0.13 * smoothstep(0.035 + aa, 0.02, abs(joint)); alb *= 1.0 - 0.66 * gRub; alb *= 1.0 - 0.62 * lines; alb *= 1.0 - 0.75 * marble;
-        vec3 col = alb * mix(vec3(1.0, 0.992, 0.975), vec3(1.30, 1.21, 1.06), gDust * (0.7 + 0.6 * fine.r));
+        float alb = mix(0.098, 0.082, uWild) * mix(1.0, gStone, mix(0.72, 0.42, uWild)) * (0.80 + 0.26 * big.r + 0.16 * mid.r) * (1.0 + 0.22 * tone);
+        alb *= 1.0 - mix(0.32, 0.2, uWild) * gNew; alb *= 1.0 - 0.6 * seal; alb *= 1.0 - 0.13 * smoothstep(0.035 + aa, 0.02, abs(joint)); alb *= 1.0 - mix(0.66, 0.74, uWild) * gRub; alb *= 1.0 - 0.62 * lines; alb *= 1.0 - 0.75 * marble;
+        vec3 col = alb * mix(vec3(1.0, 0.992, 0.975), mix(vec3(1.30, 1.21, 1.06), vec3(1.22, 1.18, 1.10), uWild), gDust * (0.7 + 0.6 * fine.r));
         gPaint = smoothstep(0.02 - aa, 0.02 + aa, e) * smoothstep(0.17 + aa, 0.17 - aa, e) * (0.62 + 0.38 * smoothstep(0.25, 0.5, mid.a + 0.5 * run.b)) * (1.0 - 0.55 * gRub); // the white edge line, worn, and blackened where cars cross it
         col = mix(col, vec3(0.60) * (0.72 + 0.28 * gStone), gPaint); diffuseColor.rgb = col;`,
       roughnessmap_fragment: 'float roughnessFactor = clamp(roughness - 0.30 * gRub - 0.10 * gNew - 0.22 * gPaint + 0.06 * gDust + 0.10 * (1.0 - gStone), 0.42, 1.0);', // polished rubber shines against a low sun, dust doesn't
@@ -101,10 +101,10 @@ function groundMeshes(C, tex) {
     uBox: { value: new THREE.Vector4(g.x0, g.y0, g.w * g.g, g.h * g.g) }, uFarBox: { value: new THREE.Vector3(far.x, far.y, far.r) }, uHole: { value: new THREE.Vector4(t.x0, t.y0, t.x0 + (t.w - 1) * t.g, t.y0 + (t.h - 1) * t.g) } };
   const strip = Math.max(0.5, C.scenery.paint.vergeWidth - 0.1).toFixed(2); // under the kerbs and the painted strip the ground is not drawn; a copy a little lower fills any gap at their edge
   const make = (isFar, under) => patch(new THREE.MeshStandardMaterial({ map: tex.asphalt, normalMap: isFar ? null : tex.asphaltN, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 8 }), 'ground' + isFar + under, {
-    uniforms: U, vertHead: 'varying vec2 vG;', vert: { begin_vertex: '@\nvG = vec2(position.x, -position.z);' },
-    fragHead: `varying vec2 vG; uniform sampler2D uCls, uSat, uFar, uWater, uGrass, uGravel; uniform vec4 uBox, uHole; uniform vec3 uFarBox; ${C.land ? 'uniform sampler2D uHills; uniform vec3 uHillsBox;' : ''} float gSea; ${GRAIN}
+    uniforms: U, vertHead: 'varying vec2 vG; varying vec3 vMean; uniform sampler2D map, uGrass, uGravel; float whole(sampler2D t) { return max(dot(textureLod(t, vec2(0.5), 11.0).rgb, vec3(0.333)), 0.001); }', vert: { begin_vertex: '@\nvG = vec2(position.x, -position.z); vMean = vec3(whole(map), whole(uGrass), whole(uGravel));' },
+    fragHead: `varying vec2 vG; varying vec3 vMean; uniform sampler2D uCls, uSat, uFar, uWater, uGrass, uGravel; uniform vec4 uBox, uHole; uniform vec3 uFarBox; ${C.land ? 'uniform sampler2D uHills; uniform vec3 uHillsBox;' : ''} float gSea; ${GRAIN}
       float lum(vec3 c) { return dot(c, vec3(0.333)); }
-      float det(sampler2D t, vec2 u) { return lum(texture2D(t, u).rgb * 0.6 + texture2D(t, u.yx * 0.31 + 0.4).rgb * 0.4) / max(lum(textureLod(t, vec2(0.5), 11.0).rgb), 0.001); }`,
+      float det(sampler2D t, vec2 u, float whole) { return lum(texture2D(t, u).rgb * 0.6 + texture2D(t, u.yx * 0.31 + 0.4).rgb * 0.4) / whole; }`,
     frag: {
       map_fragment: `
         vec2 u = (vG - uBox.xy) / uBox.zw, uf = (vG - uFarBox.xy) / (2.0 * uFarBox.z) + 0.5; vec2 b = min(u, 1.0 - u); float near_ = smoothstep(0.0, 0.015, min(b.x, b.y * 1.9));
@@ -115,12 +115,13 @@ function groundMeshes(C, tex) {
         float dist = length(vViewPosition), k = 1.0 - smoothstep(40.0, 220.0, dist), close_ = (1.0 - smoothstep(12.0, 75.0, dist)) * near_; cl *= near_;
         vec3 broad = texture2D(uSat, u, 4.5).rgb; photo = mix(photo, broad, 0.72 * close_); // a satellite pixel is a blur from the driver's seat: up close keep only its broad colour and let the scans do the detail
         photo = mix(photo, vec3(lum(photo)), 0.18) * 0.72 + 0.006; float pl = lum(photo), po = max(0.0, pl - 0.14); photo *= (min(pl, 0.14) + po / (1.0 + 3.5 * po)) / max(pl, 0.003) * mix(vec3(1.0), vec3(1.06, 1.0, 0.86), cl.g); /* bright ground in the photo has sunlight in it already: gravel and concrete reflect about 30% */ // the photo is punchier than real ground
-        float hard = det(map, vG / 3.0), gr = det(uGrass, vG / 2.4), gv = det(uGravel, vG / 2.0), other = 1.0 - clamp(cl.r + cl.g, 0.0, 1.0);
+        float hard = det(map, vG / 3.0, vMean.x), gr = det(uGrass, vG / 2.4, vMean.y), gv = det(uGravel, vG / 2.0, vMean.z), other = 1.0 - clamp(cl.r + cl.g, 0.0, 1.0);
+        vec4 clump = tNoise(vG * 0.33), stain = tNoise(vG * 0.06);
         float dt = hard * 0.55 * other + 0.45 * other + cl.r * gr + cl.g * gv;
-        vec3 c = photo; c = mix(c, vec3(0.052, 0.084, 0.024) * (0.72 + 0.35 * tNoise(vG * 0.05).r + 0.3 * tNoise(vG * 0.7).g) * (0.8 + 0.4 * smoothstep(-0.2, 0.2, sin(vG.x * 0.52 + vG.y * 0.31))), cl.r * mix(0.35, 0.8, k)); // watered, mown turf
+        vec3 c = photo; c = mix(c, vec3(${PLACE.wild ? '0.058, 0.094, 0.027' : '0.052, 0.084, 0.024'}) * (0.72 + 0.35 * stain.r + 0.3 * clump.b) * (0.8 + 0.4 * smoothstep(-0.2, 0.2, sin(vG.x * 0.52 + vG.y * 0.31))), cl.r * mix(${PLACE.wild ? '0.68' : '0.35'}, 0.8, k)); // watered, mown turf
         float hardL = lum(c), lift = sqrt(hardL * hardL + 0.0036); float blu = ${Array.isArray(PLACE.bluePaint) ? 'smoothstep(1.8, 3.0, photo.g / max(photo.r, 0.004)) * smoothstep(1.3, 1.8, photo.b / max(photo.r, 0.004))' : 'smoothstep(1.18, 1.5, photo.b / max(photo.r, 0.004))'} * other * near_ * ${PLACE.bluePaint ? '1.0' : '0.0'}; c = mix(c, (c + 0.35 * (vec3(lum(c)) - c)) * lift / max(hardL, 0.003), other * near_ * (1.0 - blu)); c = mix(c, mix(vec3(${Array.isArray(PLACE.bluePaint) ? PLACE.bluePaint.map((v) => v.toFixed(3)).join(', ') : '0.035, 0.12, 0.30'}), c, 0.25), blu * 0.8);
         ${PLACE.warmPaint ? `vec3 raw = mix(texture2D(uSat, u).rgb, texture2D(uSat, u, 1.5).rgb, close_); float warm = (1.0 - smoothstep(0.42, 0.62, raw.b / max(raw.r, 0.004))) * smoothstep(0.22, 0.4, raw.r) * other * near_; c = mix(c, mix(vec3(0.40, 0.035, 0.028), vec3(0.62, 0.43, 0.045), smoothstep(0.42, 0.62, raw.g / max(raw.r, 0.004))), warm * 0.85);` : ''} // the photo's shadows and fresh asphalt come out black; real asphalt never is
-        vec4 clump = tNoise(vG * 0.33), stain = tNoise(vG * 0.06); float dry = smoothstep(0.35, 0.75, stain.g) * cl.r; c = mix(c, vec3(0.115, 0.098, 0.044) * (0.7 + 0.6 * clump.r), dry * 0.4); // grass grows in clumps, with drier patches
+        float dry = smoothstep(0.35, 0.75, stain.g) * cl.r; c = mix(c, vec3(0.115, 0.098, 0.044) * (0.7 + 0.6 * clump.r), dry * 0.4); // grass grows in clumps, with drier patches
         c *= mix(1.0, 0.66 + 0.68 * (0.6 * clump.g + 0.4 * tNoise(vG * 1.9).r), near_ * (cl.r * 0.8 + 0.35)) * mix(1.0, 0.8 + 0.12 * stain.r, other * near_); // weathered concrete is darker than it looks from above
         diffuseColor.rgb = c * mix(1.0, clamp(dt, 0.3, 2.2), k) * (0.9 + 0.2 * stain.b);`,
       roughnessmap_fragment: 'float roughnessFactor = mix(roughness, 0.18, gSea);',
@@ -134,7 +135,7 @@ function groundMeshes(C, tex) {
     const ax = t.x0 + a * t.g - 12, ay = t.y0 + b * t.g - 12, e = CH * t.g + 24; if (T.x.some((x, i) => x > ax && x < ax + e && T.y[i] > ay && T.y[i] < ay + e)) { const u = new THREE.Mesh(q, low); u.position.y = -0.5; u.receiveShadow = true; u.renderOrder = 2; out.add(u); }
   }
   const R = 11000, y = json.farZ - 0.3, fm = new THREE.Mesh(C.land ? hills(C.land) : geometry([far.x - R, y, -far.y + R, far.x + R, y, -far.y + R, far.x + R, y, -far.y - R, far.x - R, y, -far.y - R], [0, 1, 2, 0, 2, 3], { uv: [[0, 0, 1, 0, 1, 1, 0, 1], 2] }), make(true)); fm.renderOrder = 2; out.add(fm);
-  return { group: out, mats: [mat, low, fm.material] };
+  return { group: out, mats: [mat, low, fm.material], maps: U };
 }
 
 function gantries(C) {
@@ -186,7 +187,7 @@ export function buildCircuit(C, base) {
   const lines = outlines(C), lamps = floodlights(C, lines), flood = makeFloodMask(T, lamps.spots), road = roadMesh(T, tex), eL = edgeMesh(C, 1), eR = edgeMesh(C, -1), ground = groundMeshes(C, tex), walls = barriers(C, lines), gan = gantries(C), marks = paintMarks(T), boards = markerBoards(C);
   for (const m of [road.material, eL.material, eR.material, ...walls.mats, ...marks.mats, ...gan.mats]) flooded(m, flood, 0.35); for (const m of ground.mats) flooded(m, flood, 0.1);
   g.add(ground.group, road, eL, eR, marks.group, walls.group, gan.group, boards.group, lamps.group, structures(C, flood));
-  return { group: g, flood, masts: lamps.group, lampGlow: lamps.glow, poles: lamps.spots, startLights: gan.lights, corners: boards.spots, outlines: lines, panels: walls.panels };
+  return { group: g, flood, masts: lamps.group, lampGlow: lamps.glow, poles: lamps.spots, startLights: gan.lights, corners: boards.spots, outlines: lines, panels: walls.panels, maps: ground.maps };
 }
 
 // The driving aid: a coloured line on the road, green where you can stay flat, red where you must brake.

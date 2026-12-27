@@ -286,9 +286,9 @@ function marina(C) {
 
 export function buildSurroundings(C, flood) {
   const g = new THREE.Group(), st = grandstands(C, flood), bl = buildings(C, flood), ho = hotel(C), sp = sphere(C), arena = stadium(C, flood), ma = marina(C), woods = PLACE.trees === 'oak' ? oaks(C, flood) : palms(C, flood), br = bridges(C, flood); g.add(st.group, bl.group, br, woods); if (PLACE.sea) g.add(ma.group); if (ho) g.add(ho.group); if (sp) g.add(sp.mesh); if (arena) g.add(arena);
-  return { group: g, update(time, night, cam, car) {
+  return { group: g, update(time, night, cam, car, zoom = 1) { // zoom: a long lens brings things nearer, 1 for a normal one
     st.time.value = time; ma.time.value = time; if (st.chunks[0]) st.chunks[0].material.userData.uniforms.uFocus.value.copy(car);
-    swapShapes(cam); for (const c of st.chunks) { const d = c.center.distanceTo(cam) - c.radius; c.setDetail(d < 20 ? 0 : d < 110 ? 1 : d < 240 ? 2 : 3); }
+    swapShapes(cam, zoom); for (const c of st.chunks) { const d = c.center.distanceTo(cam) * zoom - c.radius; c.setDetail(d < 20 ? 0 : d < 110 ? 1 : d < 240 ? 2 : 3); }
     for (const m of bl.mats) { m.emissiveIntensity = 0.75 * night; m.color.setScalar(0.8 - 0.35 * night); }
     bl.pitMat.emissiveIntensity = 0.25 + 0.5 * night; bl.sail.emissiveIntensity = st.sail.emissiveIntensity = 0.2 * night; ma.glass.emissiveIntensity = 0.6 * night;
     br.userData.glass.emissiveIntensity = 0.55 * night; br.userData.glass.opacity = 0.45 + 0.4 * night;
