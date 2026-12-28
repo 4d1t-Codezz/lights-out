@@ -10,6 +10,7 @@ export const NEWS = [
       ['Your music', 'Control Spotify or Apple Music from the Mac app, or play your own songs anywhere. J, K and L go back, pause and skip.'],
       ['New light', 'Everything round the circuit casts a shadow, the camera adapts to shade and glare, and the paint shines like lacquer.'],
       ['Austin, rebuilt', 'The real pit building, stands and tower, real people and trees, and rain that wets the road and takes away grip.'],
+      ['Spa, rebuilt', 'Fifty thousand trees of the Ardennes, the real pits and grandstands, and the grass as green as it is there.'],
       ['Sharper rivals', 'The AI keeps its pace in traffic, passes slower cars and matches its level to yours.'],
     ],
   },

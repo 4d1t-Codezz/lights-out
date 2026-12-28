@@ -1,7 +1,8 @@
 """Woods from the photos, out to the horizon -> woods.bin: python scripts/track/16_woods.py cota [--show]
-A wood is dark, and rough from one metre to the next; a field, a road or a pond is one or the other. Each tree is three whole numbers: metres east and north, and its height in tenths of a metre."""
+A wood is dark, and rough from one metre to the next; a field, a road or a pond is one or the other. Each tree is three whole numbers: metres east and north, and 1000 x its kind plus its height in tenths of a metre.
+Kind 0 is whatever tree the circuit has; the Ardennes (FOREST) have 1-2 old fir, 3-4 young fir, 5-6 beech and 7-8 a broad crown, as they stand in tex/ardennes.webp."""
 import gzip, json, sys
-import numpy as np
+import cv2, numpy as np
 from PIL import Image, ImageFilter
 Image.MAX_IMAGE_PIXELS = None
 id_ = sys.argv[1]; d = f'public/tracks/{id_}/'; t = json.load(open(d + 'track.json')); s = json.load(open(d + 'scenery.json')); g = t['ground']; far = s['far']; rng = np.random.default_rng(5)
@@ -30,11 +31,33 @@ def nearOk(p):
 def farOk(p):
     inside = (p[:, 0] > g['x0']) & (p[:, 0] < g['x0'] + wide) & (p[:, 1] > g['y0']) & (p[:, 1] < g['y0'] + high)
     return ~inside & (np.hypot(p[:, 0] - far['x'], p[:, 1] - far['y']) < REACH)
-near = plant(d + 'sat.jpg', g['x0'], g['y0'], wide, high, 3, 5.5, 0.47, 0.17, nearOk)
-away = plant(d + 'far.jpg', far['x'] - far['r'], far['y'] - far['r'], 2 * far['r'], 2 * far['r'], 9.2, 14, 0.36, 0.06, farOk)
-old = np.array(s['trees']).reshape(-1, 2); near = near[np.concatenate([np.sqrt(((q[:, None] - old[None]) ** 2).sum(2)).min(1) for q in np.array_split(near, 20)]) > 5]  # the mapped trees are already there
-size = lambda n, lo, hi: np.round(10 * np.clip(rng.normal((lo + hi) / 2, (hi - lo) / 5, n), lo, hi))
-out = np.concatenate([np.column_stack([near, size(len(near), 4.5, 9.5)]), np.column_stack([away, size(len(away), 6, 12)])]); np.round(out).astype('<i2').tofile(d + 'woods.bin'); print(len(near), 'trees near,', len(away), 'further out')
+FOREST = {'spa': dict(dark=0.275, farDark=0.20, reach=2900)}  # closed forest, right up to the fences
+def closed(o):
+    """Every tree of a closed forest: tight along its edges and beside the track, where it is seen, thinner and taller inside. Spruce stands are the darker, bluer ones."""
+    def mask(path, w, h, dark, gate):
+        full = Image.open(path).convert('RGB').resize((w * 2, h * 2), Image.BOX); f = np.asarray(full, float)[::-1] / 255; l = f @ [0.299, 0.587, 0.114]; b = lambda a, r: cv2.GaussianBlur(np.float32(a), (0, 0), r)
+        lum, rough = b(l, 2.2), np.sqrt(np.maximum(b(l * l, 2.2) - b(l, 2.2) ** 2, 0)); green = b(f[..., 1] - f[..., 0], 2.2); wood = (lum < dark) & (rough > gate) & (green > 0.03)
+        wood = b(wood, 1.6) > 0.55; return wood[::2, ::2], b(wood.astype('f'), 7)[::2, ::2], (b(l, 9) - b(f[..., 1] - f[..., 2], 9) * 0.6)[::2, ::2]
+    def grow(M, x0, y0, w, h, step, fine, keep):
+        wood, depth, hue = M; pick = lambda a, p: a[np.clip(((p[:, 1] - y0) / h * a.shape[0]).astype(int), 0, a.shape[0] - 1), np.clip(((p[:, 0] - x0) / w * a.shape[1]).astype(int), 0, a.shape[1] - 1)]
+        xs, ys = np.meshgrid(np.arange(x0, x0 + w, fine), np.arange(y0, y0 + h, fine)); p = np.stack([xs.ravel(), ys.ravel()], 1); p += rng.uniform(-0.45, 0.45, p.shape) * fine; p = p[pick(wood, p)]; gap = keep(p); p, gap = p[gap > 0], gap[gap > 0]
+        edge = pick(depth, p) < 0.8; tight = edge | (gap < 45); keepIt = tight | (rng.uniform(size=len(p)) < (fine / step) ** 2); p, edge, tight, gap = p[keepIt], edge[keepIt], tight[keepIt], gap[keepIt]
+        patches = np.sin(p[:, 0] / 61 + 2 * np.sin(p[:, 1] / 83)) * np.sin(p[:, 1] / 47 + 1.3); fir = pick(hue, p) + 0.03 * patches + rng.normal(0, 0.015, len(p)) < np.quantile(pick(hue, p), 0.74); u = rng.uniform(size=len(p)); front = edge & (u < 0.6)
+        kind = np.where(fir, np.where(front, 3, 1), np.where(front, 7, 5)) + (rng.uniform(size=len(p)) < 0.5); tall = np.where(fir, np.where(front, rng.uniform(9, 17, len(p)), rng.uniform(19, 29, len(p))), np.where(front, rng.uniform(9, 16, len(p)), rng.uniform(15, 23, len(p))))
+        return np.column_stack([p, 1000 * kind + np.round(tall * 10)])
+    def byTrack(p):  # metres to the road, 0 where no tree may stand
+        a = np.clip(((p[:, 0] - g['x0']) / g['g']).astype(int), 0, g['w'] - 1); b = np.clip(((p[:, 1] - g['y0']) / g['g']).astype(int), 0, g['h'] - 1); gap = np.concatenate([np.sqrt(((q[:, None] - track[None]) ** 2).sum(2)).min(1) for q in np.array_split(p, 200)]); return np.where((gap > 13) & ~water[b, a], gap, 0)
+    def beyond(p): inside = (p[:, 0] > g['x0']) & (p[:, 0] < g['x0'] + wide) & (p[:, 1] > g['y0']) & (p[:, 1] < g['y0'] + high); return np.where(~inside & (np.hypot(p[:, 0] - far['x'], p[:, 1] - far['y']) < o['reach']), 999.0, 0)
+    n = grow(mask(d + 'sat.jpg', int(wide), int(high), o['dark'], 0.035), g['x0'], g['y0'], wide, high, 11, 5.5, byTrack); r = 2 * far['r']; m = grow(mask(d + 'far.jpg', 1536, 1536, o['farDark'], 0.0), far['x'] - far['r'], far['y'] - far['r'], r, r, 19, 13, beyond); return n, m
+if id_ in FOREST:
+    near, away = closed(FOREST[id_]); out = np.concatenate([near, away])
+else:
+    near = plant(d + 'sat.jpg', g['x0'], g['y0'], wide, high, 3, 5.5, 0.47, 0.17, nearOk)
+    away = plant(d + 'far.jpg', far['x'] - far['r'], far['y'] - far['r'], 2 * far['r'], 2 * far['r'], 9.2, 14, 0.36, 0.06, farOk)
+    old = np.array(s['trees']).reshape(-1, 2); near = near[np.concatenate([np.sqrt(((q[:, None] - old[None]) ** 2).sum(2)).min(1) for q in np.array_split(near, 20)]) > 5]  # the mapped trees are already there
+    size = lambda n, lo, hi: np.round(10 * np.clip(rng.normal((lo + hi) / 2, (hi - lo) / 5, n), lo, hi))
+    out = np.concatenate([np.column_stack([near, size(len(near), 4.5, 9.5)]), np.column_stack([away, size(len(away), 6, 12)])])
+np.round(out).astype('<i2').tofile(d + 'woods.bin'); print(len(near), 'trees near,', len(away), 'further out')
 if '--show' in sys.argv:
     for n, path, x0, y0, w, h, p in [('near', 'sat.jpg', g['x0'], g['y0'], wide, high, near), ('far', 'far.jpg', far['x'] - far['r'], far['y'] - far['r'], 2 * far['r'], 2 * far['r'], away)]:
-        im = np.array(Image.open(d + path).convert('RGB').resize((1100, int(1100 * h / w)))); i = np.clip(((p[:, 0] - x0) / w * im.shape[1]).astype(int), 0, im.shape[1] - 1); j = np.clip(((1 - (p[:, 1] - y0) / h) * im.shape[0]).astype(int), 0, im.shape[0] - 1); im[j, i] = [255, 0, 255]; Image.fromarray(im).save(f'shots/woods-{n}.jpg')
+        im = np.array(Image.open(d + path).convert('RGB').resize((1100, int(1100 * h / w)))); i = np.clip(((p[:, 0] - x0) / w * im.shape[1]).astype(int), 0, im.shape[1] - 1); j = np.clip(((1 - (p[:, 1] - y0) / h) * im.shape[0]).astype(int), 0, im.shape[0] - 1); im[j, i] = np.where((p[:, 2:3] // 1000) % 9 < 3, [255, 0, 255], [255, 220, 0]) if p.shape[1] > 2 else [255, 0, 255]; Image.fromarray(im).save(f'shots/woods-{n}.jpg')

@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
-import { frame } from '../src/world/build.js'; import { STANDS, inside } from '../src/world/cota.js'; import { TIMES, WET_TIMES } from '../src/world/sky.js';
+import { frame } from '../src/world/build.js'; import { STANDS } from '../src/world/cota.js'; import { inside } from '../src/world/stands.js'; import { TIMES, WET_TIMES } from '../src/world/sky.js';
 const scenery = JSON.parse(fs.readFileSync(new URL('../public/tracks/cota/scenery.json', import.meta.url)));
 
 test('every mapped stand at COTA has its own design, and no two are alike', () => {

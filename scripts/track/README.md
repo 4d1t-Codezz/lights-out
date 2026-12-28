@@ -73,4 +73,4 @@ Options added for the 2026 calendar, in the circuit's json. "From the finish" me
 - `side` is 1 for left and -1 for right. Distances in `wallTrace` are positive on both sides; right-hand offsets in `edge` are negative.
 
 ## Woods and race day (Austin so far)
-`16_woods.py <id>` finds the woods in the two photos and writes `woods.bin`; `--show` draws them on the photo in `shots/`. `17_raceday.py <id>` writes `raceday.json`: car parks, campers and lorries, outlined by hand on the photo. A circuit uses both, and gets blades of grass, people on its banks, marshals and a hazier sky, once `wild: true` is set in `src/world/places.js`.
+`16_woods.py <id>` finds the woods in the two photos and writes `woods.bin`; `--show` draws them on the photo in `shots/`. `17_raceday.py <id>` writes `raceday.json`: car parks, campers and lorries, outlined by hand on the photo. A circuit uses both, and gets blades of grass, people on its banks, marshals and a hazier sky, once `wild: true` is set in `src/world/places.js`. A circuit with `forest` there (Spa) also gets several kinds of trees: `FOREST` in the script says how dark the woods are on its photo.

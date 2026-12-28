@@ -1,5 +1,6 @@
 // Flags on poles and cloth hung over rails: thin fabric that waves and lets the sun through.
 import * as THREE from 'three';
+import { PLACE } from './places.js';
 import { canvasTexture, flooded, patch, rng, sunThrough } from './util.js';
 
 const KINDS = 12, W = 192, H = 120;
@@ -9,7 +10,7 @@ function sheet() { // twelve flags side by side
     const text = (x, s, col, size) => { c.fillStyle = col; c.font = `800 ${size}px "Titillium Web", system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(s, x + W / 2, H / 2 + 4); };
     const usa = (x) => { bars(x, Array.from({ length: 13 }, (_, i) => (i % 2 ? '#e9e7e2' : '#a81f2d'))); c.fillStyle = '#28305c'; c.fillRect(x, 0, W * 0.42, (H * 7) / 13); c.fillStyle = '#e9e7e2'; for (let a = 0; a < 6; a++) for (let b = 0; b < 5; b++) star(x + 9 + a * 12.5, 8 + b * 12, 3.4); };
     const texas = (x) => { bars(x, ['#e9e7e2', '#a81f2d']); c.fillStyle = '#1d2c5e'; c.fillRect(x, 0, W / 3, H); c.fillStyle = '#e9e7e2'; star(x + W / 6, H / 2, 24); };
-    usa(0); texas(W); usa(2 * W); texas(3 * W); bars(4 * W, ['#0a6640', '#e9e7e2', '#b8202c'], true); bars(5 * W, ['#a3202c', '#e9e7e2', '#254185']); bars(6 * W, ['#1b7f43', '#e9e7e2', '#bd2430'], true);
+    if (PLACE.own === 'spa') { bars(0, ['#17181b', '#f0c31c', '#c4202c'], true); bars(W, ['#a3202c', '#e9e7e2', '#254185']); bars(2 * W, ['#17181b', '#f0c31c', '#c4202c'], true); bars(3 * W, ['#17181b', '#b8202c', '#eab81e']); } else { usa(0); texas(W); usa(2 * W); texas(3 * W); } bars(4 * W, ['#0a6640', '#e9e7e2', '#b8202c'], true); bars(5 * W, ['#a3202c', '#e9e7e2', '#254185']); bars(6 * W, ['#1b7f43', '#e9e7e2', '#bd2430'], true);
     c.fillStyle = '#c40d1a'; c.fillRect(7 * W, 0, W, H); text(7 * W, 'F1', '#f2f0ea', 76); c.fillStyle = '#f07c10'; c.fillRect(8 * W, 0, W, H); text(8 * W, '81', '#16181c', 72); c.fillStyle = '#b30f1c'; c.fillRect(9 * W, 0, W, H); text(9 * W, '16', '#f4d11e', 72); c.fillStyle = '#17234f'; c.fillRect(10 * W, 0, W, H); text(10 * W, '1', '#e23b2f', 84);
     for (let a = 0; a < 8; a++) for (let b = 0; b < 5; b++) { c.fillStyle = (a + b) % 2 ? '#141518' : '#ecebe6'; c.fillRect(11 * W + a * 24, b * 24, 24, 24); }
   }, { wrap: false });
