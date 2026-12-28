@@ -65,7 +65,7 @@ Open **Controls → Controller** to see stick and trigger inputs. Select an acti
 | Straight mode | Space | X |
 | Look back (hold) | B | B |
 | Rear view at the top, on or off | V | D-pad left |
-| Camera (chase, T-cam, cockpit, helmet, TV) | C | Y |
+| Camera (chase, T-cam, nose, cockpit, helmet, TV) | C | Y |
 | Use a power-up | F | Right bumper (automatic gears) or left stick click |
 | Quick message online | 7 8 9 0 | |
 | Pit stop this lap | P | D-pad down |
