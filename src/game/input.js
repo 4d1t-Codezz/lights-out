@@ -2,7 +2,7 @@
 import { KeyPedals } from '../sim/keys.js';
 
 const HOLD = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', ShiftLeft: 'overtake', ShiftRight: 'overtake', KeyB: 'back' };
-const TAP = { KeyE: 'up', KeyQ: 'down', Space: 'aero', KeyR: 'reset', KeyC: 'camera', KeyV: 'rear', KeyT: 'time', KeyH: 'hud', KeyM: 'mute', KeyP: 'pit', KeyN: 'tyre', Escape: 'menu', Digit1: 'tc', Digit2: 'abs', Digit3: 'autoGears', Digit4: 'line', Digit5: 'steer', Digit6: 'autoAero', KeyF: 'use', Digit7: 'say0', Digit8: 'say1', Digit9: 'say2', Digit0: 'say3' };
+const TAP = { KeyE: 'up', KeyQ: 'down', Space: 'aero', KeyR: 'reset', KeyC: 'camera', KeyV: 'rear', KeyT: 'time', KeyH: 'hud', KeyM: 'mute', KeyP: 'pit', KeyN: 'tyre', Escape: 'menu', Digit1: 'tc', Digit2: 'abs', Digit3: 'autoGears', Digit4: 'line', Digit5: 'steer', Digit6: 'autoAero', KeyF: 'use', Digit7: 'say0', Digit8: 'say1', Digit9: 'say2', Digit0: 'say3', KeyJ: 'songBack', KeyK: 'songPlay', KeyL: 'songNext' };
 // X, Y, LB, RB, Back, Start, the two stick clicks, D-pad down, D-pad left, D-pad right, D-pad up. A is held for overtake, B to look back.
 const PAD = { 0: 'overtake', 1: 'back', 2: 'aero', 3: 'camera', 4: 'down', 5: 'up', 8: 'reset', 9: 'menu', 10: 'use', 11: 'mute', 12: 'hud', 13: 'pit', 14: 'rear', 15: 'tyre' };
 const NAV = { 12: 'up', 13: 'down', 14: 'left', 15: 'right', 0: 'ok', 1: 'back', 4: 'prev', 5: 'next', 9: 'start' };

@@ -1,6 +1,7 @@
 // What happens between drawing the scene and the screen: contact shading, motion blur, heat shimmer, bloom and the film look.
 // Cars write 0 to the alpha channel, so the blur knows to keep them sharp while the world streaks past.
 import * as THREE from 'three';
+import { Glass } from './glass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
@@ -89,10 +90,10 @@ export class Lens {
     Object.assign(this, { renderer, scene, camera, blur: true, shade: true, strength: 0.1, heat: [], time: 0 });
     this.main = new THREE.WebGLRenderTarget(4, 4, { samples: 4, type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(4, 4, THREE.FloatType) }); this.mid = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
     this.ao = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false })); this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.1, 0.4, 2); this.white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); this.white.needsUpdate = true;
-    this.q = { ao: new FullScreenQuad(aoMaterial()), soft: new FullScreenQuad(aoBlurMaterial()), lens: new FullScreenQuad(lensMaterial()), film: new FullScreenQuad(filmMaterial()), iris: new FullScreenQuad(irisMaterial()) }; this.key = 0.2; this.iris = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }));
+    this.q = { ao: new FullScreenQuad(aoMaterial()), soft: new FullScreenQuad(aoBlurMaterial()), lens: new FullScreenQuad(lensMaterial()), film: new FullScreenQuad(filmMaterial()), iris: new FullScreenQuad(irisMaterial()) }; this.glass = new Glass(); this.key = 0.2; this.iris = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }));
     this.was = new THREE.Matrix4(); this.vp = new THREE.Matrix4(); this.eye = new THREE.Vector3(); this.fresh = true; this.v = new THREE.Vector3();
   }
-  setSize(w, h) { this.main.setSize(w, h); this.mid.setSize(w, h); const a = Math.ceil(w / 2), b = Math.ceil(h / 2); for (const t of this.ao) t.setSize(a, b); this.bloom.setSize(w, h); this.w = w; this.h = h; this.fresh = true; }
+  setSize(w, h) { this.main.setSize(w, h); this.mid.setSize(w, h); const a = Math.ceil(w / 2), b = Math.ceil(h / 2); for (const t of this.ao) t.setSize(a, b); this.bloom.setSize(w, h); this.glass.setSize(w, h); this.w = w; this.h = h; this.fresh = true; }
   pass(quad, target) { this.renderer.setRenderTarget(target); quad.render(this.renderer); }
   // heat: places where hot air leaves the cars, as world positions with a size
   render(dt) {
@@ -106,6 +107,11 @@ export class Lens {
     for (let i = 0; i < 4; i++) { const h = this.heat[i], o = l.uHeat.value[i]; o.w = 0; if (!h) continue; this.v.copy(h.p).applyMatrix4(c.matrixWorldInverse); const z = -this.v.z; if (z < 1 || z > 90) continue; this.v.applyMatrix4(c.projectionMatrix); o.set(this.v.x / 2 + 0.5, this.v.y / 2 + 0.5, this.v.z / 2 + 0.5, (h.size * c.projectionMatrix.elements[5]) / 2 / z); }
     const e = q.iris.material.uniforms; e.tColor.value = this.main.texture; e.tDepth.value = this.main.depthTexture; e.tWas.value = this.iris[0].texture; e.uKey.value = this.key; e.uDt.value = cut ? -1 : dt; this.pass(q.iris, this.iris[1]); this.iris.reverse();
     this.pass(q.lens, this.mid); this.bloom.strength = this.strength; if (this.strength > 0) this.bloom.render(r, null, this.mid, dt, false);
-    r.toneMapping = tone; const f = q.film.material.uniforms; f.tColor.value = this.mid.texture; f.tIris.value = this.iris[0].texture; f.uTime.value = this.time; f.uVisor.value = this.visor ? 1 : 0; f.uPx.value.set(1 / this.w, 1 / this.h); this.pass(q.film, null);
+    r.toneMapping = tone; this.develop(this.mid.texture, this.iris[0].texture, this.visor);
   }
+  // Something other than the circuit, such as the globe: no air, no moving blur, a fixed iris.
+  still(scene, camera, dt, glow) {
+    const r = this.renderer, tone = r.toneMapping; this.time += dt; this.fresh = true; r.toneMapping = THREE.NoToneMapping; r.setRenderTarget(this.main); r.clear(); r.render(scene, camera); this.bloom.strength = glow; this.bloom.render(r, null, this.main, dt, false); r.toneMapping = tone; this.develop(this.main.texture, this.white, false);
+  }
+  develop(picture, iris, visor) { const f = this.q.film.material.uniforms; f.tColor.value = picture; f.tIris.value = iris; f.uTime.value = this.time; f.uVisor.value = visor ? 1 : 0; f.uPx.value.set(1 / this.w, 1 / this.h); this.pass(this.q.film, null); this.glass.render(this.renderer, picture, iris, this.w / innerWidth); }
 }

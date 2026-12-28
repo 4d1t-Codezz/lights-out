@@ -1,7 +1,7 @@
 // Desktop shell: a dedicated GPU-accelerated window that serves the built web app (dist/) over app://
 // so fetch() works for the tracks and models. Updates come from the GitHub repo
 // through the GitHub CLI (`gh`), which carries the user's own sign-in.
-const { app, BrowserWindow, Menu, dialog, protocol, net, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, net, shell, systemPreferences } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -10,6 +10,7 @@ const { pathToFileURL } = require('url');
 
 const REPO = '4d1t-Codezz/lights-out';
 const DIST = path.join(__dirname, '..', 'dist');
+const GAME_URL = 'app://lightsout/';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }]); // codeCache: the game's script is compiled once, not at every start
 
@@ -54,10 +55,10 @@ async function checkForUpdate(win) {
 function createWindow() {
   const win = new BrowserWindow({
     width: 1600, height: 900, minWidth: 960, minHeight: 600, backgroundColor: '#05070b', title: 'Lights Out', show: false, autoHideMenuBar: true,
-    webPreferences: { backgroundThrottling: false, contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { backgroundThrottling: false, contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, 'preload.cjs') },
   });
   win.once('ready-to-show', () => { win.maximize(); win.show(); setTimeout(() => checkForUpdate(win), 4000); });
-  win.loadURL('app://lightsout/index.html');
+  win.loadURL(GAME_URL + 'index.html');
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && input.key === 'F11') { win.setFullScreen(!win.isFullScreen()); e.preventDefault(); }
@@ -65,9 +66,23 @@ function createWindow() {
 }
 
 const isMac = process.platform === 'darwin';
+
+// ---------- The player's own music app (macOS only): the game page may show and control it
+async function connectMusicApps() {
+  const { MUSIC_APPS, createMusicApps } = await import('./music-apps.mjs');
+  const fromGame = (handler) => (event, ...args) => {
+    if (!event.senderFrame?.url.startsWith(GAME_URL)) throw new Error('Not the game page');
+    return handler(...args);
+  };
+  ipcMain.handle('music:send', fromGame(createMusicApps()));
+  ipcMain.handle('music:open', fromGame((key) => { // in the background, so the game keeps the screen
+    if (Object.hasOwn(MUSIC_APPS, key)) execFile('/usr/bin/open', ['-g', '-b', MUSIC_APPS[key].id]);
+  }));
+  for (const [key, { event }] of Object.entries(MUSIC_APPS)) systemPreferences.subscribeNotification(event, () => { for (const win of BrowserWindow.getAllWindows()) win.webContents.send('music:changed', key); });
+}
 Menu.setApplicationMenu(isMac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { label: 'View', submenu: [{ role: 'togglefullscreen' }] }, { role: 'windowMenu' }]) : null);
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // Serve dist/ only; refuse anything that would escape it.
   protocol.handle('app', (req) => {
     const rel = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, '');
@@ -75,6 +90,7 @@ app.whenReady().then(() => {
     if (!file.startsWith(DIST + path.sep)) return new Response('Not found', { status: 404 });
     return net.fetch(pathToFileURL(file).toString());
   });
+  if (isMac) await connectMusicApps();
   createWindow();
 });
 app.on('window-all-closed', () => app.quit());

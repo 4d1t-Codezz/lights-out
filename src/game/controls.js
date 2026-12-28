@@ -8,6 +8,7 @@ const actions = {
   time: 'Time of day', tc: 'Traction control', abs: 'ABS', autoGears: 'Auto gears',
   line: 'Racing line', steer: 'Slide control', autoAero: 'Auto aero',
   say0: 'Message 1', say1: 'Message 2', say2: 'Message 3', say3: 'Message 4',
+  songBack: 'Previous song', songPlay: 'Play or pause music', songNext: 'Next song',
 };
 const labels = ['A','B','X','Y','LB','RB','LT','RT','View','Menu','LS','RS','↑','↓','←','→'];
 const sony = ['×','○','□','△','L1','R1','L2','R2','Share','Options','L3','R3'];

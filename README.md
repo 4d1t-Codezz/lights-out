@@ -30,7 +30,8 @@ The menu needs 26 to 33 MB. About 10 MB more loads while you're in the menu, so 
 - **Power-ups, if you want them:** on or off for any race, online or against the AI. Drive through a box to pick one up: boost, super grip, shield, quick repair, foam, power cut or safety car. None of them take away steering, braking or grip, so the car still drives like itself.
 - **Fun Mode:** the same cars with the rules thrown out, alone or in a room with friends. More boxes, help for whoever is behind, and six wilder power-ups: swap places with the leader, turn the whole order upside down, break the front wing off the car ahead, become a wrecking ball, fire a rocket or drop oil. A shield stops anything aimed at you. The other modes don't change.
 - **Practice:** drive as long as you like, with or without traffic.
-- **23 circuits**, chosen from a grid under Circuit in the menu, each traced from satellite photos, with its real hills and lit at the time of day the real race is run: afternoon sun, twilight in Abu Dhabi, night in Las Vegas, Singapore and Qatar. Suzuka crosses over itself, Monaco has its tunnel, and Zandvoort its banked corners.
+- **Your own music:** the Mac app can control Spotify or Apple Music, and everywhere you can play song files from your computer.
+- **23 circuits**, chosen on a globe under Circuit in the menu, which shows where each one is and is lit as the Earth is right now, each traced from satellite photos, with its real hills and lit at the time of day the real race is run: afternoon sun, twilight in Abu Dhabi, night in Las Vegas, Singapore and Qatar. Suzuka crosses over itself, Monaco has its tunnel, and Zandvoort its banked corners.
 - **Any of the 22 drivers and 11 teams**, chosen on a live 3D grid.
 - **Pit stops:** drive in and a crew of 19 changes your tyres (and front wing, if it's broken). Each corner has its own timing, and now and then a wheel nut sticks. Every team has a furnished garage and engineers on the pit wall.
 - **Rear view** can be toggled with V, D-pad left or the on-screen mirror button.
@@ -45,6 +46,7 @@ The menu needs 26 to 33 MB. About 10 MB more loads while you're in the menu, so 
 npm install
 npm start          # desktop app (F11 for full screen)
 npm run dist:win   # Windows installer, in release/
+npm run dist:mac   # Mac app, in release/
 npm run dev        # or in a browser: http://localhost:5190
 npm test           # physics tests
 npm run validate   # headless laps compared with real telemetry
@@ -72,6 +74,7 @@ Open **Controls → Controller** to see stick and trigger inputs. Select an acti
 | Next tyres | N | D-pad right |
 | Back on track | R | View |
 | Sound | M | Right stick click |
+| Music: previous, play or pause, next | J, K, L | |
 | Menu | Esc | Menu |
 
 Plug a controller in and press any button. A steering wheel can be set up under Controls. Both have only been tested with simulated devices so far, not real hardware.
@@ -134,6 +137,7 @@ The plan: [docs/PLAN.md](docs/PLAN.md).
 - Wall, roof and metal textures (White Sandstone Bricks 03, White Plaster 02, Corrugated Iron 02, Grey Roof 01), the rain sky (Kloofendal Overcast, Pure Sky) and the trees (Island Tree 01 and 02, Searsia Lucida): [Poly Haven](https://polyhaven.com), CC0. The trees are far too detailed to draw live, so `node scripts/trees/bake.mjs <folder>` photographs them into `public/tex/trees.webp` and `spray.webp`.
 - Spectators and marshals: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) avatars, Copyright (c) 2020 Microsoft, MIT License. `node scripts/people/bake.mjs <folder>` poses and photographs them into `public/tex/people.webp` and `people_n.webp`.
 - COTA's main grandstand and observation tower follow the published drawings by Miro Rivera Architects; the pit building was modelled by eye from photographs. No drawing or photograph is included.
+- The Earth in the circuit menu: NASA [Blue Marble](https://commons.wikimedia.org/wiki/File:Blue_Marble_2002.png) (2002) by day and Black Marble by night, public domain; the night picture is the copy that comes with [three-globe](https://github.com/vasturiano/three-globe). The dotted map on the loading screen is drawn from [Natural Earth](https://www.naturalearthdata.com), public domain.
 - Font: [Titillium Web](https://fonts.google.com/specimen/Titillium+Web), SIL Open Font License.
 - Car figures: FIA 2026 Formula 1 Technical Regulations (issue 21) and Sporting Regulations (issue 09).
 - Straight-mode zones, overtake lines and garage order: the circuit maps and pit lane drawings in the FIA's 2026 Competition Notes, one per race. Each circuit's energy limits and power curve: the FIA's 2026 Power Unit Information. The FIA files for Shanghai's and Suzuka's maps could not be found, so their zones come from press reports ([RaceFans](https://www.racefans.net/), [PlanetF1](https://www.planetf1.com/)); Zandvoort's qualifying energy limit comes from [Raceteq](https://www.raceteq.com/articles/2026/05/f1s-2026-energy-system-explained).

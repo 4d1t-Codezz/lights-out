@@ -11,11 +11,11 @@
 <div id="tags"></div>
 <div id="hud" hidden>
   <div id="left">
-    <section id="times"><h1 id="track"></h1><div class="big" id="lap"></div><div id="delta"></div><dl><dt>Last</dt><dd id="last"></dd><dt>Best</dt><dd id="best"></dd><dt id="refname"></dt><dd id="ref"></dd></dl><div id="sectors"><i></i><i></i><i></i></div></section>
-    <ol id="tower"></ol>
+    <section id="times" data-glass><h1 id="track"></h1><div class="big" id="lap"></div><div id="delta"></div><dl><dt>Last</dt><dd id="last"></dd><dt>Best</dt><dd id="best"></dd><dt id="refname"></dt><dd id="ref"></dd></dl><div id="sectors"><i></i><i></i><i></i></div></section>
+    <ol id="tower" data-glass></ol>
   </div>
-  <svg id="map" aria-hidden="true"><path id="mappit"/><path id="mapline"/><g id="mapcars"></g></svg>
-  <section id="tyres"><h2 id="compound"></h2>
+  <svg id="map" data-glass aria-hidden="true"><path id="mappit"/><path id="mapline"/><g id="mapcars"></g></svg>
+  <section id="tyres" data-glass><h2 id="compound"></h2>
     <svg viewBox="0 0 94 152" aria-label="Front wing, left and right sidepods, rear wing">
       <path fill="#818b9c" d="M43 10h8l4 25 25 4v4l-24-2 6 40-8 30 27-3v5l-27 4-1 21H41l-1-21-27-4v-5l27 3-8-30 6-40-24 2v-4l25-4z"/>
       <path id="damage-front" d="M4 5L44 2h6l40 3v13l-40-4h-6L4 18Z"/>
@@ -24,23 +24,28 @@
       <ellipse cx="47" cy="66" rx="8" ry="13" fill="#101521"/>
       <rect id="damage-rear" x="15" y="130" width="64" height="17" rx="2"/>
     </svg><div></div><div></div><div></div><div></div><p id="wear"></p></section>
-  <section id="dash">
+  <section id="dash" data-glass>
     <div id="revs"></div>
     <div id="row"><div class="pedal brake"><b id="brk"></b></div><div id="gear">1</div><div id="speed"><b>0</b><span>km/h</span></div><div class="pedal"><b id="thr"></b></div></div>
     <div id="battery"><b id="soc"></b><span id="ers"></span></div>
     <div id="flags"><span id="aero">Straight mode</span><span id="ot">Overtake</span><span id="pit">Pit limiter</span></div>
   </section>
-  <div id="rear" hidden></div><button id="mirrorToggle" type="button">V · Show mirror</button>
-  <div id="place" hidden><b id="pos"></b><span id="laps"></span></div>
+  <div id="rear" hidden></div><button id="mirrorToggle" data-glass type="button">V · Show mirror</button>
+  <div id="place" data-glass hidden><b id="pos"></b><span id="laps"></span></div>
   <div id="lights" hidden><i></i><i></i><i></i><i></i><i></i></div>
-  <div id="stop" hidden><span id="stopcar" hidden><i></i><i></i><i></i><i></i></span><span id="stopmsg"></span><b id="stoptime"></b></div>
-  <div id="power" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path id="powericon"/></svg><div><b id="powername"></b><span id="powertip"></span></div><kbd id="powerkey"></kbd><i id="powerbar"></i></div>
+  <div id="stop" data-glass hidden><span id="stopcar" hidden><i></i><i></i><i></i><i></i></span><span id="stopmsg"></span><b id="stoptime"></b></div>
+  <div id="power" data-glass hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path id="powericon"/></svg><div><b id="powername"></b><span id="powertip"></span></div><kbd id="powerkey"></kbd><i id="powerbar"></i></div>
   <ol id="feed"></ol>
-  <div id="note"></div><div id="fps"></div>
+  <div id="note" data-glass></div><div id="fps"></div>
 </div>
-<div id="load"><img id="loadMap" alt=""><h1>LIGHTS OUT</h1>
-  <aside id="startTree"><i></i><i></i><i></i><i></i><i></i></aside>
-  <header><strong id="loadTrack"></strong><span id="loadPct">0%</span></header><p id="loadmsg">Loading the circuit</p><div><b id="loadbar"></b></div></div>
+<div id="load">
+  <img id="loadPhoto" alt="">
+  <div id="loadMap" aria-hidden="true"></div>
+  <strong id="loadBrand">Lights Out</strong>
+  <figure id="loadCard"><div id="loadWorld"><i id="loadPin"></i></div><figcaption><span id="loadWhere"></span><span id="loadAt"></span></figcaption></figure>
+  <section id="loadText"><h1 id="loadTrack"></h1><p id="loadFacts"></p>
+    <div id="loadRow"><div id="startTree" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><p id="loadmsg" role="status">Loading the circuit</p><span id="loadPct">0%</span></div></section>
+</div>
 <dialog id="menu"><div id="page"></div><p id="hint"></p></dialog>
 <script type="module" src="/src/main.js"></script>
 </body>

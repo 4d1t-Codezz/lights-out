@@ -1,7 +1,7 @@
 {
   "name": "lights-out",
   "productName": "Lights Out",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "An F1 driving sim: 2026 cars on the real circuits.",
   "private": true,
   "type": "module",
@@ -12,7 +12,8 @@
     "test": "node --test \"test/*.test.mjs\"",
     "validate": "node scripts/validate.mjs yas-marina",
     "start": "vite build && electron .",
-    "dist:win": "vite build && electron-builder --win --x64 --publish never"
+    "dist:win": "vite build && electron-builder --win --x64 --publish never",
+    "dist:mac": "vite build && electron-builder --mac --arm64 --publish never"
   },
   "devDependencies": {
     "@fontsource/titillium-web": "^5.3.1",
@@ -35,7 +36,7 @@
     "productName": "Lights Out",
     "files": [
       "dist/**/*",
-      "electron/main.cjs",
+      "electron/*",
       "package.json"
     ],
     "directories": {
@@ -54,6 +55,21 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Lights Out"
+    },
+    "electronLanguages": [
+      "en",
+      "en-US"
+    ],
+    "mac": {
+      "target": [
+        "dir"
+      ],
+      "category": "public.app-category.racing-games",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSAppleEventsUsageDescription": "Lights Out shows the song you are playing and lets you skip, pause and change the volume of your music while you race."
+      }
     }
   },
   "dependencies": {

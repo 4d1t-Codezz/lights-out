@@ -3,6 +3,17 @@ import pkg from '../../package.json';
 export const VERSION = pkg.version;
 export const NEWS = [
   {
+    version: '0.12.0', title: 'A world tour',
+    items: [
+      ['Pick your circuit on the globe', 'Turn the Earth, lit as it is right now, and choose from 23 circuits. Each card tells you its length, its history and the time there.'],
+      ['Liquid glass', 'Every menu and readout is now a pane of glass that bends and frosts the picture behind it.'],
+      ['Your music', 'Control Spotify or Apple Music from the Mac app, or play your own songs anywhere. J, K and L go back, pause and skip.'],
+      ['New light', 'Everything round the circuit casts a shadow, the camera adapts to shade and glare, and the paint shines like lacquer.'],
+      ['Austin, rebuilt', 'The real pit building, stands and tower, real people and trees, and rain that wets the road and takes away grip.'],
+      ['Sharper rivals', 'The AI keeps its pace in traffic, passes slower cars and matches its level to yours.'],
+    ],
+  },
+  {
     version: '0.11.0', title: 'Fun Mode',
     items: [
       ['Fun Mode', 'The same cars with the rules thrown out. Swap places with the leader, turn the order upside down, break the front wing off the car ahead, become a wrecking ball, fire a rocket or drop oil. Race the AI, or open a room for your friends.'],

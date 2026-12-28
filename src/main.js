@@ -37,17 +37,20 @@ import { Room, newCode, cleanCode, lastSeat, onlineReady, SEATS } from './game/n
 import { DRIVERS, TEAM_COLOR, TEAM_NAME } from './game/drivers.js';
 import { LapTimer } from './game/laps.js';
 import { PLACE, PLACES } from './world/places.js';
+import { Globe } from './world/globe.js';
+import { ATLAS } from './game/atlas.js';
+import { circuitPage } from './game/circuits.js';
+import { shape } from './game/outline.js';
+import { Loading } from './game/loading.js';
+import { MUSIC_SOURCES, createMusicPlayer } from './music/musicPlayer.js';
+import { createMusicCard } from './music/musicCard.js';
 import { Hud, clock } from './game/hud.js';
 import { TIPS } from './game/tips.js';
 import { firstDetail, Pace } from './game/detail.js';
 import { NEWS, VERSION, unseen, seen } from './game/news.js';
 
 const $ = (id) => document.getElementById(id), BASE = import.meta.env.BASE_URL, Q = new URLSearchParams(location.search);
-const step = (k, msg) => {
-  $('loadPct').textContent = Math.round(k*100)+'%';
-  $('loadTrack').textContent = PLACE.name;
-  $('loadMap').src = BASE+'tracks/'+PLACE.id+'/outline.svg';
-   $('loadbar').style.width = `${k * 100}%`; if (msg) $('loadmsg').textContent = msg; return new Promise((r) => { setTimeout(r); }); };
+const loading = new Loading(BASE), step = (k, msg) => loading.step(k, msg);
 
 // ---------- settings
 const YN = [['1', 'On'], ['0', 'Off']], nice = (t) => TEAM_NAME[t] || t;
@@ -58,7 +61,7 @@ const OPTS = {
   driver: ['Driver', DRIVERS.map((d) => [d.code, d.name])], laps: ['Laps', [3, 5, 8, 12, 20].map((n) => [String(n), String(n)])], opp: ['Opponents', [1, 5, 9, 13, 17, 21].map((n) => [String(n), String(n)])], spread: ['Gap between drivers', [['0.0005', 'Close'], ['0.0011', 'Like the real grid'], ['0.0022', 'Wide']]], adapt: ['Adjust to my pace', [['0', 'Off'], ['1', 'After each race']]], grid: ['Your grid place', [['last', 'Last'], ['mid', 'Middle'], ['pole', 'Pole']]],
   tyre: ['Start tyres', tyresFor(false).map((k) => [k, COMPOUNDS[k].name])], ghost: ['Race against', [['best', 'My best lap'], ['pole', 'Real 2026 pole'], ['off', 'Nobody']]], traffic: ['Other cars', [['0', 'None'], ['5', '5'], ['11', '11']]], power: ['Power-ups', [['0', 'Off'], ['1', 'On'], ['2', 'Fun Mode']]],
 };
-const S = { track: 'yas-marina', tc: '1', abs: '1', autoGears: '1', autoAero: '1', steer: '1', line: '1', autoPit: '1', time: 'race', weather: 'dry', sky: 1, quality: 'high', blur: '1', vol: '0.8', rumble: '1', view: 'chase', rear: '0', pillar: 'clear', help: 'mid', driver: 'NOR', laps: '5', opp: '13', level: '70', aggr: '50', slips: '30', spread: '0.0011', adapt: '1', grid: 'mid', tyre: 'S', ghost: 'best', traffic: '0', power: '0', name: '' };
+const S = { track: 'yas-marina', tc: '1', abs: '1', autoGears: '1', autoAero: '1', steer: '1', line: '1', autoPit: '1', time: 'race', weather: 'dry', sky: 1, quality: 'high', blur: '1', vol: '0.8', rumble: '1', view: 'chase', rear: '0', pillar: 'clear', help: 'mid', driver: 'NOR', laps: '5', opp: '13', level: '70', aggr: '50', slips: '30', spread: '0.0011', adapt: '1', grid: 'mid', tyre: 'S', ghost: 'best', traffic: '0', power: '0', name: '', music: 'off' };
 try { const old = JSON.parse(localStorage.getItem('lights-out-2') || '{}'); if (!old.sky || old.timeV !== 2) delete old.time; /* once: back to each circuit's real race time */ if (old.aiV !== 2) delete old.adapt; /* once: the AI's level follows the player's, until they turn that off */ Object.assign(S, old, { timeV: 2, aiV: 2 }); } catch { /* start fresh */ }
 for (const k of Object.keys(OPTS)) { if (Q.has(k)) S[k] = Q.get(k); if (!OPTS[k][1].some(([v]) => v === S[k])) S[k] = OPTS[k][1][0][0]; }
 
@@ -167,10 +170,10 @@ async function setOpt(k, v, tell) {
   if (tell) hud.note(`${OPTS[k][0]}: ${OPTS[k][1].find(([q]) => q === v)[1]}`); if (k === 'view') cams.set(v); applyOpts();
   if (k === 'weather' && ses) { hud.note('The weather changes with the next session', 4); return; } // the road, the tyres and the AI are set for this one
   if (k === 'time' || k === 'weather') { hold = true; try { await setSky(ses ? T.wet : undefined); await warm.compile(); ghost.load(); } finally { hold = false; } } /* the last picture stays up while the new lighting's shaders are built */ if (k === 'quality' || k === 'blur') resize(); if (k === 'help') Object.assign(S, HELP_SET[v]); if (k === 'tc' || k === 'abs' || k === 'steer') S.help = Object.keys(HELP_SET).find((h) => ['tc', 'abs', 'steer'].every((q) => HELP_SET[h][q] === S[q])) || ''; if (k === 'help' || k === 'tc' || k === 'abs' || k === 'steer') { save(); applyOpts(); }
-  if (k === 'driver') { room?.update({ team: seat().team, name: myName() }); if (!ses) await setTeam(seat().team); }
+  if (k === 'music') music.select(v); if (k === 'driver') { room?.update({ team: seat().team, name: myName() }); if (!ses) await setTeam(seat().team); }
 }
 const row = (k) => ({ label: OPTS[k][0], tip: TIPS[k], values: OPTS[k][1], get: () => S[k], set: (v) => setOpt(k, v) }), driverRow = () => ({ label: 'Driver', note: `${seat().name}, ${nice(seat().team)}`, go: () => menu.show('driver') }), head = (label) => ({ head: label }),
-  where = () => ({ cards: [{ label: PLACE.name, note: 'Change circuit', img: `${BASE}tracks/${PLACE.id}/outline.svg`, go: () => menu.show('track') }, { label: seat().name, note: 'Change driver', color: TEAM_COLOR[seat().team], go: () => menu.show('driver') }] }), // on every page that starts a session
+  where = () => ({ cards: [{ label: PLACE.name, note: 'Change circuit', shape: shape(BASE, PLACE.id), go: () => menu.show('track') }, { label: seat().name, note: 'Change driver', color: TEAM_COLOR[seat().team], go: () => menu.show('driver') }] }), // on every page that starts a session
   mode = (label, to, note, o) => ({ label, note, go: () => menu.show(to), ...o }), controlsPage = () => { settingsTab = 'controls'; menu.show('settings'); }, page = (label, to, note) => ({ label, note, go: () => menu.show(to) }), main = (label, fn, o = {}) => ({ label, go: fn, main: true, ...o });
 const PRESET = [['10', 'Beginner'], ['30', 'Rookie'], ['50', 'Amateur'], ['70', 'Pro'], ['88', 'Expert'], ['100', 'Champion']], levelName = (v) => PRESET.reduce((a, p) => (+v >= +p[0] - 5 ? p : a))[1], lapFor = (v) => clock(levelTime(pace, +v));
 const slide = (k, label, text, get = () => +S[k], set = (v) => { S[k] = String(v); save(); }) => ({ label, range: [0, 100], get, set, show: text }), word = (...w) => (v) => `${w[Math.min(w.length - 1, Math.floor((v / 100.01) * w.length))]}, ${v}`;
@@ -184,23 +187,10 @@ function table(rows) { const t = el('table', { className: rows.length > 16 ? 'lo
 const say = (msg) => { if (menu.open) menu.hint.textContent = msg; else hud.note(msg, 4); }; // the line under the menu while it is open
 const waiting = () => (room ? room.people.filter((p) => p.id !== room.id && p.racing && !p.done) : []); // players who are still out there
 const results = () => { const R = ses.race; return table([['', '', 'Driver', 'Team', 'Best lap', 'Time'], ...R.order.map((c, i) => [c === R.me ? 'me' : ' ', i + 1, c.name, nice(c.team), clock(c.best), gapText(c, R.order[0])])]); };
-function circuits(online = false) {
-  const top = el('header', {}, el('h1', {textContent:'Choose a circuit'}),
-    el('p', {className:'sub',textContent:online ? 'Everyone in the room moves together.' : 'Select a track to load its garages.'}));
-  const cells = Object.entries(PLACES).map(([id,p]) => ({
-    on: id === PLACE.id, focus() {},
-    make: () => el('button',{className:'circuitCard'},
-      el('small',{textContent:id === PLACE.id ? 'LOADED' : p.time.toUpperCase()}),
-      el('img',{src:BASE+'tracks/'+id+'/outline.svg',alt:''}),
-      el('b',{textContent:p.name}),el('span',{textContent:p.where})),
-    pick: () => {
-      if (id === PLACE.id) return menu.back();
-      if (online) { say(`Moving everyone to ${p.name}`); room?.move(id); }
-      else goTo(id, null, menu.stack.at(-2)); // back to the page the choice was made from
-    },
-  }));
-  return {top,grid:{cols:innerWidth<680?2:innerWidth<1000?3:5,cells},hint:'Arrows or D-pad to browse · Enter or A to load · Esc or B to go back'};
-}
+let globe = null; // the Earth, made when the circuit page is first opened
+const bestAt = (id) => { try { const g = JSON.parse(localStorage.getItem(`lights-out-ghost-${id}`)); return g ? clock(g.lap) : null; } catch { return null; } };
+const circuits = (online = false) => ({ globe: circuitPage({ globe: (globe ??= new Globe(BASE)), base: BASE, best: bestAt, back: () => menu.back(), light: (id) => TIMES[PLACES[id].time].label, sub: online ? 'Everyone in the room moves together.' : `${Object.keys(ATLAS).length} circuits. The Earth is lit as it is right now.`,
+  choose: (id) => { if (!online) return goTo(id, null, menu.stack.at(-2)); /* back to the page the choice was made from */ say(`Moving everyone to ${PLACES[id].name}`); room?.move(id); } }) });
 const link = () => { const here = /^http/.test(location.protocol), b = here ? location.origin + location.pathname + location.hash : import.meta.env.VITE_SHARE_URL || '', [a, h] = b.split('#'); return `${a}?${Q.has('tabs') ? 'tabs&' : ''}track=${PLACE.id}&room=${room.code}${h ? '#' + h : ''}`; };
 const comeBack = onlineReady() ? lastSeat() : null; let joinCode = cleanCode(comeBack?.code || Q.get('room') || ''), netMsg = '';
 const goTo = (track, code, back) => { try { localStorage.setItem('lights-out-2', JSON.stringify({ ...S, track, time: track === S.track ? S.time : 'race' })); /* a new circuit starts at the time its race is really run */ } catch { /* the address carries it too */ } const q = new URLSearchParams(location.search); for (const k of ['track', 'go', 'room', 'menu']) q.delete(k); q.set('track', track); if (back) q.set('menu', back); if (code) q.set('room', code); location.search = q; };
@@ -229,7 +219,7 @@ const pages = {
     const pad = [...(navigator.getGamepads?.() || [])].find((p) => p?.connected), tab = {
       driving: () => ['help', 'tc', 'steer', 'abs', 'autoGears', 'autoAero', 'line', 'autoPit'].map(row),
       picture: () => ['quality', 'time', 'weather', 'blur', 'view', 'rear', 'pillar'].map(row),
-      sound: () => ['vol', 'rumble'].map(row),
+      sound: () => [row('vol'), row('rumble'), { ...row('music'), after: () => menu.refresh() }, ...(S.music === 'off' ? [] : [{ label: 'Play or pause music', go: music.toggle }, { label: 'Next song', go: music.next }, { label: 'Previous song', go: music.previous }])],
       controls: () => [{ text: pad ? `${input.nameOf(pad)} connected.` : 'No controller found. Plug one in and press a button on it.' }, page('Keyboard', 'keyboard', 'See and change the keys'), page('Controller', 'gamepad', 'Test and change the buttons'), pad && pad.mapping !== 'standard' ? main('Set up my wheel', () => input.startCalibration((m) => { menu.box.querySelector('.info').textContent = m; }, () => hud.note('Wheel ready'))) : null],
     };
     return { title: 'Settings', tabs: { list: [['driving', 'Driving'], ['picture', 'Picture'], ['sound', 'Sound'], ['controls', 'Controls']], on: settingsTab, pick: (t) => { settingsTab = t; } }, rows: tab[settingsTab]() }; },
@@ -254,8 +244,13 @@ const pages = {
   moveroom: () => circuits(true),
 };
 const menu = new Menu(Object.fromEntries(Object.entries(pages).map(([k, make]) => [k, { make, leave: k === 'room' ? () => { leaveRoom(); } : k === 'driver' ? () => { setTeam(seat().team); } : null }])));
+// ---------- the player's own music: Spotify or Apple Music in the Mac app, or songs from this computer
+const music = createMusicPlayer(), musicCard = createMusicCard({ player: music, onSource: (v) => setOpt('music', v), onToast: (msg) => say(msg) });
+OPTS.music = ['Music from', [...music.available.map((k) => [k, MUSIC_SOURCES[k].label]), ['off', 'Off']]];
+const playing = () => ['ready', 'silent'].includes(music.state.status), placeMusic = () => { musicCard.moveTo(menu.open ? menu.dlg : document.body); musicCard.element.classList.toggle('driving', !menu.open); musicCard.element.hidden = !menu.open && (!hud.shown || !playing()); };
+music.select(S.music);
 menu.onRoot = () => { if (menu.page === 'room') { leaveRoom(); menu.show('home', { root: true }); } else if (ses) { if (menu.page === 'results' || menu.page === 'quali') end(); else closeMenu(); } }; menu.onMove = () => sound.start();
-function openMenu(to) { paused = input.locked = true; input.release(); hud.visible(to === 'pause'); menu.show(to, { root: true }); }
+function openMenu(to) { paused = input.locked = true; input.release(); hud.visible(false); menu.show(to, { root: true }); }
 function closeMenu() { paused = input.locked = false; input.release(); if (menu.open) menu.close(); hud.visible(true); }
 addEventListener('pointerdown', () => sound.start()); addEventListener('keydown', () => sound.start());
 input.onPad = (on, name, setup) => { hud.note(on ? `${name} connected${setup ? '. Set it up under Controls' : ''}` : `${name} disconnected`); if (!on && ses && !paused && ses.kind !== 'online') openMenu('pause'); if (menu.open && ['settings','gamepad'].includes(menu.page)) menu.refresh(); };
@@ -287,6 +282,7 @@ function duels(R) { // who passed whom, among the players
 function endPart() { const q = ses.opt.q; q.close(); q.reached = q.seg; ses.over = 0; openMenu('quali'); }
 $('mirrorToggle').onclick = e => { act('rear'); e.currentTarget.blur(); };
 function act(a) {
+  const song = { songPlay: music.toggle, songNext: music.next, songBack: music.previous }[a]; if (song) return S.music === 'off' ? hud.note('Choose your music in the menu first', 2) : song();
   if (a === 'mute') { sound.muted = !sound.muted; return hud.note(sound.muted ? 'Sound off' : 'Sound on'); } if (a === 'menu') return paused ? closeMenu() : openMenu('pause'); if (paused || !ses) return; const c = me(), k = c.car;
   if (a === 'use' || (a === 'up' && k.assists.autoGears && ses.race.power?.items)) { ses.race.power?.use(c); return; } if (a.startsWith('say')) { if (ses.kind !== 'online' || ses.t - (ses.said || -9) < 1.2) return; ses.said = ses.t; const m = +a[3]; room?.tell({ k: 'say', m }); return hud.news({ name: 'You', team: c.team }, SAY[m], true); }
   if (a === 'up' || a === 'down') ctl[a] = !k.assists.autoGears; else if (a === 'aero') ctl.aero = !ctl.aero; else if (a === 'hud') hud.toggle(); else if (a === 'camera') { const n = cams.next(); setOpt('view', cams.mode); hud.note(n, 1); }
@@ -360,6 +356,7 @@ function hotAir(cars) { // the exhausts of the nearest running cars
   return l.map(([c], i) => { const h = hot[i], k = c.car; h.p.set(-3.1, 0.9, 0).applyQuaternion(c.model.quaternion).add(c.model.position); h.size = 0.55 + 0.25 * Math.min(1, k.throttle ?? 1); return h; });
 }
 function draw(dt) {
+  if (menu.open && menu.move && globe) { const page = menu.globe, was = renderer.toneMappingExposure; globe.update(dt, page.shift()); page.frame(); renderer.toneMappingExposure = 1; lens.still(globe.scene, globe.camera, dt, 0.12); renderer.toneMappingExposure = was; return; }
   pose(dt); look(dt); const p = model.position, lit = ses ? ses.race.lights : 0, cars = ses ? ses.race.cars : [], run = frozen() ? 0 : dt; wheelSpin.value = ses ? Math.min(1, car().speed / 35) : 0; sky.follow(p, camera); sky.layShade(pool.map((q) => q.model).filter(Boolean)); sky.shelter(T.inTunnel(car().lapS) ? 1 : 0, dt); circuit.flood.uNight.value = sky.night; circuit.lampGlow.emissiveIntensity = 5 * sky.night; circuit.masts.visible = !!PLACE.masts || sky.night > 0; lens.strength = sky.bloom; lens.air = sky.air; lens.key = sky.key; const R = ses?.race, live = R && R.state === 'race'; circuit.panels.update(time, live && R.t > 15 ? cars.filter((c) => !c.out && !c.car.inPit && c.finish == null && c.car.speed < 14).map((c) => c.car.lapS) : [], live && !R.open && R.t < 8); circuit.startLights?.forEach((m, i) => { m.emissiveIntensity = i < lit ? 7 : 0; });
   boosts.update(run, time, cars, ses ? me() : null, !!ses && inCar(cams.mode) && !cams.behind && me().finish == null, sky.night); if (ses?.kind === 'online') nameTags(cars); fx.update(run, cars, sky.night, camera, wet.on); pits.garaged = !!ses && ses.kind !== 'race' && ses.kind !== 'online'; pits.update(run, time, sky.night, cars, me(), camera); const zoom = Math.min(1, Math.tan((camera.fov * Math.PI) / 360) / 0.45); around.update(time, sky.night, camera.position, p, zoom); wild?.update(time, camera, p, zoom); if (aid.visible) aid.userData.update(car().lapS, car().speed); const on = !!ses && (inCar(cams.mode) || cams.mode === 'tcam'), in_ = on && inCar(cams.mode) && !cams.behind && ses.race.state !== 'grid' && me().finish == null; cockpit.attach(model); model.userData.driver.visible = !in_; cockpit.clear(in_ && S.pillar !== 'solid'); lens.visor = in_ && cams.mode === 'helmet'; cockpit.update(dt, on, car(), laps, ses?.race.open ? ghost.delta(car(), laps.time) : null, [aid, ...(ghostModel ? [ghostModel] : [])]); lens.heat = wet.on ? [] : hotAir(cars); wet.before(run, camera, model, lens.w, lens.h, [aid, fx.marks.m, ...(wild?.unseen ?? [])], sky.night, T.inTunnel(car().lapS)); lens.render(run); wet.after();
   const label = binding(input,'rear') + (S.rear === '1' ? ' · Hide mirror' : ' · Show mirror');
@@ -375,17 +372,17 @@ try { // a hidden tab gets no frames: in an online race a small timer keeps this
   const beat = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 50)'], { type: 'text/javascript' }))); beat.onmessage = () => { if (document.visibilityState === 'visible' || ses?.kind !== 'online' || starting || !last) return; const now = performance.now(); if (now - last < 40) return; const real = (now - last) / 1000; last = now; time += real; input.release(); catchUp(real); };
 } catch { /* no workers: the race waits while the tab is hidden */ }
 function frame(now) {
-  requestAnimationFrame(frame); if (!last) { last = now; return; } const real = (now - last) / 1000, dt = Math.min(0.05, real); last = now; time += dt; if (ses?.kind === 'online') catchUp(real); else simulate(dt); if (!hold) { warm.step(ses ? 2 : 5); draw(dt); } noise(dt); if (ses) hud.race(ses.race, me(), ses.kind === 'quali' ? ses.opt.q : null); hud.update(dt, car(), laps, fps, ses?.race.open ? ghost : null);
+  requestAnimationFrame(frame); if (!last) { last = now; return; } const real = (now - last) / 1000, dt = Math.min(0.05, real); last = now; time += dt; if (ses?.kind === 'online') catchUp(real); else simulate(dt); placeMusic(); if (!hold) { warm.step(ses ? 2 : 5); draw(dt); } noise(dt); if (ses) hud.race(ses.race, me(), ses.kind === 'quali' ? ses.opt.q : null); hud.update(dt, car(), laps, fps, ses?.race.open ? ghost : null);
   frames++; since += real; if (since < 0.5) return; fps = Math.round(frames / since); frames = since = 0;
   if (document.visibilityState !== 'visible' || Q.has('shot') || starting || hold || now < calm) return; // calm: the first seconds of a session are busy, so not judged
   if (!sharpness.feed(fps, (S.quality === 'high' || autoFast) && !!ses && !paused)) return;
   if (sharpness.fast !== autoFast) { autoFast = sharpness.fast; S.quality = autoFast ? 'fast' : 'high'; if (autoFast) hud.note('Graphics on Fast for now, to keep the game smooth', 4); }
   resize();
 }
-window.LO = { setSky, T, C, lane, cams, camera, scene, renderer, lens, sky, hud, input, draw, setOpt, begin, end, menu, sound, ghost, pits, fx, boosts, act, joinRoom, startOnline, openMenu, closeMenu, S, get car() { return car(); }, get model() { return model; }, get laps() { return laps; }, get ses() { return ses; }, get room() { return room; }, get paused() { return paused; }, get fps() { return fps; }, get detail() { return sharpness.detail; } };
+window.LO = { setSky, T, C, lane, cams, camera, scene, renderer, lens, sky, hud, input, draw, setOpt, begin, end, menu, sound, ghost, pits, fx, boosts, act, joinRoom, startOnline, openMenu, closeMenu, S, get car() { return car(); }, get model() { return model; }, get laps() { return laps; }, get ses() { return ses; }, get room() { return room; }, get paused() { return paused; }, get fps() { return fps; }, get globe() { return globe; }, get detail() { return sharpness.detail; } };
 await step(0.9, 'Warming up'); $('hud').hidden = false; applyOpts(); await Promise.all([warm.compile(), arrived()]); warm.all(); await step(1, 'Ready'); openMenu('home');
 if (Q.get('go') || Q.has('shot')) await begin(Q.get('go') || 'practice'); else if (comeBack) joinRoom(comeBack.code, { seat: comeBack }); else if (joinCode && onlineReady()) menu.show('online'); else if (unseen() || Q.has('news')) menu.show('news'); else if (STARTS.includes(Q.get('menu'))) menu.show(Q.get('menu')); // a new circuit was chosen on that page
-draw(0.016); $('load').remove(); requestAnimationFrame(frame);
+draw(0.016); loading.finish(Q.has('shot')); requestAnimationFrame(frame);
 // While the menu is up: the other teams' cars and the ghost are loaded and sent to the graphics card a little at a time, so a race starts at once
 (async () => { const rest = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 600 }) : setTimeout(r, 200))); for (const team of TEAMS) { await rest(); if (ses || starting) break; const m = await Promise.all([0, 1, 2].map(() => getModel(team, true))); m.forEach(freeModel); warm.add(); } /* three of each: two race, one waits in a garage */ if (!ses) await ghostShape(); warm.add(); await fullPictures(); })().catch(() => {});
 const readyCrew = () => { if (crewFor === myTeam) return; crewFor = myTeam; warm.add(pits.ready(myTeam)); }; readyCrew();
