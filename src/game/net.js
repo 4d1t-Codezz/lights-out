@@ -101,7 +101,7 @@ export class Room {
     else if (from !== this.host) return; else if (type === 'cfg') { Object.assign(this.cfg, d); this.on.config?.(); } else if (type === 'move') { if (d.moves > this.info.moves && !this.moving) this.goes(d.place, d.moves); }
   }
   // host: tell everyone the grid, more than once in case a message is lost. Returns the same message the others receive.
-  start(grid) { const G = this.cfg, d = { at: this.now() + 7, grid, laps: G.laps, contact: G.contact, power: G.power, catchUp: G.catchUp, hold: 0.6 + Math.random() * 2.2, seed: 1 + Math.floor(Math.random() * 1e6) }; this.begun = d.seed; this.sent = d; for (const ms of [0, 600, 1500, 3000]) setTimeout(() => { if (this.begun === d.seed) this.t.send('start', d); }, ms); return d; }
+  start(grid, wet) { const G = this.cfg, d = { at: this.now() + 7, grid, wet: wet ? 1 : 0, laps: G.laps, contact: G.contact, power: G.power, catchUp: G.catchUp, hold: 0.6 + Math.random() * 2.2, seed: 1 + Math.floor(Math.random() * 1e6) }; this.begun = d.seed; this.sent = d; for (const ms of [0, 600, 1500, 3000]) setTimeout(() => { if (this.begun === d.seed) this.t.send('start', d); }, ms); return d; }
   attach(race, seed = 0) { if (!race && !this.race) return; const was = this.seed; this.race = race; this.seed = seed; this.acc = 0; this.out = []; this.gone.clear(); this.update(race ? { racing: seed, done: 0, left: 0 } : { racing: 0, left: was }); }
   done() { if (!this.info.done) this.update({ done: this.seed }); }
   score(points, win) { this.update({ pts: this.info.pts + points, wins: this.info.wins + (win ? 1 : 0) }); }

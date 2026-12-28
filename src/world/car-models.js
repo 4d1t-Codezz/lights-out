@@ -161,13 +161,13 @@ export function compoundLook(m, compound) {
     set = { source };
     wheelMaterials.set(source, set);
     for (const [key, spec] of Object.entries(COMPOUNDS)) {
-      set[key] = wheelLook(source, /tread|tyre|tire|sidewall/i.test(source.name), spec.color);
+      set[key] = wheelLook(source, /tread|tyre|tire|sidewall/i.test(source.name), spec);
       wheelMaterials.set(set[key], set);
     }
   }
   return set[compound];
 }
-function wheelLook(m, tyre, color) {
+function wheelLook(m, tyre, { color, rain }) {
   m = m.clone(); m.userData.wheel = m.userData.sharp = true; /* a clone loses the mark that keeps cars out of the motion blur (post.js): it is written below */ if (tyre) { m.roughness = 0.82; m.metalness = 0; }
   return patch(m, tyre ? 'tyre' : 'hub', { uniforms: { uSpin: wheelSpin, uCompound: { value: new THREE.Color(color) } }, vertHead: 'varying vec3 vWh, vWn;', vert: { begin_vertex: '@\nvWh = position; vWn = normal;' }, fragHead: `varying vec3 vWh, vWn; uniform float uSpin; uniform vec3 uCompound; ${NOISE}`,
     frag: { map_fragment: `
@@ -180,7 +180,12 @@ function wheelLook(m, tyre, color) {
       #endif
       ${tyre ? `float tread = smoothstep(0.75, 0.93, abs(normalize(vWn.xy + 1e-5).x * vWn.x + normalize(vWn.xy + 1e-5).y * vWn.y)) * step(0.3, length(vWh.xy)), ang = atan(vWh.y, vWh.x);
       float still = 1.0 - uSpin, fine = mix(0.5, nNoise(vec2(ang * 90.0, vWh.z * 260.0)), still), band = mix(0.5, nNoise(vec2(ang * 5.0, vWh.z * 14.0)), still); // turning, the grain runs together into one even grey, not into rings
-      vec3 rub = vec3(0.034, 0.033, 0.033) * (0.85 + 0.4 * fine + 0.3 * band); diffuseColor.rgb = mix(max(diffuseColor.rgb, vec3(0.018)), rub, tread);` : ''}
+      vec3 rub = vec3(0.034, 0.033, 0.033) * (0.85 + 0.4 * fine + 0.3 * band); ${rain ? `
+      { // grooves that pump water: two round the tyre and slanted ones across it, which run together into grey as it turns
+        float z = abs(vWh.z), step_ = fract((ang * 2.86 + z * 3.4) * 2.0) - 0.5, aaR = fwidth(z) + 1e-4, aaS = clamp(fwidth(ang) * 5.72, 0.001, 0.5), slant = smoothstep(0.075 + aaS, 0.075 - aaS, abs(step_)) * smoothstep(0.012, 0.022, z), ring_ = smoothstep(0.006 + aaR, 0.006 - aaR, abs(z - 0.045));
+        rub *= 1.0 - 0.8 * max(ring_, mix(slant, 0.16, smoothstep(0.1, 0.5, uSpin)));
+      }` : ''}
+      diffuseColor.rgb = mix(max(diffuseColor.rgb, vec3(0.018)), rub, tread);` : ''}
       // Desaturate baked lettering and print a stripe on both actual sidewalls.
       float radius = length(vWh.xy);
       if (radius <= 0.225) {

@@ -1,7 +1,10 @@
 // Ghost laps: the player's best lap (kept between sessions) and the real pole lap from OpenF1 timing. Also the live time difference.
 const DT = 0.05;
 export class Ghost {
-  constructor(T, pole) { this.T = T; this.key = `lights-out-ghost-${T.id}`; this.rec = null; this.kind = 'best'; this.best = null; this.pole = pole; try { this.best = JSON.parse(localStorage.getItem(this.key)); } catch { /* none yet */ } }
+  constructor(T, pole) { this.T = T; this.rec = null; this.kind = 'best'; this.pole = pole; this.load(); }
+  get key() { return `lights-out-ghost-${this.T.id}${this.T.wet ? '-wet' : ''}`; } // a lap in the rain is a record of its own
+  load() { this.best = null; try { this.best = JSON.parse(localStorage.getItem(this.key)); } catch { /* none yet */ } }
+  forget() { this.best = null; try { localStorage.removeItem(this.key); } catch { /* private mode */ } }
   get ref() { return this.kind === 'pole' ? this.pole : this.kind === 'best' ? this.best : null; }
   get refTime() { return this.ref?.lap ?? null; }
   begin() { this.rec = { p: [], at: [], lap: null }; }

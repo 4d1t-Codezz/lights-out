@@ -5,12 +5,12 @@ export const CAMERAS = [['chase', 'Chase'], ['tcam', 'T-cam'], ['nose', 'Nose'],
 export const inCar = (mode) => mode === 'cockpit' || mode === 'helmet'; // looking out from the driver's seat
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-// TV cameras: one every 180 m or so, just behind the barrier on the outside of the bend, 5 to 9 m up.
+// TV cameras: one every 180 m or so on the outside of the bend, 5 to 9 m up on an arm that reaches over the barrier, so neither posts nor wires stand in the picture.
 function trackside(T, lane, bridges = []) {
   const out = [], o = {}, low = (s) => bridges.some((b) => Math.abs(((s - b.s + T.length * 1.5) % T.length) - T.length / 2) < 120); /* near a footbridge the camera stands below its deck, or it would see only the bridge */
   for (let s = 60; s < T.length - 60; s += 180) {
     const i = Math.round(s / T.step) % T.n; let k = 0; for (let q = -20; q <= 20; q++) k += T.k[(i + q + T.n) % T.n]; const side = k > 0 ? -1 : 1; let d = (side > 0 ? T.wl : T.wr)[i]; for (; d < 34; d += 0.5) { const p = T.posAt(s, side * d); T.wall(p.x, p.y, o, { i, s }); if (o.d < 0.3) break; }
-    const inside = T.onDeck(s) || T.inTunnel(s, 6), p = T.posAt(s, side * (d + (inside ? -0.4 : 0.6))); /* in a tunnel or at a bridge it stands on the road's side of the wall */ out.push({ s, p: new THREE.Vector3(p.x, p.z + (inside || low(s) ? 3 : 4.6 + ((out.length * 7) % 5)), -p.y) });
+    const inside = T.onDeck(s) || T.inTunnel(s, 6), p = T.posAt(s, side * Math.max(d - 1.1, (side > 0 ? T.wl : T.wr)[i] + 0.4)); out.push({ s, p: new THREE.Vector3(p.x, p.z + (inside || low(s) ? 3 : 4.6 + ((out.length * 7) % 5)), -p.y) });
   } return out;
 }
 export class Cameras {

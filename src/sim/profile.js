@@ -4,7 +4,7 @@ import { ICE_KW } from './car.js'; import { LINE_REACH } from './track.js';
 const G = 9.81, TY = P.tyre;
 export const inMode = (T, i) => { const s = i * T.step; for (const [a, b] of T.modes) if (a <= b ? s >= a && s <= b : s >= a || s <= b) return true; return false; };
 let wing = [1, 1], grip = 1, most = () => 350; // [downforce, drag] of this circuit's wings, how much grip its surface gives, and most(i, kmh) the electric power its rules allow, set on entry below
-const enter = (T, quali) => { wing = T.wing || [1, 1]; grip = T.grip || 1; most = (i, kmh) => ersMost(T, i * T.step, kmh, { quali }); };
+const enter = (T, quali) => { wing = T.wing || [1, 1]; grip = T.hold; most = (i, kmh) => ersMost(T, i * T.step, kmh, { quali }); };
 export function aeroAt(v, open) { const A = open ? P.aero.straight : P.aero.corner, q = 0.5 * P.aero.rho * v * v; return { down: q * A.cla * wing[0], drag: q * A.cda * wing[1], fs: open ? P.aero.frontShareStraight : P.aero.frontShare }; }
 // best sideways acceleration at speed v: whichever axle gives up first. bank: how steeply the road leans into the bend (negative: away from it), k: how tight the bend is
 export function latLimit(v, kz, m, scale = 1, bank = 0, k = 0) {
@@ -105,3 +105,5 @@ export function planDeployment(T, { log = null, drawdown = 0, quali = false, unt
   } if (cost(now) < best.cost) best = keep(); back(); }
   now.p = speedProfile(T, { plan: now.plan, quali, corner }); if (log) log(`${quali ? 'qualifying' : 'race'} deployment plan: lap ${now.p.t.toFixed(2)} s, spends ${now.e.used.toFixed(2)} MJ, recovers ${now.e.won.toFixed(2)} MJ, lowest ${now.e.low.toFixed(2)}, ends ${now.e.end.toFixed(2)}`); return { plan: now.plan, prof: now.p, E: now.e, runs };
 }
+// How much longer a lap takes on this circuit in the rain than in the dry.
+export function wetPace(T) { const was = T.wet, t = [true, false].map((wet) => { T.wet = wet; return speedProfile(T, { plan: T.planQ, corner: T.corner || null, quali: true, brief: true }).t; }); T.wet = was; return t[0] / t[1]; }

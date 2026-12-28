@@ -1,11 +1,13 @@
 // The track as the physics sees it: nearest station, height, surface under a point and distance to the barriers.
 // Every lookup takes the caller's last station, so a circuit that crosses over itself stays unambiguous.
-import { SURFACE, SURFACE_BY_ID } from './params.js';
+import { SURFACE, SURFACE_BY_ID, WET_GRIP } from './params.js';
 export const DECK = { reach: 36, gap: 1.9 }; // m: how far each way along the lap a bridge's own walls run (the sharper the crossing, the later the bank meets the road: 30 at 45 degrees), and how far outside the edge of the road they stand
 export const BANKED = 4; // m: how far beyond the edge of the road a banked corner's slope carries on before the ground is level again
 export const LINE_REACH = 5; // stations each side of a change in the line whose curvature changes with it
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export class Track {
+  wet = false; // rain on the road
+  get hold() { return this.grip * (this.wet ? WET_GRIP : 1); } // grip of the road as it is now
   constructor(j, ground) {
     Object.assign(this, { id: j.id, name: j.name, event: j.event, n: j.n, step: j.step, length: j.length, startS: j.startS, slot: j.slot, sectors: j.sectors, gantries: j.gantries, modes: j.modes, walls: j.walls, wing: j.wing || [1, 1], grip: j.grip || 1, ers: j.ers || null, decks: (j.crossings || []).flat(), tunnels: j.tunnels || [], meta: j }); /* decks: where the circuit crosses itself, both the lower and the upper road; tunnels: [from, to, open side: 1 left, -1 right, 0 none]; grip: how much the surface gives against an average circuit */
     for (const k of ['x', 'y', 'z', 'wl', 'wr', 'kerbL', 'kerbR', 'line']) this[k] = Float64Array.from(j[k]);

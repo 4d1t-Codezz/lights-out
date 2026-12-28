@@ -121,7 +121,7 @@ export function racePlan(T, opt) {
   prof.lanes = [-3.5, 0, 3.5].map((d) => { const L = Object.create(T); L.rl = null; L.line = new Float64Array(n).fill(d); L.buildLine(); return speedProfile(L, { ...opt, corner: null, scale: opt.scale * 0.985 }); }); return prof;
 }
 const plans = new Map(); // one speed plan per skill level, worked out when somebody of that skill first drives
-const planFor = (T, fuel, flying, k) => { const key = `${T.id} ${Math.round(fuel / 4)} ${k} ${flying}`; if (!plans.has(key)) plans.set(key, racePlan(T, { plan: flying ? T.planQ : T.plan, quali: flying, scale: LEVELS[k], brakeScale: BRAKE(LEVELS[k]), corner: T.corner || null, fuel })); return plans.get(key); };
+const planFor = (T, fuel, flying, k) => { const key = `${T.id} ${Math.round(fuel / 4)} ${k} ${flying} ${T.wet}`; if (!plans.has(key)) plans.set(key, racePlan(T, { plan: flying ? T.planQ : T.plan, quali: flying, scale: LEVELS[k], brakeScale: BRAKE(LEVELS[k]), corner: T.corner || null, fuel })); return plans.get(key); };
 const bankFor = (T, fuel, flying) => new Proxy([], { get: (_, k) => planFor(T, fuel, flying, +k) });
 export const GRID_GAP = 8, FRONT_TYRE = P.wheelbase * (1 - P.frontWeight) + P.wheelRadius; // m from the car's middle to the front edge of its front tyres
 // Where a car stands for the k-th grid place: its front tyres just behind the line of its box, the nose out over it
@@ -133,9 +133,9 @@ export class Race {
     this.T = T; this.lane = lane; this.laps = open ? Infinity : laps; this.open = open; this.fuel0 = fuel ?? Math.min(100, 4 + laps * 1.6); this.rnd = seeded(seed * 7919 + 13); this.t = 0; this.state = 'grid'; this.lights = 0; this.lightT = 0; this.hold = 0.6 + this.rnd() * 2.2; this.events = []; this.seed = seed;
     const bank = (this.bank = bankFor(T, this.fuel0, flying)), boxOf = (team) => Math.max(0, lane.teams.indexOf(team));
     this.cars = entries.map((e, k) => {
-      const car = new Car(T, { deployMap: flying ? T.planQ : T.plan, quali: flying }); car.lane = lane; car.fuel = this.fuel0; car.wearScale = wear; const spot = gridSpot(T, k); if (start && e.human) car.reset(start.s, start.d, start.v); else car.reset(spot.s, spot.d, 0); car.fuel = this.fuel0; fitTyres(car, e.tyre ? e.tyre : e.human ? 'S' : this.rnd() < 0.5 ? 'S' : 'M');
+      const car = new Car(T, { deployMap: flying ? T.planQ : T.plan, quali: flying }); car.lane = lane; car.fuel = this.fuel0; car.wearScale = wear; const spot = gridSpot(T, k); if (start && e.human) car.reset(start.s, start.d, start.v); else car.reset(spot.s, spot.d, 0); car.fuel = this.fuel0; const dry = e.tyre || (e.human || this.rnd() < 0.5 ? 'S' : 'M'); fitTyres(car, T.wet ? 'I' : dry);
       const c = { ...e, i: k, car, prog: car.loc.s > T.length / 2 ? car.loc.s - T.length : car.loc.s, last: car.lapS, lap: 0, best: null, lapStart: 0, times: [], pos: k + 1, box: boxOf(e.team), stops: 0, penalty: 0, finish: null, out: false, gap: 0 };
-      if (!e.human && !e.remote) { Object.assign(car.assists, AIDS); c.ai = new Racer(T, bank, e.skill ?? 0.96, this.rnd, e); const b = c.ai; b.off = car.loc.d - T.line[car.loc.i]; b.want = car.loc.d; if (strategy && laps >= 4) c.stopLap = Math.max(1, Math.min(laps - 2, Math.round(laps * (0.35 + this.rnd() * 0.3)))); }
+      if (!e.human && !e.remote) { Object.assign(car.assists, AIDS); c.ai = new Racer(T, bank, e.skill ?? 0.96, this.rnd, e); const b = c.ai; b.off = car.loc.d - T.line[car.loc.i]; b.want = car.loc.d; if (strategy && laps >= 4 && !T.wet /* one set of intermediates lasts */) c.stopLap = Math.max(1, Math.min(laps - 2, Math.round(laps * (0.35 + this.rnd() * 0.3)))); }
       return c;
     });
     this.me = this.cars.find((c) => c.human) || null; this.order = [...this.cars]; if (open) this.state = 'race'; this.power = power || catchUp ? new PowerUps(this, { items: power, catchUp: !!catchUp }) : null;
@@ -191,7 +191,7 @@ export class Race {
   pits(c, dt) {
     const car = c.car, lane = this.lane, s = car.lapS;
     if (c.human && c.auto && c.wantPit && !c.visit && s > lane.ms[0] - 4 && s < lane.ms[lane.enter] - 40 && !car.wrecked) { c.visit = new PitVisit(lane, car, c.box, c.nextTyre || 'M', this.rnd); c.wantPit = false; this.emit('pitin', { c }); }
-    if (c.ai && !c.visit && c.finish == null && (c.stopLap === c.lap || car.damage > 0.35) && s > lane.ms[0] - 4 && s < lane.ms[lane.enter] - 30 && c.lap < this.laps) { c.visit = new PitVisit(lane, car, c.box, car.compound === 'S' ? 'M' : this.rnd() < 0.5 ? 'S' : 'H', this.rnd); c.stopLap = -1; }
+    if (c.ai && !c.visit && c.finish == null && (c.stopLap === c.lap || car.damage > 0.35) && s > lane.ms[0] - 4 && s < lane.ms[lane.enter] - 30 && c.lap < this.laps) { c.visit = new PitVisit(lane, car, c.box, this.T.wet ? 'I' : car.compound === 'S' ? 'M' : this.rnd() < 0.5 ? 'S' : 'H', this.rnd); c.stopLap = -1; }
     if (!c.visit && car.inPit) { c.visit = new PitVisit(lane, car, c.box, c.nextTyre || 'M', this.rnd); this.emit('pitin', { c }); } if (!c.visit) return;
     const e = c.visit.update(dt); if (c.human && !c.auto && car.inPit && c.visit.phase !== 'stop') { const z = car.loc.s > lane.limit[0] + 3 && car.loc.s < lane.limit[1]; if (z && car.speed > lane.vmax + 1.5 && !c.visit.fined) { c.visit.fined = true; c.penalty += 5; this.emit('speeding', { c }); } }
     if (e === 'go') { c.stops++; this.emit('pitgo', { c, time: c.visit.service }); } else if (e) this.emit('fitted', { c });

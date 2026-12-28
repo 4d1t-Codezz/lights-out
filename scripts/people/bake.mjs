@@ -12,9 +12,9 @@ await p.goto('http://bake.test/');
 const files = who.map((d) => ({ fbx: `/${d}/Export/${fs.readdirSync(`${src}/${d}/Export`).find((f) => f.endsWith('.fbx'))}`, tex: Object.fromEntries(['body', 'head', 'opacity'].map((k) => [k, fs.readdirSync(`${src}/${d}/Textures`).find((f) => f.includes(`_${k}_color`))]).filter(([, f]) => f).map(([k, f]) => [k, `/${d}/Textures/${f}`])) }));
 const [colour, normal] = await p.evaluate(async (files) => {
   const THREE = await import('three'), { FBXLoader } = await import('three/addons/loaders/FBXLoader.js'), { TGALoader } = await import('three/addons/loaders/TGALoader.js');
-  const CW = 96, CH = 128, COLS = 42, VIEWS = [-90, -60, -30, 0, 30, 60, 90, 180], POSES = ['lap', 'clap', 'cheer', 'phone', 'stand'], SS = 4, total = files.length * POSES.length * VIEWS.length, W = COLS * CW, H = Math.ceil(total / COLS) * CH;
+  const CW = 96, CH = 128, FINE = 1.5 /* the colour sheet is this much finer than the shape sheet */, COLS = 42, VIEWS = [-90, -60, -30, 0, 30, 60, 90, 180], POSES = ['lap', 'clap', 'cheer', 'phone', 'stand'], SS = 4, total = files.length * POSES.length * VIEWS.length, W = COLS * CW, H = Math.ceil(total / COLS) * CH;
   const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true, premultipliedAlpha: false }); r.setSize(CW * SS, CH * SS); r.setClearColor(0, 0); r.outputColorSpace = THREE.LinearSRGBColorSpace;
-  const sheet = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; }, A = sheet(), N = sheet(), ga = A.getContext('2d'), gn = N.getContext('2d'), cam = new THREE.OrthographicCamera(), V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const sheet = (k) => { const c = document.createElement('canvas'); c.width = W * k; c.height = H * k; return c; }, A = sheet(FINE), N = sheet(1), ga = A.getContext('2d'), gn = N.getContext('2d'), cam = new THREE.OrthographicCamera(), V = (x, y, z) => new THREE.Vector3(x, y, z);
   // points a bone's child in a direction given in the world: x to the person's left, y up, z the way they face
   const aim = (B, a, c, d) => { const o = B(a), k = B(c); if (!o || !k) return; o.updateWorldMatrix(true, true); const from = k.getWorldPosition(V()).sub(o.getWorldPosition(V())).normalize(), dq = new THREE.Quaternion().setFromUnitVectors(from, d.normalize()), w = o.getWorldQuaternion(new THREE.Quaternion()), pq = o.parent.getWorldQuaternion(new THREE.Quaternion()); o.quaternion.copy(pq.invert().multiply(dq.multiply(w))); o.updateWorldMatrix(false, true); };
   const ARMS = { lap: [[0.28, -0.9, 0.25], [-0.3, -0.3, 0.9]], clap: [[0.4, -0.72, 0.5], [-0.42, 0.42, 0.75]], cheer: [[0.62, 0.7, 0.15], [-0.05, 1, 0.12]], phone: [[0.32, -0.35, 0.85], [-0.42, 0.85, 0.25]], stand: [[0.16, -1, 0.02], [0.05, -1, 0.22]] };
@@ -41,18 +41,18 @@ const [colour, normal] = await p.evaluate(async (files) => {
       Object.assign(cam, { left: -wide / 2, right: wide / 2, bottom: 0, top: tall, near: -5, far: 5 }); cam.position.set(0, base, 0); cam.updateProjectionMatrix(); const zc = sit ? hip.z + 0.16 : hip.z; obj.position.x -= hip.x; obj.position.z -= zc;
       for (let v = 0; v < VIEWS.length; v++) {
         turn.rotation.y = THREE.MathUtils.degToRad(-VIEWS[v]); const cell = (w * POSES.length + q) * VIEWS.length + v, X = (cell % COLS) * CW, Y = Math.floor(cell / COLS) * CH;
-        for (const [mode, g] of [[0, ga], [1, gn]]) { for (const m of mats) m.uniforms.uMode.value = mode; r.render(scene, cam); g.imageSmoothingQuality = 'high'; g.drawImage(r.domElement, X, Y, CW, CH); }
+        for (const [mode, g, k] of [[0, ga, FINE], [1, gn, 1]]) { for (const m of mats) m.uniforms.uMode.value = mode; r.render(scene, cam); g.imageSmoothingQuality = 'high'; g.drawImage(r.domElement, X * k, Y * k, CW * k, CH * k); }
       }
       obj.position.x += hip.x; obj.position.z += zc;
     }
     obj.traverse((o) => o.geometry?.dispose()); for (const t of Object.values(T)) t.dispose();
   }
   // carries the colours at an outline a little way out, so small copies of the picture don't get dark edges
-  for (const [g, empty] of [[ga, null], [gn, [128, 128, 0]]]) { const im = g.getImageData(0, 0, W, H), d = im.data; let on = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) on[i] = d[i * 4 + 3] > 100 ? 1 : 0;
+  for (const [g, empty] of [[ga, null], [gn, [128, 128, 0]]]) { const { width: W, height: H } = g.canvas, im = g.getImageData(0, 0, W, H), d = im.data; let on = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) on[i] = d[i * 4 + 3] > 100 ? 1 : 0;
     for (let pass = 0; pass < 10; pass++) { const nx = on.slice(); for (let i = W; i < W * (H - 1); i++) { if (on[i]) continue; let n = 0, a = 0, b = 0, c = 0; for (const o of [-1, 1, -W, W]) if (on[i + o]) { n++; a += d[(i + o) * 4]; b += d[(i + o) * 4 + 1]; c += d[(i + o) * 4 + 2]; } if (n) { d[i * 4] = a / n; d[i * 4 + 1] = b / n; d[i * 4 + 2] = c / n; if (d[i * 4 + 3] < 1) d[i * 4 + 3] = 1; nx[i] = 1; } } on = nx; }
     if (empty) for (let i = 0; i < W * H; i++) { d[i * 4 + 3] = 255; if (!on[i]) { d[i * 4] = empty[0]; d[i * 4 + 1] = empty[1]; d[i * 4 + 2] = 0; } } else for (let i = 0; i < W * H; i++) if (!on[i]) { d[i * 4] = 70; d[i * 4 + 1] = 62; d[i * 4 + 2] = 56; d[i * 4 + 3] = 1; } g.putImageData(im, 0, 0); }
   console.log('sheet', W, H); return [A.toDataURL('image/webp', 0.9), N.toDataURL('image/webp', 0.86)];
 }, files);
 const out = (u, f) => fs.writeFileSync(f, Buffer.from(u.split(',')[1], 'base64')); out(colour, `${root}/public/tex/people.webp`); out(normal, `${root}/public/tex/people_n.webp`);
-if (preview) { const u = await p.evaluate(async (u) => { const i = new Image(); i.src = u; await i.decode(); const c = document.createElement('canvas'); c.width = 16 * 96; c.height = 10 * 128; const g = c.getContext('2d'); g.fillStyle = '#8a97a5'; g.fillRect(0, 0, c.width, c.height); for (let k = 0; k < 160; k++) { const cell = k * 4 % 640 + (k * 4 >= 640 ? 1 : 0) + (k % 4); g.drawImage(i, (cell % 42) * 96, Math.floor(cell / 42) * 128, 96, 128, (k % 16) * 96, Math.floor(k / 16) * 128, 96, 128); } return c.toDataURL('image/jpeg', 0.92); }, colour); out(u, preview); }
+if (preview) { const u = await p.evaluate(async (u) => { const i = new Image(); i.src = u; await i.decode(); const c = document.createElement('canvas'); c.width = 16 * 96; c.height = 10 * 128; const g = c.getContext('2d'); g.fillStyle = '#8a97a5'; g.fillRect(0, 0, c.width, c.height); for (let k = 0; k < 160; k++) { const cell = k * 4 % 640 + (k * 4 >= 640 ? 1 : 0) + (k % 4); g.drawImage(i, (cell % 42) * 144, Math.floor(cell / 42) * 192, 144, 192, (k % 16) * 96, Math.floor(k / 16) * 128, 96, 128); } return c.toDataURL('image/jpeg', 0.92); }, colour); out(u, preview); }
 await b.close();

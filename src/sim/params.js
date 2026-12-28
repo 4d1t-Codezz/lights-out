@@ -59,11 +59,13 @@ export function fading(T, quali = false) {
   const e = T.ers || USUAL, zones = (k) => [...(e[k] || []), ...((quali && e[`${k}Q`]) || [])], drop = zones('drop'), slow = e.slow || [];
   return { rate: e.fade || 100, again: zones('again'), free: (s, kmh) => !e.drop || within(drop, s) || kmh < 210 || slow.some((z) => kmh < z[2] && within([z], s)) };
 }
-// grip multiplier, drag as a fraction of weight, roughness
+// grip multiplier, drag as a fraction of weight, roughness, and what rain leaves of that grip compared with wet asphalt: smooth paint is the slipperiest
 export const SURFACE = {
-  asphalt: { mu: 1, drag: 0, rough: 0 }, paint: { mu: 0.94, drag: 0, rough: 0.02 }, kerb: { mu: 0.94, drag: 0.004, rough: 0.3 },
-  grass: { mu: 0.42, drag: 0.07, rough: 0.35 }, gravel: { mu: 0.5, drag: 0.42, rough: 0.7 }, concrete: { mu: 0.88, drag: 0.004, rough: 0.06 },
+  asphalt: { mu: 1, drag: 0, rough: 0, wet: 1 }, paint: { mu: 0.94, drag: 0, rough: 0.02, wet: 0.8 }, kerb: { mu: 0.94, drag: 0.004, rough: 0.3, wet: 0.82 },
+  grass: { mu: 0.42, drag: 0.07, rough: 0.35, wet: 0.8 }, gravel: { mu: 0.5, drag: 0.42, rough: 0.7, wet: 1 }, concrete: { mu: 0.88, drag: 0.004, rough: 0.06, wet: 0.92 },
 };
 export const SURFACE_BY_ID = ['asphalt', 'paint', 'grass', 'gravel', 'concrete'];
 // dry tyres: grip relative to soft and how fast they wear, est
-export const COMPOUNDS = { S: { name: 'Soft', color: '#e8202a', grip: 1.0, wear: 1.7 }, M: { name: 'Medium', color: '#f5c518', grip: 0.988, wear: 1.0 }, H: { name: 'Hard', color: '#f2f2f2', grip: 0.977, wear: 0.62 } };
+export const WET_GRIP = 0.82; // of the dry grip, for a wet road on intermediate tyres: a lap takes about an eighth longer, close to real wet sessions
+export const COMPOUNDS = { S: { name: 'Soft', color: '#e8202a', grip: 1.0, wear: 1.7 }, M: { name: 'Medium', color: '#f5c518', grip: 0.988, wear: 1.0 }, H: { name: 'Hard', color: '#f2f2f2', grip: 0.977, wear: 0.62 }, I: { name: 'Intermediate', color: '#3fae3a', grip: 1, wear: 0.8, rain: true } };
+export const tyresFor = (wet) => Object.keys(COMPOUNDS).filter((k) => !!COMPOUNDS[k].rain === !!wet); // nobody runs slicks in the rain

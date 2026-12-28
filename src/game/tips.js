@@ -20,6 +20,7 @@ export const TIPS = {
   opp: 'How many AI cars race against you.',
   grid: 'Where you line up at the start.',
   power: 'On adds fair power-ups. Fun Mode adds the wild ones: swap places, break wings, rockets.',
+  weather: 'Rain means less grip, slippery kerbs and green intermediate tyres. It starts with the next session.',
   tyre: 'Soft grips best and wears fastest. Hard lasts longest.',
   ghost: 'A see-through car that drives the lap you are chasing.',
   traffic: 'AI cars on the track while you practise.',

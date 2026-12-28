@@ -52,6 +52,7 @@ function roadMesh(T, tex) {
         gPaint = smoothstep(0.02 - aa, 0.02 + aa, e) * smoothstep(0.17 + aa, 0.17 - aa, e) * (0.62 + 0.38 * smoothstep(0.25, 0.5, mid.a + 0.5 * run.b)) * (1.0 - 0.55 * gRub); // the white edge line, worn, and blackened where cars cross it
         col = mix(col, vec3(0.60) * (0.72 + 0.28 * gStone), gPaint); diffuseColor.rgb = col;`,
       roughnessmap_fragment: 'float roughnessFactor = clamp(roughness - 0.30 * gRub - 0.10 * gNew - 0.22 * gPaint + 0.06 * gDust + 0.10 * (1.0 - gStone), 0.42, 1.0);', // polished rubber shines against a low sun, dust doesn't
+      lights_physical_fragment: '@\nfloat gloss = mix(mix(0.3, 0.6, gRub), 1.0, uWet); material.specularF90 *= gloss * gloss; material.specularColorBlended *= gloss;', // seen flat against the sun, the holes between the stones swallow the glare a smooth surface would give; water fills them
       normal_fragment_maps: 'vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0; mapN.xy *= normalScale * (1.0 - 0.55 * gRub) * (1.0 - 0.35 * gNew) * (1.0 - 0.4 * gPaint); normal = normalize(tbn * mapN);', // rubber and paint fill the gaps between the stones
     },
   });
@@ -83,7 +84,7 @@ function edgeMesh(C, side) {
       float fine = 1.0 - smoothstep(0.1, 0.5, fwidth(vS) * 4.0), ridge = fract(vS / 0.35), grit = nNoise(vP * 38.0) * fine;
       gRidge = step(0.5, vEdge.z) * step(vEdge.z, 1.5) * fine * smoothstep(0.08, 0.3, vEdge.x); wear *= mix(1.0, 0.72 + 0.4 * smoothstep(0.0, 0.22, ridge), gRidge) * (0.93 + 0.14 * grit); gWear = wear;
       float isK = step(0.5, vEdge.z) * step(vEdge.z, 1.5), isT = step(1.5, vEdge.z); verge = mix(verge, uTurf * (0.75 + 0.4 * grit), isT); diffuseColor.rgb = mix(verge, kerb, isK) * wear * 0.9;`,
-      roughnessmap_fragment: 'float roughnessFactor = clamp(roughness + (0.9 - gWear) * 0.6, 0.35, 0.95);',
+      roughnessmap_fragment: 'float roughnessFactor = clamp(roughness + (0.9 - gWear) * 0.6, 0.35, 0.95);', lights_physical_fragment: '@\nmaterial.specularF90 *= mix(0.3, 1.0, uWet);', // paint on rough ground keeps its colour against the sun
       normal_fragment_maps: `@
       { vec3 along_ = normalize(dFdx(vViewPosition) * dFdy(vS) - dFdy(vViewPosition) * dFdx(vS) + 1e-6); normal = normalize(normal + along_ * gRidge * 0.45 * (fract(vS / 0.35) < 0.22 ? 1.0 : -0.25)); } // sawtooth ridges across the kerb` },
   });
@@ -125,7 +126,7 @@ function groundMeshes(C, tex) {
         float dry = smoothstep(0.35, 0.75, stain.g) * cl.r; c = mix(c, vec3(0.115, 0.098, 0.044) * (0.7 + 0.6 * clump.r), dry * 0.4); // grass grows in clumps, with drier patches
         c *= mix(1.0, 0.66 + 0.68 * (0.6 * clump.g + 0.4 * tNoise(vG * 1.9).r), near_ * (cl.r * 0.8 + 0.35)) * mix(1.0, 0.8 + 0.12 * stain.r, other * near_); // weathered concrete is darker than it looks from above
         diffuseColor.rgb = c * mix(1.0, clamp(dt, 0.3, 2.2), k) * (0.9 + 0.2 * stain.b);`,
-      roughnessmap_fragment: 'float roughnessFactor = mix(roughness, 0.18, gSea);',
+      roughnessmap_fragment: 'float roughnessFactor = mix(roughness, 0.18, gSea);', lights_physical_fragment: '@\nmaterial.specularF90 *= mix(0.2, 1.0, max(uWet, gSea));',
     },
   });
   const mat = make(false), low = make(false, true), CH = 48, T = C.track;

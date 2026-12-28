@@ -44,7 +44,7 @@ const lensMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWri
       if (uv != vUv) { vec4 b = texture2D(tColor, uv); if (b.a > 0.25) c = b; else uv = vUv; } vec3 col = c.rgb;
       if (uBlur > 0.0 && c.a > 0.25) {
         vec4 was = uBack * vec4(vec3(uv, texture2D(tDepth, uv).r) * 2.0 - 1.0, 1.0); vec2 v = was.w > 0.0 ? (uv - (was.xy / was.w * 0.5 + 0.5)) * uBlur : vec2(0.0); float l = length(v * vec2(uAspect, 1.0)); v *= min(1.0, 0.075 / max(l, 1e-5));
-        if (l > 0.0012) { float j = ign(gl_FragCoord.xy + fract(uTime * 7.13) * 61.0), w = 1.0; for (int i = 0; i < 12; i++) { vec4 s = texture2D(tColor, uv + v * ((float(i) + j) / 12.0 - 0.5)); float k = step(0.25, s.a); col += min(s.rgb, vec3(24.0)) * k; w += k; } col /= w; }
+        if (l > 0.0012) { float j = ign(gl_FragCoord.xy + fract(uTime * 7.13) * 61.0), w = 1.0; for (int i = 0; i < 12; i++) { vec4 s = texture2D(tColor, uv + v * ((float(i) + j) / 12.0 - 0.5)); float k = smoothstep(0.75, 0.98, s.a); /* not even the half-covered pixels along a car's edge: its white letters would streak over the road */ col += min(s.rgb, vec3(24.0)) * k; w += k; } col /= w; }
       }
       float ao = mix(1.0, texture2D(tAo, vUv).r, uAo * (1.0 - 0.7 * smoothstep(0.12, 0.7, max(col.r, max(col.g, col.b))))); col *= ao; // only light from the sky is blocked by near things, so what stands in the sun keeps its colour
       if (dep < 1.0 && uHaze > 0.0) { vec4 v = uInvP * vec4(vec3(uv, dep) * 2.0 - 1.0, 1.0); v.xyz /= v.w; float far_ = length(v.xyz), k = 1.0 - exp(-far_ * uHaze), sunward = pow(max(dot(v.xyz / far_, uSun), 0.0), 4.0); col = mix(col, uAir + uGlow * sunward, k); } // haze: thicker with distance, brighter towards the sun
