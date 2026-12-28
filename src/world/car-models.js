@@ -107,7 +107,7 @@ function repaint(obj, scheme) {
     if (!o.isMesh) return;
     const n = (o.material?.name || '').toLowerCase();
     if (/decal|number|_color/.test(n)) { o.visible = false; return; }
-    if (scheme.match.test(n)) { const m = (o.material = new THREE.MeshPhysicalMaterial({ name: o.material.name, roughness: 0.34, metalness: 0.1, clearcoat: 0.6, clearcoatRoughness: 0.2, side: o.material.side })); patch(m, 'art' + scheme.trim, { vertHead: 'varying vec3 vCar;', vert: { begin_vertex: '@\nvCar = position;' }, fragHead: 'varying vec3 vCar;', frag: { map_fragment: `vec3 p = vCar; ${scheme.art} diffuseColor.rgb = c;` } }); }
+    if (scheme.match.test(n)) { const m = (o.material = new THREE.MeshPhysicalMaterial({ name: o.material.name, roughness: 0.34, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.06, side: o.material.side })); patch(m, 'art' + scheme.trim, { vertHead: 'varying vec3 vCar;', vert: { begin_vertex: '@\nvCar = position;' }, fragHead: 'varying vec3 vCar;', frag: { map_fragment: `vec3 p = vCar; ${scheme.art} diffuseColor.rgb = c;` } }); }
     else if (/detail/.test(n)) { o.material = o.material.clone(); o.material.map = null; o.material.color.set(scheme.trim); }
   });
 }
@@ -219,7 +219,7 @@ async function template(base, team, P, lod) {
   if (REPAINT[team]) repaint(root, REPAINT[team]);
   for (const o of [...root.children]) if (o.name.startsWith('pivot_')) pivots[o.name.slice(6)] = o; else body.add(o);
   // Teams run satin paint to save weight. The models came with mirror-like paint, which washes out under floodlights.
-  const seen = new Set(); for (const o of body.children) { const m = o.material; if (!m || seen.has(m)) continue; seen.add(m); const n = (m.name || '').toLowerCase(); if (!/paint|chas|decal|color|carbon/.test(n) || /sw[_ ]/.test(n)) continue; const paint = /paint|chas/.test(n); m.metalness = Math.min(m.metalness, paint ? 0.12 : 0.05); m.roughness = Math.max(m.roughness, paint ? 0.42 : 0.46); if (m.clearcoat) { m.clearcoat = 0.8; m.clearcoatRoughness = 0.14; } if (m.specularIntensity > 1 || m.specularIntensity == null) m.specularIntensity = 1; m.specularColor?.setRGB(1, 1, 1); }
+  const seen = new Set(); for (const o of body.children) { const m = o.material; if (!m || seen.has(m)) continue; seen.add(m); const n = (m.name || '').toLowerCase(); if (!/paint|chas|decal|color|carbon/.test(n) || /sw[_ ]/.test(n)) continue; const paint = /paint|chas/.test(n); m.metalness = Math.min(m.metalness, paint ? 0.12 : 0.05); m.roughness = Math.max(m.roughness, paint ? 0.42 : 0.46); if (m.isMeshPhysicalMaterial) Object.assign(m, /carbon/.test(n) ? { clearcoat: 0, roughness: 0.34 } : { clearcoat: 1, clearcoatRoughness: 0.06 }); /* lacquer: without it every car looks like dull plastic. Bare carbon does with a smoother surface, which costs nothing */ if (m.specularIntensity > 1 || m.specularIntensity == null) m.specularIntensity = 1; m.specularColor?.setRGB(1, 1, 1); }
   const fx = (pivots.FL.position.x + pivots.FR.position.x) / 2, rx = (pivots.RL.position.x + pivots.RR.position.x) / 2, dx = (P.wheelbase * (1 - 2 * P.frontWeight) - fx - rx) / 2; // centre the model's axles on the car's
   for (const o of body.children) o.geometry.translate(dx, 0, 0); for (const o of Object.values(pivots)) o.position.x += dx;
   const box = new THREE.Box3().setFromObject(body), eyes = {};

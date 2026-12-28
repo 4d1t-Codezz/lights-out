@@ -51,13 +51,23 @@ const lensMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWri
       gl_FragColor = vec4(col, 1.0);
     }` });
 
-const filmMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tColor: { value: null }, uTime: { value: 0 }, uPx: { value: new THREE.Vector2() }, uGrain: { value: 0.012 }, uSat: { value: 1.06 }, uVisor: { value: 0 } }, vertexShader: VERT,
-  fragmentShader: `varying vec2 vUv; uniform sampler2D tColor; uniform float uTime, uGrain, uSat, uVisor; uniform vec2 uPx;
+// The camera's iris: one pixel that remembers how far it is open. It looks at the ground and what stands on it, not at the sky or the cars, and opens in the shade and closes in the glare, taking a moment
+// about it, as a television camera does. It only goes part of the way, so shade still looks like shade.
+const irisMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tColor: { value: null }, tDepth: { value: null }, tWas: { value: null }, uKey: { value: 0.2 }, uDt: { value: 0 } }, vertexShader: VERT,
+  fragmentShader: `uniform sampler2D tColor, tDepth, tWas; uniform float uKey, uDt;
+    void main() {
+      float sum = 0.0, n = 0.0; for (int y = 0; y < 9; y++) for (int x = 0; x < 14; x++) { vec2 u = (vec2(x, y) + vec2(0.5 + 0.5 * mod(float(y), 2.0), 0.5)) / vec2(14.5, 9.0); vec4 c = texture2D(tColor, u); if (c.a < 0.25 || texture2D(tDepth, u).r >= 1.0) continue; sum += log(clamp(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.01, 1.5)); n += 1.0; }
+      vec4 was = texture2D(tWas, vec2(0.5)); if (n < 6.0) { gl_FragColor = vec4(uDt < 0.0 ? 1.0 : was.r, was.g, 0.0, 1.0); return; }
+      float seen = exp(sum / n), want = clamp(pow(uKey / seen, 0.6), 0.8, 2.1); gl_FragColor = vec4(uDt < 0.0 ? want : mix(was.r, want, 1.0 - exp(-uDt * (want > was.r ? 1.6 : 3.2))), seen, 0.0, 1.0);
+    }` });
+
+const filmMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tColor: { value: null }, uTime: { value: 0 }, uPx: { value: new THREE.Vector2() }, uGrain: { value: 0.012 }, uSat: { value: 1.06 }, uVisor: { value: 0 }, tIris: { value: null } }, vertexShader: VERT,
+  fragmentShader: `varying vec2 vUv; uniform sampler2D tColor, tIris; uniform float uTime, uGrain, uSat, uVisor; uniform vec2 uPx;
     void main() {
       vec2 q = vUv - 0.5; float r2 = dot(q, q); vec3 c = texture2D(tColor, vUv).rgb, around = (texture2D(tColor, vUv + vec2(uPx.x, 0.0)).rgb + texture2D(tColor, vUv - vec2(uPx.x, 0.0)).rgb + texture2D(tColor, vUv + vec2(0.0, uPx.y)).rgb + texture2D(tColor, vUv - vec2(0.0, uPx.y)).rgb) * 0.25;
       c = max(vec3(0.0), c + clamp(c - around, -0.06, 0.06) * 0.35); // a touch of lens sharpness
       c.r = mix(c.r, texture2D(tColor, vUv - q * r2 * 0.006).r, 0.8); c.b = mix(c.b, texture2D(tColor, vUv + q * r2 * 0.006).b, 0.8); // and of colour fringing in the corners
-      c *= 1.0 - 0.75 * r2 * r2 - 0.28 * r2;
+      c *= (1.0 - 0.75 * r2 * r2 - 0.28 * r2) * texture2D(tIris, vec2(0.5)).r;
       if (uVisor > 0.0) { // looking out of a helmet: the visor's opening, out of focus, and the sun strip along its top
         vec2 p = vec2(q.x * 2.0, q.y * 2.0 + 0.02); float top = 1.0 - 0.10 * p.x * p.x, bot = 1.02 - 0.16 * p.x * p.x, e = p.y > 0.0 ? p.y / top : -p.y / bot, d = pow(pow(abs(p.x) / 1.03, 7.0) + pow(e, 7.0), 1.0 / 7.0);
         c *= mix(vec3(1.0), vec3(0.30, 0.33, 0.40), smoothstep(0.70, 0.80, p.y / top)); c *= vec3(0.97, 0.975, 0.95); float rim = smoothstep(0.86, 0.985, d); c = mix(c, vec3(0.0035, 0.0037, 0.0042), rim); c += vec3(0.010, 0.011, 0.013) * smoothstep(0.94, 0.975, d) * smoothstep(1.02, 0.985, d) * smoothstep(0.2, -0.9, p.y);
@@ -79,7 +89,7 @@ export class Lens {
     Object.assign(this, { renderer, scene, camera, blur: true, shade: true, strength: 0.1, heat: [], time: 0 });
     this.main = new THREE.WebGLRenderTarget(4, 4, { samples: 4, type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(4, 4, THREE.FloatType) }); this.mid = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
     this.ao = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false })); this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.1, 0.4, 2); this.white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); this.white.needsUpdate = true;
-    this.q = { ao: new FullScreenQuad(aoMaterial()), soft: new FullScreenQuad(aoBlurMaterial()), lens: new FullScreenQuad(lensMaterial()), film: new FullScreenQuad(filmMaterial()) };
+    this.q = { ao: new FullScreenQuad(aoMaterial()), soft: new FullScreenQuad(aoBlurMaterial()), lens: new FullScreenQuad(lensMaterial()), film: new FullScreenQuad(filmMaterial()), iris: new FullScreenQuad(irisMaterial()) }; this.key = 0.2; this.iris = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }));
     this.was = new THREE.Matrix4(); this.vp = new THREE.Matrix4(); this.eye = new THREE.Vector3(); this.fresh = true; this.v = new THREE.Vector3();
   }
   setSize(w, h) { this.main.setSize(w, h); this.mid.setSize(w, h); const a = Math.ceil(w / 2), b = Math.ceil(h / 2); for (const t of this.ao) t.setSize(a, b); this.bloom.setSize(w, h); this.w = w; this.h = h; this.fresh = true; }
@@ -94,7 +104,8 @@ export class Lens {
     const l = q.lens.material.uniforms; this.vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); const cut = this.fresh || this.eye.distanceTo(c.position) > 5 + 130 * dt; l.uBack.value.copy(this.vp).invert().premultiply(this.was);
     l.uBlur.value = this.blur && !cut && dt > 0 ? Math.min(3, SHUTTER / dt) : 0; l.tColor.value = this.main.texture; l.tDepth.value = this.main.depthTexture; l.tAo.value = ao; l.uTime.value = this.time; l.uAspect.value = c.aspect; l.uInvP.value.copy(c.projectionMatrixInverse); if (this.air) { const a = this.air; l.uHaze.value = a.density; l.uAir.value.copy(a.color); l.uGlow.value.copy(a.glow); l.uSun.value.copy(a.sun).transformDirection(c.matrixWorldInverse); } this.was.copy(this.vp); this.eye.copy(c.position); this.fresh = false;
     for (let i = 0; i < 4; i++) { const h = this.heat[i], o = l.uHeat.value[i]; o.w = 0; if (!h) continue; this.v.copy(h.p).applyMatrix4(c.matrixWorldInverse); const z = -this.v.z; if (z < 1 || z > 90) continue; this.v.applyMatrix4(c.projectionMatrix); o.set(this.v.x / 2 + 0.5, this.v.y / 2 + 0.5, this.v.z / 2 + 0.5, (h.size * c.projectionMatrix.elements[5]) / 2 / z); }
+    const e = q.iris.material.uniforms; e.tColor.value = this.main.texture; e.tDepth.value = this.main.depthTexture; e.tWas.value = this.iris[0].texture; e.uKey.value = this.key; e.uDt.value = cut ? -1 : dt; this.pass(q.iris, this.iris[1]); this.iris.reverse();
     this.pass(q.lens, this.mid); this.bloom.strength = this.strength; if (this.strength > 0) this.bloom.render(r, null, this.mid, dt, false);
-    r.toneMapping = tone; const f = q.film.material.uniforms; f.tColor.value = this.mid.texture; f.uTime.value = this.time; f.uVisor.value = this.visor ? 1 : 0; f.uPx.value.set(1 / this.w, 1 / this.h); this.pass(q.film, null);
+    r.toneMapping = tone; const f = q.film.material.uniforms; f.tColor.value = this.mid.texture; f.tIris.value = this.iris[0].texture; f.uTime.value = this.time; f.uVisor.value = this.visor ? 1 : 0; f.uPx.value.set(1 / this.w, 1 / this.h); this.pass(q.film, null);
   }
 }
