@@ -30,7 +30,7 @@ export class Kit {
   set(m) { let q = this.sets.get(m); if (!q) this.sets.set(m, (q = { p: [], n: [], u: [], c: [] })); return q; }
   // a flat piece with any number of corners, counter-clockwise from outside; its picture is laid on in metres
   face(m, V, color = null) {
-    const q = this.set(m), n = new THREE.Vector3().crossVectors(V[1].clone().sub(V[0]), V[2].clone().sub(V[0])).normalize(), k = 1 / (this.scale[m] || 1), side = Math.abs(n.y) > 0.75 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0).cross(n).normalize(), up = n.clone().cross(side), c = color ? new THREE.Color(color) : null;
+    const q = this.set(m), n = new THREE.Vector3().crossVectors(V[1].clone().sub(V[0]), V[2].clone().sub(V[0])).normalize(), k = 1 / (this.scale[m] || 1), side = Math.abs(n.y) > 0.75 ? (V.length === 4 ? V[1].clone().sub(V[0]).normalize() : new THREE.Vector3(1, 0, 0)) : new THREE.Vector3(0, 1, 0).cross(n).normalize(), up = n.clone().cross(side), c = color ? new THREE.Color(color) : null;
     for (let i = 1; i + 1 < V.length; i++) for (const v of [V[0], V[i], V[i + 1]]) { q.p.push(v.x, v.y, v.z); q.n.push(n.x, n.y, n.z); q.u.push(v.dot(side) * k, v.dot(up) * k); q.c.push(c ? c.r : 1, c ? c.g : 1, c ? c.b : 1); }
   }
   box(m, F, [s0, s1], [o0, o1], [h0, h1], color = null, skip = '') {

@@ -8,7 +8,7 @@ import { band } from './circuit.js';
 import { wettable } from './wet.js';
 import { loadPerson, bakePeople, crowd, Crew, kitOf, LIT } from './crew.js';
 const FONT = '"Titillium Web", system-ui', clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const DEEP = 9, OPEN_H = 4.2, TOP_H = 5.9; // garage depth, door height, top of the team sign
+const DEEP = 9, OPEN_H = 4.2, TOP_H = 5.9, INDOORS = (x, y, z) => { const t = Math.min(1, Math.max(0, (z - 0.1) / 5)); return z < 0.1 ? 0 : Math.min(1, 0.25 + 0.75 * t * (2 - t) + (y > 3 ? 0.15 : 0)); }; // garage depth, door height, top of the team sign
 
 function laneRoad(L, tex, flood) {
   const from = Math.max(0, L.enter - 14), to = Math.min(L.n - 2, L.leave + 14), g = band(L, from, to, (i) => [[L.wl[i] + 0.15, 0.012, L.wl[i] + 0.15], [L.wl[i] * 0.4, 0.02, L.wl[i] * 0.4], [-L.wr[i] * 0.4, 0.02, -L.wr[i] * 0.4], [-L.wr[i] - 0.35, 0.012, -L.wr[i] - 0.35]].map(([d, h, a]) => [d, h, [a, L.wl[i], L.wr[i]]]), ['aLane']);
@@ -23,9 +23,13 @@ function laneRoad(L, tex, flood) {
       float within(float v, float a, float b, float q) { return smoothstep(a - q, a + q, v) * smoothstep(b + q, b - q, v); }`,
     frag: {
       map_fragment: `float d = vLane.x, ad = fwidth(d) + 0.004, as = fwidth(vS) + 0.004, zone = within(vS, uLim.x, uLim.y, as);
-        float mean = dot(textureLod(map, vec2(0.5), 11.0).rgb, vec3(0.333)), grain = clamp(dot(texture2D(map, vMapUv).rgb, vec3(0.333)) / mean, 0.4, 2.2), inner = smoothstep(-2.5 + ad, -2.5 - ad, d) * zone;
+        float mean = dot(textureLod(map, vec2(0.5), 11.0).rgb, vec3(0.333)), grain = clamp(dot(texture2D(map, vMapUv).rgb, vec3(0.333)) / mean, 0.4, 2.2), inner = smoothstep(-2.5 + ad, -2.5 - ad, d) * zone, slab = smoothstep(-2.95 + ad, -2.95 - ad, d) * zone;
         float alb = mix(0.085, 0.15, inner) * mix(1.0, grain, 0.45) * (0.84 + 0.3 * nNoise(vec2(vS * 0.05, d * 0.6))); alb *= 1.0 - 0.3 * exp(-pow((abs(d) - 0.8) / 0.35, 2.0)) * (0.6 + 0.4 * nNoise(vec2(vS * 0.08, d * 3.0)));
-        vec3 c = vec3(alb), white = vec3(0.6) * (0.85 + 0.2 * grain); gP = max(ln(d - vLane.y + 0.35, 0.06, ad), ln(d + vLane.z - 0.5, 0.06, ad) * (1.0 - zone)); gP = max(gP, ln(d + 2.5, 0.075, ad) * zone);
+        float far_ = max(ad, as), blot = nNoise(vec2(vS * 0.21, d * 0.33) + 7.0), spill = nNoise(vec2(vS * 0.7, d * 1.1) + 31.0), seam = max(ln(abs(fract(vS / 5.0) - 0.5) * 5.0, 0.02, as) * min(1.0, 0.04 / as), ln(abs(fract((d + 2.95) / 4.2) - 0.5) * 4.2, 0.02, ad) * min(1.0, 0.04 / ad));
+        vec3 c = mix(vec3(alb), vec3(0.232, 0.222, 0.204) * mix(1.0, grain, 0.3) * (0.78 + 0.34 * blot) * (0.94 + 0.12 * nHash(floor(vec2(vS / 5.0 + 0.5, (d + 2.95) / 4.2 + 0.5)))), slab), white = vec3(0.5) * (0.85 + 0.2 * grain); // concrete slabs before the garages, each a little different, asphalt beside the wall
+        c *= 1.0 - 0.62 * seam * slab; c *= 1.0 - 0.5 * smoothstep(0.62, 0.86, spill) * mix(0.35, 1.0, slab); c = mix(c, vec3(0.045), 0.75 * ln(d + 2.78, 0.06, ad) * zone); // oil and water stains; the grating of the drain between the two
+        float mend = step(0.72, nHash(vec2(floor(vS / 11.0), 3.0))) * within(fract(vS / 11.0), 0.12, 0.8, as / 11.0) * within(d, -1.9, 0.5 + 1.2 * nHash(vec2(floor(vS / 11.0), 9.0)), ad) * (1.0 - slab); c *= 1.0 - 0.24 * mend; // asphalt cut open and filled again
+        gP = max(ln(d - vLane.y + 0.35, 0.06, ad), ln(d + vLane.z - 0.5, 0.06, ad) * (1.0 - zone)); gP = max(gP, ln(d + 2.5, 0.075, ad) * zone);
         gP = max(gP, max(ln(vS - uLim.x, 0.16, as), ln(vS - uLim.y, 0.16, as)) * within(d, -20.0, vLane.y - 0.4, ad)); vec3 pc = white;
         for (int k = 0; k < ${n}; k++) {
           float x = vS - uBoxes[k], e = d - uBoxD; if (abs(x) > 15.2) continue;
@@ -34,7 +38,7 @@ function laneRoad(L, tex, flood) {
           if (box > 0.01) { gP = max(gP, box); pc = mix(pc, white, box); } if (nose > 0.01) { gP = max(gP, nose); pc = mix(pc, vec3(0.75, 0.6, 0.03), nose); }
           float strip = within(d, uStrip - 0.2, uStrip + 0.2, ad) * within(x, -14.6, 14.6, as); if (strip > 0.01) { gP = max(gP, strip); pc = mix(pc, uTeams[k] * 0.7, strip); }
         }
-        diffuseColor.rgb = mix(c, pc, clamp(gP, 0.0, 1.0) * 0.92);`,
+        diffuseColor.rgb = mix(c, pc, clamp(gP, 0.0, 1.0) * (0.92 - 0.5 * smoothstep(0.45, 0.85, nNoise(vec2(vS * 0.9, d * 6.0))) * smoothstep(0.35, 0.7, blot)));`,
       roughnessmap_fragment: 'float roughnessFactor = roughness - 0.25 * gP;', opaque_fragment: 'outgoingLight += diffuseColor.rgb * uLit;\n@',
     },
   });
@@ -61,7 +65,7 @@ function walls(C, L, flood) {
 }
 
 export async function buildPit(C, flood, base) {
-  const L = C.lane, g = new THREE.Group(), solid = new Parts(), shiny = new Parts(), art = teamArt(L.teams), wallArt = new Quads(), tv = new Quads(), people = [], n = L.boxes.length, F = pitBuilding(C), { ux, uy, gap } = F, w = gap / 3;
+  const L = C.lane, g = new THREE.Group(), solid = new Parts(INDOORS), shiny = new Parts(INDOORS), art = teamArt(L.teams), wallArt = new Quads(), tv = new Quads(), people = [], n = L.boxes.length, F = pitBuilding(C), { ux, uy, gap } = F, w = gap / 3;
   const t = (f, srgb) => loadTexture(`${base}tex/${f}.webp`, { srgb }), tex = { map: t('asphalt_track_diff', true), normal: t('asphalt_track_nor') }; g.add(laneRoad(L, tex, flood), walls(C, L, flood));
   const yaw = Math.atan2(uy, ux) + (L.right < 0 ? Math.PI : 0), top = Math.max(C.groundZ(F.ring[0][0], F.ring[0][1]), ...[...L.boxes].map((s) => L.z[Math.round(s)] - 0.02)) + TOP_H - 0.25; // level with the highest garage where the lane climbs
   const frame = (along, y) => new THREE.Matrix4().makeRotationY(yaw).setPosition(F.a[0] + ux * along, y, -(F.a[1] + uy * along)); // +x along the lane, +z into the garage
@@ -72,21 +76,21 @@ export async function buildPit(C, flood, base) {
     const { M, k, team } = b, h = gap / 2, col = TEAM_COLOR[team] || '#888', [suit] = kitOf(team), H = top - b.y, S = (...a) => put(solid, M, BOX, ...a), G = (...a) => put(shiny, M, BOX, ...a), sw = 4.6 * Math.min(1, w / 10);
     // shell: floor, ceiling, back, sides, pillars between three doors, and the team's sign
     const dark = panelOf(team); G('#777c82', 0, -0.04, DEEP / 2 - 0.2, gap, 0.1, DEEP + 0.4); G(col, 0, 0.012, 0.35, gap - 1.7, 0.012, 0.14); S('#33363b', 0, OPEN_H + 0.1, DEEP / 2, gap, 0.2, DEEP); S(dark, 0, OPEN_H / 2, DEEP + 0.1, gap, OPEN_H, 0.2); for (const s of [-1, 1]) S(dark, s * (h - 0.16), OPEN_H / 2, DEEP / 2, 0.32, OPEN_H, DEEP);
-    for (const x of [-h + 0.45, -w / 2, w / 2, h - 0.45]) { S('#eceef0', x, OPEN_H / 2, 0.15, 0.9, OPEN_H, 0.5); S(suit, x, 1.25, -0.12, 0.7, 2.3, 0.05); S(col, x, 2.5, -0.12, 0.7, 0.14, 0.06); } S('#e9eaec', 0, (OPEN_H + H) / 2, 0.2, gap, H - OPEN_H, 0.5);
-    for (let q = -1; q <= 1; q++) wallArt.add(M, art.uv(k, 0), [q * w - sw, OPEN_H + 0.12, -0.08], [q * w + sw, OPEN_H + 0.12, -0.08], Math.min(H, TOP_H) - OPEN_H - 0.24, true);
+    for (const x of [-h + 0.45, -w / 2, w / 2, h - 0.45]) { S('#b4b7b8', x, OPEN_H / 2, 0.15, 0.9, OPEN_H, 0.5); S(suit, x, 1.25, -0.12, 0.7, 2.3, 0.05); S(col, x, 2.5, -0.12, 0.7, 0.14, 0.06); } S('#a5a9ab', 0, (OPEN_H + H) / 2, 0.2, gap, H - OPEN_H, 0.5);
+    const sign = Math.min(H, TOP_H) - OPEN_H; S('#14161a', 0, OPEN_H + sign / 2, -0.03, gap - 0.5, sign - 0.16, 0.06); S(col, 0, OPEN_H + 0.17, -0.07, gap - 0.5, 0.07, 0.03); wallArt.add(M, art.uv(k, 0), [-sw, OPEN_H + 0.12, -0.08], [sw, OPEN_H + 0.12, -0.08], sign - 0.24, true); // one board across all three doors, the name in the middle
     // the rig over the car: two beams, hoses and the release light
     M.multiply(new THREE.Matrix4().makeTranslation(b.slip, 0, 0)); const z0 = -b.out, beam = suit === '#e8ebf2' || suit === '#c9ccd0' ? '#d5d8dc' : suit; for (const x of [-1.75, 1.75]) { G(beam, x, 3.35, z0 / 2 - 0.5, 0.16, 0.22, b.out + 1.3); G(col, x, 3.35, z0 - 1.16, 0.18, 0.24, 0.05); S('#ffffff', x, 3.22, z0 / 2 - 0.5, 0.06, 0.03, b.out + 0.6, 0.9); } for (const z of [z0 - 0.95, z0 + 0.95]) G(beam, 0, 3.35, z, 4.4, 0.14, 0.14);
     for (const x of [-1.75, 1.75]) for (const z of [z0 - 1.0, z0 + 1.0]) { put(solid, M, CYL, '#17181a', x * 1.04, 2.35, z + (z < z0 ? -0.1 : 0.1), 0.035, 2.0, 0.035); put(solid, M, CYL, col, x * 1.04, 1.4, z + (z < z0 ? -0.1 : 0.1), 0.06, 0.16, 0.06); }
-    const fw = L.right; G(beam, 3.1 * fw, 3.35, z0, 2.8, 0.12, 0.12); S('#0d0e10', 4.4 * fw, 2.95, z0, 0.16, 0.7, 0.95); const light = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({ color: RIG.off })); light.matrixAutoUpdate = false; light.matrix.copy(M).multiply(new THREE.Matrix4().makeScale(0.06, 0.5, 0.75).setPosition(4.3 * fw, 2.95, z0)); light.material.toneMapped = false; g.add(light); rigs.push(light);
+    const fw = L.right; G(beam, 3.1 * fw, 3.35, z0, 2.8, 0.12, 0.12); put(solid, M, CYL, '#17181a', 4.4 * fw, 3.2, z0, 0.04, 0.3, 0.04); S('#1c1e21', 4.4 * fw, 2.86, z0, 0.12, 0.44, 0.62); const light = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({ color: RIG.off })); light.matrixAutoUpdate = false; light.matrix.copy(M).multiply(new THREE.Matrix4().makeScale(0.06, 0.34, 0.52).setPosition(4.35 * fw, 2.86, z0)); light.material.toneMapped = false; g.add(light); rigs.push(light);
     M.multiply(new THREE.Matrix4().makeTranslation(-b.slip, 0, 0));
     // everything inside, and the stand on the pit wall, as one piece per team that is only drawn when you are near
-    const i = Math.round(b.s), wd = L.right > 0 ? L.wl[i] - 0.1 : 0.1 - L.wr[i], wallYaw = L.hd[i] + (L.right > 0 ? 0 : Math.PI), W = new THREE.Matrix4().makeRotationY(wallYaw).setPosition(L.x[i] - L.ty[i] * wd, L.z[i], -(L.y[i] + L.tx[i] * wd)), room = { solid: new Parts(), shiny: new Parts() }, ctx = { k, team, gap, w, deep: DEEP, room, art, wallArt, tv, M, W, people, yaw, wallYaw };
+    const i = Math.round(b.s), wd = L.right > 0 ? L.wl[i] - 0.1 : 0.1 - L.wr[i], wallYaw = L.hd[i] + (L.right > 0 ? 0 : Math.PI), W = new THREE.Matrix4().makeRotationY(wallYaw).setPosition(L.x[i] - L.ty[i] * wd, L.z[i], -(L.y[i] + L.tx[i] * wd)), room = { solid: new Parts(INDOORS), shiny: new Parts(INDOORS) }, ctx = { k, team, gap, w, deep: DEEP, room, art, wallArt, tv, M, W, people, yaw, wallYaw };
     furnish(ctx); perch(ctx); const r = new THREE.Group(); r.add(room.solid.mesh(solidMat), room.shiny.mesh(shinyMat)); g.add(r); rooms.push(r);
   }
   // the rest of the building front, past the last garage at each end
-  for (const [a, b] of [[0, boxes[0].along - gap / 2], [boxes[n - 1].along + gap / 2, F.l]]) { const l = b - a; if (l > 0.2) { const i = clamp(Math.round(L.boxes[0] + (a + l / 2) - boxes[0].along), 0, L.n - 1), y = Math.min(L.z[i], L.z[Math.round(L.boxes[0])]) - 2; put(solid, frame(a + l / 2, 0), BOX, '#dcdfe2', 0, (y + top) / 2, 0.25, l, top - y, 0.5); } }
+  for (const [a, b] of [[0, boxes[0].along - gap / 2], [boxes[n - 1].along + gap / 2, F.l]]) { const l = b - a; if (l > 0.2) { const i = clamp(Math.round(L.boxes[0] + (a + l / 2) - boxes[0].along), 0, L.n - 1), y = Math.min(L.z[i], L.z[Math.round(L.boxes[0])]) - 2; put(solid, frame(a + l / 2, 0), BOX, '#a5a9ab', 0, (y + top) / 2, 0.25, l, top - y, 0.5); } }
   // signs at each end of the speed limit
-  const board = (s, text, bg, fg) => { const i = Math.round(s), m = new THREE.Mesh(new THREE.CircleGeometry(0.55, 32), new THREE.MeshStandardMaterial({ map: canvasTexture(128, 128, (c, q) => { c.fillStyle = bg; c.fillRect(0, 0, q, q); c.strokeStyle = fg; c.lineWidth = 14; c.beginPath(); c.arc(64, 64, 56, 0, 7); c.stroke(); c.fillStyle = '#111'; c.font = `700 ${text.length > 2 ? 44 : 62}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 64, 68); }, { wrap: false }), emissive: 0xffffff, emissiveIntensity: 0.12, roughness: 0.6 })); m.material.emissiveMap = m.material.map; const d = L.right > 0 ? L.wl[i] + 0.5 : -L.wr[i] - 0.5; m.position.set(L.x[i] - L.ty[i] * d, L.z[i] + 2.1, -(L.y[i] + L.tx[i] * d)); m.rotation.y = L.hd[i] - Math.PI / 2; const W = new THREE.Matrix4().setPosition(m.position.x + L.tx[i] * 0.05, L.z[i], m.position.z - L.ty[i] * 0.05); put(solid, W, CYL, '#8a8f95', 0, 1.05, 0, 0.07, 2.1, 0.07); g.add(m); };
+  const board = (s, text, bg, fg) => { const i = Math.round(s), m = new THREE.Mesh(new THREE.CircleGeometry(0.55, 32), new THREE.MeshStandardMaterial({ map: canvasTexture(128, 128, (c, q) => { c.fillStyle = bg; c.fillRect(0, 0, q, q); c.strokeStyle = fg; c.lineWidth = 14; c.beginPath(); c.arc(64, 64, 56, 0, 7); c.stroke(); c.fillStyle = '#111'; c.font = `700 ${text.length > 2 ? 44 : 62}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 64, 68); }, { wrap: false }), emissive: 0xffffff, emissiveIntensity: 0.12, roughness: 0.6 })); m.material.emissiveMap = m.material.map; const d = L.right > 0 ? L.wl[i] + 0.5 : -L.wr[i] - 0.5; m.position.set(L.x[i] - L.ty[i] * d, L.z[i] + 2.1, -(L.y[i] + L.tx[i] * d)); m.rotation.y = L.hd[i] - Math.PI / 2; const W = new THREE.Matrix4().setPosition(m.position.x + L.tx[i] * 0.05, L.z[i], m.position.z - L.ty[i] * 0.05); put(solid, W, CYL, '#8a8f95', 0, 1.05, 0, 0.07, 2.1, 0.07); m.updateMatrix(); solid.add(CYL, m.matrix.clone().multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)).multiply(new THREE.Matrix4().makeScale(1.1, 0.02, 1.1).setPosition(0, -0.02, 0)), '#73787d'); /* a plain metal back */ g.add(m); };
   board(L.limit[0], String(L.j?.speed || Math.round(L.vmax * 3.6)), '#fff', '#d11'); board(L.limit[1], 'END', '#fff', '#222');
   g.add(solid.mesh(solidMat), shiny.mesh(shinyMat)); const screens = new Screens(C.track);
   const panels = new THREE.Mesh(wallArt.geometry(), new THREE.MeshStandardMaterial({ map: art.map, emissiveMap: art.map, emissive: 0xffffff, emissiveIntensity: 0.25, roughness: 0.5, side: THREE.DoubleSide })), sets = new THREE.Mesh(tv.geometry(), new THREE.MeshStandardMaterial({ color: 0x000000, emissiveMap: screens.map, emissive: 0xffffff, emissiveIntensity: 0.85, roughness: 0.7, side: THREE.DoubleSide })); g.add(panels, sets);
@@ -101,7 +105,7 @@ export async function buildPit(C, flood, base) {
     for (const [key, [b, s]] of want) if (!parked.has(key)) { const p = {}; parked.set(key, p); api.loan.take(b.team).then((m) => { if (p.dead) return api.loan.back(m); p.model = m; m.position.set(s * w, 0.02, 4.1).applyMatrix4(b.M); m.rotation.set(0, yaw + Math.PI / 2, 0); m.visible = true; }); }
   };
   let look = 0; api.update = (dt, time, night, cars, me, camera) => {
-    api.eye.copy(camera.position); LIT.value = 0.1 + 0.24 * night; panels.material.emissiveIntensity = 0.22 + 0.3 * night; sets.material.emissiveIntensity = 0.9 - 0.2 * night; const far = api.eye.distanceTo(centre), close = far < 420; folk.visible = close; gone.clear(); for (const c of busy.values()) if (c.c) gone.add(c.box.k); if (close) folk.userData.update(time, camera, gone);
+    api.eye.copy(camera.position); LIT.value = 0.1 + 0.24 * night; panels.material.emissiveIntensity = 0.1 + 0.32 * night; sets.material.emissiveIntensity = 0.9 - 0.2 * night; const far = api.eye.distanceTo(centre), close = far < 420; folk.visible = close; gone.clear(); for (const c of busy.values()) if (c.c) gone.add(c.box.k); if (close) folk.userData.update(time, camera, gone);
     rooms.forEach((r, k) => { r.visible = close && dist(boxes[k]) < 190; }); look -= dt; if (look < 0) { look = 0.5; park(cars); if (far < 260) screens.draw(cars, me, time); }
     for (const c of cars || []) { // who is coming in?
       if (busy.has(c) || c.out || !c.model) continue; const v = c.visit, lane = c.car.inPit, s = c.car.loc.s, b = boxes[c.box]; if (!b || !lane || (v ? v.phase !== 'in' : c.progress >= 50 || s > b.s)) continue; if (b.s - s > 190 || b.s < s - 3) continue;
