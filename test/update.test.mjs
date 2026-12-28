@@ -111,3 +111,11 @@ test('compound shader follows the selected rubber on both race and pit wheels', 
     assert.match(shader.fragmentShader,/stripe/);
   }
 });
+
+test('a wheel keeps out of the motion blur whatever tyre is fitted', () => {
+  for (const key of ['S','M','H']) {
+    const material = compoundLook(new MeshStandardMaterial({name:'tread_medium'}),key), shader = {uniforms:{},vertexShader:'',fragmentShader:'#include <dithering_fragment>'};
+    material.onBeforeCompile(shader);
+    assert.match(shader.fragmentShader,/gl_FragColor\.a = 0\.0/); // the mark post.js reads
+  }
+});

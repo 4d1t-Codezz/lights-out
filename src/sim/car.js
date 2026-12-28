@@ -123,7 +123,7 @@ export class Car {
       Fx += X; Fy += Y; Mz += w.x * Y - w.y * X; rollR += rr;
       // heat from sliding and flexing, cooling to air and road
       const pw0 = (Math.abs(fx * (w.om * R - vx)) + Math.abs(fy * vy)) / 1000, pw = pw0 / (1 + pw0 / TY.heatMax), over = Math.max(0, w.temp - 112); /* a melting surface smears instead of gripping, so a long slide settles at a temperature and never runs away */ w.temp += dt * (pw * TY.heat * (S.drag > 0.05 ? 0.3 : 1) + (w.core - w.temp) * 0.55 - (w.temp - 32) * (0.015 + sp * 0.0017) - over * over * 0.012); w.core += dt * ((w.temp - w.core) * 0.05 + Fz * sp * 0.0000022 - (w.core - 30) * 0.0035); w.wear = Math.min(1, w.wear + dt * pw * TY.wearRate * wearRate * (1 + over * 0.015)); w.temp = clamp(w.temp, 20, 220);
-      w.brakeT += dt * ((bt[i] * w.abs * Math.abs(om)) / 1000 * 0.46 - (w.brakeT - 60) * (0.012 + sp * 0.0011));
+      w.brakeT += dt * ((bt[i] * w.abs * Math.abs(om)) / 1000 * 1.15 - (w.brakeT - 60) * (0.012 + sp * 0.0011));
     }
     // ---- body
     const along = G * L.slope * m, hx = Math.cos(this.hd), hy = Math.sin(this.hd), sx = L.tx * hx + L.ty * hy, sy = -L.tx * hy + L.ty * hx; Fx -= along * sx; Fy -= along * sy; if (L.bank) { const fall = G * L.bank * m; Fy = Fy / level - fall * sx; Fx += fall * sy; } /* a banked road carries part of the turn: x and y are measured on the map, so sideways tyre force counts for a little more */ const dv = drag / Math.max(sp, 0.1); Fx -= dv * u; Fy -= dv * v;

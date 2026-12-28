@@ -151,7 +151,7 @@ function driver(color) {
   const sh = add(new THREE.CapsuleGeometry(0.1, 0.24, 6, 14), suit, -0.03, -0.22, 0); sh.rotation.x = Math.PI / 2; return g;
 }
 
-// Spinning wheels: printed detail smears into rings with speed. The tread is scrubbed grey rubber with fine grain, not flat black.
+// Spinning wheels: print smears the way the wheel turns, and only that way, so the tyre's edge and its coloured ring stay sharp. The tread is scrubbed grey rubber with fine grain, not flat black.
 export const wheelSpin = { value: 0 }, raining = { value: false }; // raining: every car must show its rain light
 const wheelMaterials = new WeakMap();
 export function compoundLook(m, compound) {
@@ -168,26 +168,31 @@ export function compoundLook(m, compound) {
   return set[compound];
 }
 function wheelLook(m, tyre, color) {
-  m = m.clone(); m.userData.wheel = true; if (tyre) { m.roughness = 0.82; m.metalness = 0; }
+  m = m.clone(); m.userData.wheel = m.userData.sharp = true; /* a clone loses the mark that keeps cars out of the motion blur (post.js): it is written below */ if (tyre) { m.roughness = 0.82; m.metalness = 0; }
   return patch(m, tyre ? 'tyre' : 'hub', { uniforms: { uSpin: wheelSpin, uCompound: { value: new THREE.Color(color) } }, vertHead: 'varying vec3 vWh, vWn;', vert: { begin_vertex: '@\nvWh = position; vWn = normal;' }, fragHead: `varying vec3 vWh, vWn; uniform float uSpin; uniform vec3 uCompound; ${NOISE}`,
     frag: { map_fragment: `
       #ifdef USE_MAP
-        diffuseColor *= texture2D(map, vMapUv, uSpin * 4.5);
+        { // how far the print moves on the picture for one step round the axle
+          vec3 px = dFdx(vWh), py = dFdy(vWh), round_ = vec3(-vWh.y, vWh.x, 0.0) * 0.16 * uSpin; vec2 ux = dFdx(vMapUv), uy = dFdy(vMapUv); float a = dot(px, px), b = dot(px, py), d = dot(py, py), e = dot(px, round_), f = dot(py, round_), k = a * d - b * b;
+          vec2 go = k > 1e-20 ? (ux * (e * d - f * b) + uy * (f * a - e * b)) / k : vec2(0.0); go *= min(1.0, 0.06 / max(length(go), 1e-6)); vec4 sum = vec4(0.0); vec2 wide = length(go) * 0.25 > length(ux) ? go * 0.25 : ux, thin = length(ux) < length(uy) ? ux : uy; /* each look reaches the next one, and the outer ones count for less: a smear with soft ends, no row of copies */
+          for (int i = -4; i <= 4; i++) sum += textureGrad(map, vMapUv + go * float(i) / 4.0, length(go) > 1e-4 ? wide : ux, length(go) > 1e-4 ? thin : uy) * (5.0 - abs(float(i))); diffuseColor *= sum / 25.0;
+        }
       #endif
       ${tyre ? `float tread = smoothstep(0.75, 0.93, abs(normalize(vWn.xy + 1e-5).x * vWn.x + normalize(vWn.xy + 1e-5).y * vWn.y)) * step(0.3, length(vWh.xy)), ang = atan(vWh.y, vWh.x);
-      float fine = nNoise(vec2(ang * 90.0 * (1.0 - uSpin), vWh.z * 260.0)), band = nNoise(vec2(ang * 5.0 * (1.0 - uSpin), vWh.z * 34.0));
-      vec3 rub = vec3(0.034, 0.033, 0.033) * (0.7 + 0.5 * fine + 0.55 * band); diffuseColor.rgb = mix(max(diffuseColor.rgb, vec3(0.018)), rub, tread);` : ''}
+      float still = 1.0 - uSpin, fine = mix(0.5, nNoise(vec2(ang * 90.0, vWh.z * 260.0)), still), band = mix(0.5, nNoise(vec2(ang * 5.0, vWh.z * 14.0)), still); // turning, the grain runs together into one even grey, not into rings
+      vec3 rub = vec3(0.034, 0.033, 0.033) * (0.85 + 0.4 * fine + 0.3 * band); diffuseColor.rgb = mix(max(diffuseColor.rgb, vec3(0.018)), rub, tread);` : ''}
       // Desaturate baked lettering and print a stripe on both actual sidewalls.
       float radius = length(vWh.xy);
       if (radius <= 0.225) {
         // Some source rims use a multicolour material mask as albedo.
         diffuseColor.rgb = vec3(clamp(dot(diffuseColor.rgb, vec3(.16,.32,.05)), .018, .24));
       } else {
-        float grey = dot(diffuseColor.rgb, vec3(.25,.6,.15));
+        float grey = dot(diffuseColor.rgb, vec3(.25,.6,.15)); ${tyre ? 'grey = mix(grey, mix(grey, 0.03 + 0.012 * smoothstep(.283, .295, radius) * (1.0 - smoothstep(.318, .33, radius)), 1.0 - tread), smoothstep(0.15, 0.6, uSpin)); // at speed the lettering runs together into one faint ring' : ''}
         float aa = clamp(fwidth(radius), .0007, .012);
         float stripe = 1.0 - smoothstep(.008-aa, .008+aa, abs(radius-.274));
         diffuseColor.rgb = mix(vec3(max(.016,grey)), uCompound, stripe * smoothstep(.25,.7,abs(vWn.z)));
-      }` } });
+      }`,
+      normal_fragment_maps: '@\nnormal = normalize(mix(normal, nonPerturbedNormal, 0.85 * uSpin));', dithering_fragment: '@\ngl_FragColor.a = 0.0;' } });
 }
 
 // A car is dozens of meshes, and drawing each one again for its shadow was a third of all the work of a frame. One merged shape casts the shadow instead; it is empty in the picture itself.
@@ -214,6 +219,7 @@ async function template(base, team, P, lod) {
   for (const o of body.children) o.geometry.translate(dx, 0, 0); for (const o of Object.values(pivots)) o.position.x += dx;
   const box = new THREE.Box3().setFromObject(body), eyes = {};
   let top = -1, tx = 0, n = 0; const each = (fn) => body.traverse((o) => { if (!o.isMesh) return; const q = o.geometry.attributes.position; for (let i = 0; i < q.count; i++) if (q.getX(i) < 0.4 && q.getX(i) > -1.4) fn(q.getX(i), q.getY(i)); }); each((x, y) => { top = Math.max(top, y); }); each((x, y) => { if (y > top - 0.05) { tx += x; n++; } }); eyes.tcam = [tx / n + 0.12, top + 0.02, 0]; // the T-cam pod is the highest thing on the car
+  { const x = P.wheelbase * (1 - P.frontWeight) - 0.25; let high = 0; body.traverse((o) => { if (!o.isMesh) return; const q = o.geometry.attributes.position; for (let i = 0; i < q.count; i++) if (Math.abs(q.getX(i) - x) < 0.25 && Math.abs(q.getZ(i)) > 0.03 && Math.abs(q.getZ(i)) < 0.12) high = Math.max(high, q.getY(i)); }); eyes.nose = [x, high + 0.07, 0]; } // on top of the nose, between the front wheels
   // parts that move: the rear wing's flap, the front wing's upper flaps and the steering wheel
   const sz = new V3(), find = (b) => { b.getSize(sz); return sz; }, x0 = box.min.x, x1 = box.max.x;
   const rear = cutOut(body, [[x0 - 0.1, 0.7, -0.6], [x0 + 0.75, 1.05, 0.6]], (b) => { const s = find(b); return s.z > 0.6 && s.x < 0.34 && b.min.y > 0.79 && s.y < 0.16; });
@@ -254,7 +260,7 @@ export async function loadCar(base, team, P, { lod = false, color = '#ddd' } = {
     const up = car.w.map((w) => (car.inPit ? 0 : kerbLift(w, L)) + Math.abs(w.bump) * 0.04), k = 1 - Math.exp(-18 * dt), low = 0.000002 * car.speed * car.speed; // stiff springs: an F1 car barely leans
     heave += ((up[0] + up[1] + up[2] + up[3]) / 4 - low - heave) * k; pitch += ((up[0] + up[1] - up[2] - up[3]) / (2 * P.wheelbase) + car.ax * 0.00028 - pitch) * k; roll += ((up[0] + up[2] - up[1] - up[3]) / 3.2 + car.ay * 0.00022 - roll) * k; lift += (jack - lift) * Math.min(1, dt * 30);
     body.position.y = heave + lift; body.rotation.set(roll, 0, pitch);
-    KEY.forEach((q, i) => { const w = car.w[i], o = pivots[q]; o.userData.travel = (o.userData.travel || 0) + (up[i] - (o.userData.travel || 0)) * (1 - Math.exp(-42 * dt)); o.position.y = o.userData.y + o.userData.travel + lift; o.rotation.y = w.front ? w.steer : 0; o.children[0].rotation.z = -w.rot; discs[q].emissiveIntensity = Math.max(0, Math.min(5, (w.brakeT - 520) / 110)); });
+    KEY.forEach((q, i) => { const w = car.w[i], o = pivots[q]; o.userData.travel = (o.userData.travel || 0) + (up[i] - (o.userData.travel || 0)) * (1 - Math.exp(-42 * dt)); o.position.y = o.userData.y + o.userData.travel + lift; o.rotation.y = w.front ? w.steer : 0; o.children[0].rotation.z = -w.rot; discs[q].emissiveIntensity = Math.max(0, Math.min(5, (w.brakeT - 640) / 70)); });
     if (comp !== car.compound) { comp = car.compound; for (const m of rolling) m.material = compoundLook(m.material, comp); }
     nose.visible = (car.parts?.front || 0) < 1;
     if (front) front.visible = nose.visible;

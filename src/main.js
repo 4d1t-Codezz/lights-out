@@ -26,7 +26,7 @@ import { PowerUpView } from './world/powerups.js';
 import { ITEMS } from './sim/powerups.js';
 import { Car } from './sim/car.js';
 import { CAR, COMPOUNDS } from './sim/params.js';
-import { Race, LATE, fieldSkill, levelTime, levelOf, SLOWEST } from './sim/race.js';
+import { Race, gridSpot, LATE, fieldSkill, levelTime, levelOf, SLOWEST } from './sim/race.js';
 import { STOP } from './sim/pit.js';
 import { Input } from './game/input.js';
 import { Cameras, CAMERAS, inCar } from './game/cameras.js';
@@ -58,8 +58,8 @@ const OPTS = {
   driver: ['Driver', DRIVERS.map((d) => [d.code, d.name])], laps: ['Laps', [3, 5, 8, 12, 20].map((n) => [String(n), String(n)])], opp: ['Opponents', [1, 5, 9, 13, 17, 21].map((n) => [String(n), String(n)])], spread: ['Gap between drivers', [['0.0005', 'Close'], ['0.0011', 'Like the real grid'], ['0.0022', 'Wide']]], adapt: ['Adjust to my pace', [['0', 'Off'], ['1', 'After each race']]], grid: ['Your grid place', [['last', 'Last'], ['mid', 'Middle'], ['pole', 'Pole']]],
   tyre: ['Start tyres', Object.entries(COMPOUNDS).map(([k, c]) => [k, c.name])], ghost: ['Race against', [['best', 'My best lap'], ['pole', 'Real 2026 pole'], ['off', 'Nobody']]], traffic: ['Other cars', [['0', 'None'], ['5', '5'], ['11', '11']]], power: ['Power-ups', [['0', 'Off'], ['1', 'On'], ['2', 'Fun Mode']]],
 };
-const S = { track: 'yas-marina', tc: '1', abs: '1', autoGears: '1', autoAero: '1', steer: '1', line: '1', autoPit: '1', time: 'race', weather: 'dry', sky: 1, quality: 'high', blur: '1', vol: '0.8', rumble: '1', view: 'chase', rear: '0', pillar: 'clear', help: 'mid', driver: 'NOR', laps: '5', opp: '13', level: '70', aggr: '50', slips: '30', spread: '0.0011', adapt: '0', grid: 'mid', tyre: 'S', ghost: 'best', traffic: '0', power: '0', name: '' };
-try { const old = JSON.parse(localStorage.getItem('lights-out-2') || '{}'); if (!old.sky || old.timeV !== 2) delete old.time; /* once: back to each circuit's real race time */ Object.assign(S, old, { timeV: 2 }); } catch { /* start fresh */ }
+const S = { track: 'yas-marina', tc: '1', abs: '1', autoGears: '1', autoAero: '1', steer: '1', line: '1', autoPit: '1', time: 'race', weather: 'dry', sky: 1, quality: 'high', blur: '1', vol: '0.8', rumble: '1', view: 'chase', rear: '0', pillar: 'clear', help: 'mid', driver: 'NOR', laps: '5', opp: '13', level: '70', aggr: '50', slips: '30', spread: '0.0011', adapt: '1', grid: 'mid', tyre: 'S', ghost: 'best', traffic: '0', power: '0', name: '' };
+try { const old = JSON.parse(localStorage.getItem('lights-out-2') || '{}'); if (!old.sky || old.timeV !== 2) delete old.time; /* once: back to each circuit's real race time */ if (old.aiV !== 2) delete old.adapt; /* once: the AI's level follows the player's, until they turn that off */ Object.assign(S, old, { timeV: 2, aiV: 2 }); } catch { /* start fresh */ }
 for (const k of Object.keys(OPTS)) { if (Q.has(k)) S[k] = Q.get(k); if (!OPTS[k][1].some(([v]) => v === S[k])) S[k] = OPTS[k][1][0][0]; }
 
 const seat = () => DRIVERS.find((d) => d.code === S.driver), HELP_SET = { easy: { tc: '2', abs: '1', steer: '2' }, mid: { tc: '1', abs: '1', steer: '1' }, real: { tc: '0', abs: '0', steer: '0' } };
@@ -115,7 +115,7 @@ await Promise.all([setTeam(seat().team), setSky()]);
 // ---------- session
 const input = new Input(), ctl = input.out, cams = new Cameras(camera, T, lane, C.scenery.bridges), hud = new Hud(T, lane), sound = new Sound(), ghost = new Ghost(T, pole);
 const still = { steer: 0, throttle: 0, brake: 0, up: false, down: false, aero: false, overtake: false };
-const show = new Car(T, {}); show.reset(T.slot.s, T.slot.side * 3.3, 0); // the car on the grid behind the menus
+const show = new Car(T, {}); { const g = gridSpot(T, 0); show.reset(g.s, g.d, 0); } // the car on the grid behind the menus
 let ses = null, laps = new LapTimer(T), room = null, paused = false, ghostModel = null, ghostGlass = null, starting = false; const ghostCar = new Car(T, {}); cams.set(S.view);
 const me = () => ses?.race.me, car = () => (ses ? ses.race.me.car : show);
 function applyOpts() {
