@@ -9,10 +9,19 @@ const paneMaterial = () => new THREE.ShaderMaterial({
   vertexShader: `attribute vec4 box; attribute float corner; uniform vec2 uPage; varying vec2 vAt; varying vec4 vBox; varying float vCorner;
     void main() { vBox = box; vCorner = corner; vAt = box.xy + position.xy * (box.zw + 1.0); gl_Position = vec4(vAt.x / uPage.x * 2.0 - 1.0, 1.0 - vAt.y / uPage.y * 2.0, 0.0, 1.0); }`,
   fragmentShader: `uniform sampler2D tBehind, tIris; uniform vec2 uPage; uniform float uPixel, uLod; varying vec2 vAt; varying vec4 vBox; varying float vCorner; // lengths are CSS pixels
-    const float BEZEL = 20.0, THICKNESS = 34.0, INDEX = 1.5;
-    float edge(vec2 p) { vec2 q = abs(p) - vBox.zw + vCorner; return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - vCorner; }
+    const float INDEX = 1.5;
+    // Corners bend in gradually, as on an iPhone, instead of starting as a circle; a capsule keeps its round ends.
+    float edge(vec2 p) {
+      vec2 q = abs(p) - vBox.zw + vCorner, o = max(q, 0.0) + 1e-4; float n = vCorner < min(vBox.z, vBox.w) - 1.0 ? 2.4 : 2.0;
+      return min(max(q.x, q.y), 0.0) + pow(pow(o.x, n) + pow(o.y, n), 1.0 / n) - vCorner;
+    }
     vec3 look(vec2 at, float lod) { return textureLod(tBehind, vec2(at.x, uPage.y - at.y) / uPage, max(0.0, uLod + lod)).rgb; }
-    vec3 frosted(vec2 at, float lod) { vec2 h = vec2(0.6, -0.6) * exp2(lod); return 0.25 * (look(at + h.xx, lod) + look(at + h.xy, lod) + look(at + h.yx, lod) + look(at + h.yy, lod)); } // four looks hide the blocks of the coarse copy
+    vec3 few(vec2 at, float lod) { vec2 h = vec2(0.6, -0.6) * exp2(lod); return 0.25 * (look(at + h.xx, lod) + look(at + h.xy, lod) + look(at + h.yx, lod) + look(at + h.yy, lod)); }
+    vec3 many(vec2 at, float lod) { // a wide, even frost: two rings of looks, so the blocks of the coarse copy never show
+      float r = exp2(lod); vec3 c = look(at, lod) * 2.0;
+      for (int i = 0; i < 6; i++) { float a = float(i) * 1.0472; vec2 w = vec2(cos(a), sin(a)); c += look(at + w * r * 0.95, lod) * 1.5 + look(at + vec2(w.x * 0.866 - w.y * 0.5, w.x * 0.5 + w.y * 0.866) * r * 1.9, lod) * 0.7; }
+      return c / 15.2;
+    }
     vec3 shown(vec3 c) {
       c *= texture2D(tIris, vec2(0.5)).r;
       #ifdef TONE_MAPPING
@@ -20,19 +29,23 @@ const paneMaterial = () => new THREE.ShaderMaterial({
       #endif
       return linearToOutputTexel(vec4(c, 1.0)).rgb;
     }
+    float light(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
     void main() {
       vec2 p = vAt - vBox.xy; float d = edge(p), cover = clamp(0.5 - d * uPixel, 0.0, 1.0); if (cover <= 0.0) discard;
       vec2 e = vec2(1.0, 0.0), outward = normalize(vec2(edge(p + e.xy) - edge(p - e.xy), edge(p + e.yx) - edge(p - e.yx)) + 1e-5);
-      // The rim curves down, (1 - (1 - t)^4)^(1/4) high, and bends the view; blue a little more than red.
-      float t = clamp(-d / BEZEL, 0.02, 1.0), rest = 1.0 - t, rise = 1.0 - rest * rest * rest * rest, slope = rest * rest * rest * pow(rise, -0.75);
-      vec3 ray = refract(vec3(0.0, 0.0, -1.0), normalize(vec3(outward * slope, 1.0)), 1.0 / INDEX); vec2 bend = ray.xy / -ray.z * THICKNESS; float lod = mix(0.6, 2.7, smoothstep(0.0, 0.8, t));
-      vec3 c = shown(vec3(frosted(vAt + bend * 0.94, lod).r, frosted(vAt + bend, lod).g, frosted(vAt + bend * 1.06, lod).b));
-      // White text has to stay readable over a bright sky as well as over the night.
-      float behind = dot(shown(0.5 * (frosted(vBox.xy, 5.0) + frosted(vBox.xy - vec2(vBox.z * 0.6, 0.0), 5.0))), vec3(0.2126, 0.7152, 0.0722));
-      c = max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.45), 0.0); c *= mix(1.0, 0.5, smoothstep(0.3, 0.85, dot(c, vec3(0.2126, 0.7152, 0.0722)))); /* a bright patch must not swallow the words on it */ c = mix(c, vec3(0.05, 0.06, 0.08), mix(0.30, 0.62, smoothstep(0.15, 0.7, behind)));
-      // Light runs along the rim where it faces up to the left, and leaves opposite.
-      float facing = dot(outward, vec2(-0.6, -0.8)), line = smoothstep(1.7, 0.3, -d), halo = smoothstep(12.0, 0.0, -d), light = mix(0.45, 1.0, smoothstep(0.02, 0.5, behind));
-      c += light * (line * (0.12 + 0.62 * facing * facing) + halo * 0.10 * facing * facing); gl_FragColor = vec4(c, cover);
+      // Small panes are clear drops, large ones thick and frosted, so what is behind a menu never competes with its words.
+      float size = min(vBox.z, vBox.w), large = smoothstep(26.0, 130.0, size), bezel = min(mix(15.0, 22.0, large), size), deep = mix(2.6, 4.2, large), t = clamp(-d / bezel, 0.02, 1.0);
+      vec3 c;
+      if (t < 1.0) { // the rim curves down, (1 - (1 - t)^4)^(1/4) high, and bends the view; blue a little more than red
+        float rest = 1.0 - t, rise = 1.0 - rest * rest * rest * rest, slope = rest * rest * rest * pow(rise, -0.75);
+        vec3 ray = refract(vec3(0.0, 0.0, -1.0), normalize(vec3(outward * slope, 1.0)), 1.0 / INDEX); vec2 bend = ray.xy / -ray.z * mix(30.0, 44.0, large); float lod = mix(1.0, deep, smoothstep(0.0, 0.85, t));
+        c = vec3(few(vAt + bend * 0.95, lod).r, few(vAt + bend, lod).g, few(vAt + bend * 1.05, lod).b); c = shown(mix(c, many(vAt, deep), smoothstep(0.45, 1.0, t)));
+      } else c = shown(many(vAt, deep));
+      // Every brightness lands between a deep and a middle grey, keeping its colour: white words stay readable over the sky and over the night, and no patch shouts.
+      float l = light(c), level = 0.10 + mix(0.40, 0.36, large) * (1.0 - exp(-1.5 * l)); c = max(mix(vec3(l), c, mix(1.3, 0.95, large)), 0.0) * level / max(l, 0.02); c = mix(vec3(level), c, smoothstep(0.0, 0.12, l) * 0.9);
+      // A thin glint where the rim faces the light, up to the left, and a weaker one where the light leaves. The sides stay without a line.
+      float facing = dot(outward, vec2(-0.555, -0.832)), glint = facing > 0.0 ? facing * facing * facing : 0.55 * facing * facing * facing * facing, line = smoothstep(1.5, 0.2, -d), glow = smoothstep(9.0, 0.0, -d);
+      c += (0.35 + level) * (line * (0.05 + 0.8 * glint) + glow * glow * 0.14 * glint); gl_FragColor = vec4(c, cover);
     }` });
 
 export class Glass {

@@ -26,7 +26,7 @@ const air = () => new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: 
     void main() { vec3 d = normalize(vP - cameraPosition); float b = length(cross(cameraPosition, d)), h = max(0.0, b - 1.0); vec3 low = normalize(cameraPosition - d * dot(cameraPosition, d)); // how far above the ground this look passes, and where
       gl_FragColor = vec4(vec3(0.16, 0.42, 1.0) * exp(-h * 42.0) * (0.12 + 0.95 * smoothstep(-0.35, 0.5, dot(low, uSun))) * uIn, 1.0); }` });
 const trail = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: { value: 0 } }, vertexShader: 'varying float vK; void main() { vK = uv.x; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: 'uniform float uT; varying float vK; void main() { float head = min(uT, 1.0), d = head - vK, fade = 1.0 - smoothstep(1.0, 2.2, uT); if (d < 0.0) discard; gl_FragColor = vec4(vec3(1.0, 0.16, 0.10) * (0.5 + 3.5 * exp(-d * 14.0) * step(uT, 1.05)) * fade, 1.0); }' });
+  fragmentShader: 'uniform float uT; varying float vK; void main() { float head = min(uT, 1.0), d = head - vK, fade = 1.0 - smoothstep(1.0, 2.2, uT); if (d < 0.0) discard; gl_FragColor = vec4(vec3(0.75, 0.88, 1.0) * (0.35 + 2.4 * exp(-d * 14.0) * step(uT, 1.05)) * fade, 1.0); }' });
 
 export class Globe {
   constructor(base) {
