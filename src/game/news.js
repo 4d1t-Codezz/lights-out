@@ -14,6 +14,7 @@ export const NEWS = [
       ['Las Vegas, switched on', 'The hotels of the Strip in their own light, neon, screens, the big wheel, the fountains, sixteen grandstands and a new Sphere.'],
       ['Monza, rebuilt', 'Forty thousand trees of the royal park, the old stands, the podium over the pit lane, the banked oval and a sea of red.'],
       ['Fences and pit lanes', 'Chain-link fences stand round every circuit and on the pit wall, and the pit lanes have worn concrete, deeper garages and proper stands for the teams.'],
+      ['Smoother on laptops', 'Only what is in view gets drawn, so a full grid runs far smoother on battery, and the picture is sharpened.'],
       ['Sharper rivals', 'The AI keeps its pace in traffic, passes slower cars and matches its level to yours.'],
     ],
   },
