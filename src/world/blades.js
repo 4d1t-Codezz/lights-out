@@ -37,7 +37,7 @@ export function blades(C, maps, flood) {
           float wild = smoothstep(7.0, 7.9, rd), tall = mix(0.075, 0.2, wild * smoothstep(0.35, 0.7, n1.r)) * (0.7 + 0.6 * aSpot.z) * (0.75 + 0.5 * n2.g); // mown beside the track, left to grow further out
           float turn = aSpot.w * 6.2832, cs = cos(turn), sn = sin(turn), wide = 1.0 + 0.03 * eye; vec3 b = vec3(position.x * wide, position.y * tall, position.z * wide); b.xz = vec2(b.x * cs - b.z * sn, b.x * sn + b.z * cs);
           b.xz += aTip * tall * 0.35 * vec2(sin(uTime * 2.1 + g_.x * 0.7), cos(uTime * 1.7 + g_.y * 0.6)); transformed = vec3(g_.x, groundAt(g_) - 0.015, -g_.y) + b * rim;
-          vec3 photo = textureLod(uSat, u, 4.5).rgb * 0.6, turf = vec3(${PLACE.turf || (PLACE.lush ? '0.050, 0.120, 0.018' : '0.060, 0.098, 0.026')}) * (0.75 + 0.5 * n1.r), dry = vec3(0.19, 0.155, 0.07);
+          vec3 photo = textureLod(uSat, u, 4.5).rgb * 0.6; ${PLACE.ownGrass ? 'rim *= smoothstep(1.12, 1.3, photo.g / max(photo.b, 0.004)) * (1.0 - smoothstep(0.24, 0.32, photo.g));' : ''} vec3 turf = vec3(${PLACE.turf || (PLACE.lush ? '0.050, 0.120, 0.018' : '0.060, 0.098, 0.026')}) * (0.75 + 0.5 * n1.r), dry = vec3(0.19, 0.155, 0.07);
           vBlade = mix(mix(photo, turf, 0.72), dry, smoothstep(0.7, 0.98, aSpot.z) * 0.3 + 0.22 * smoothstep(0.4, 0.75, n1.g)) * (0.85 + 0.3 * aSpot.w) * mix(0.5, 1.2, aTip);
         }`,
     },
