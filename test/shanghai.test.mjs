@@ -6,7 +6,7 @@ import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { along } from '../src/world/build.js';
 import { seatLine } from '../src/world/seating.js';
 import { inside } from '../src/world/stands.js';
-import { BANKS, BAYS, HALL, LAKE, LILIES, MAIN, PAVILIONS, PONDS, RIVER, SHELLS, TAKEN, TENTS, TERRACES, WALKS, WINGS, lilyDepth, lilyFront, lilyLine, mainLine, reach, shrubs, tentFrame } from '../src/world/shanghai.js';
+import { BANKS, BAYS, HALL, LAKE, LILIES, MAIN, PAVILIONS, PONDS, RIVER, SHELLS, TAKEN, TENTS, TERRACES, WALKS, WINGS, lilyDepth, lilyFront, lilyLine, mainLine, reach, shrubs, tentFrame, terrace } from '../src/world/shanghai.js';
 
 const read = (f) => fs.readFileSync(new URL(`../public/tracks/shanghai/${f}`, import.meta.url)), T = loadTrack('shanghai'), L = loadPit('shanghai', T), scenery = JSON.parse(read('scenery.json')), flatland = { groundZ: () => 0 };
 const ring = (b) => { const P = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i], b.p[i + 1]]); return P; }, wall = (x, y) => { const o = {}; T.wall(x, y, o); return o.d; };
@@ -23,6 +23,18 @@ const ground = new Map([
   ...Object.keys(BANKS).map((k) => { const P = seatLine(scenery.stands[k].front, 21), l = P[P.length - 1].s, out = []; for (let s = 0; s <= l; s += 3) for (let q = 0; q <= 14; q += 2) { const p = along(P, s); out.push([p.x + p.nx * q, p.y + p.ny * q]); } return [`bank ${k}`, out]; })]);
 const say = (x, y) => `${x.toFixed(0)}, ${y.toFixed(0)}`;
 
+test('the lettering on every terrace reads the right way round from outside, on its ends as well', () => {
+  const VERTICES = 36, wrong = []; // of one banner: 4 rows of 9
+  for (const [name, o] of Object.entries(TERRACES)) {
+    const kit = new Proxy({}, { get: () => () => {} }), cloths = { p: [], u: [], c: [], i: [] }; terrace(flatland, { kitAt: () => kit, blocks: [], flags: [], cloths }, o);
+    const P = seatLine(o.line.flat(), reach(o)), foot = [...P.map((p) => [p.x, p.y]), ...P.map((p) => [p.x + p.nx * reach(o), p.y + p.ny * reach(o)]).reverse()], at = (k) => cloths.p.slice(k * 3, k * 3 + 3); assert.ok(cloths.p.length > 0);
+    for (let b = 0; b < cloths.p.length / 3; b += VERTICES) {
+      const A = at(b), B = at(b + 8), right = cloths.u[(b + 8) * 2] > cloths.u[b * 2] ? 1 : -1, dx = (B[0] - A[0]) * right, dz = (B[2] - A[2]) * right, l = Math.hypot(dx, dz), x = (A[0] + B[0]) / 2, y = -(A[2] + B[2]) / 2; // dx, dz: the way the words run
+      if (inside(foot, x - (dz / l) * 1.5, y - (dx / l) * 1.5)) wrong.push(`${name} at ${say(x, y)}`); // the reader stands on this side
+    }
+  }
+  assert.deepEqual(wrong, []);
+});
 test('no two stands are alike', () => {
   const looks = [...Object.values(TERRACES).map((o) => [o.rows, o.rise, o.block, o.clad, o.tint(0.5, 1)]), ...Object.values(LILIES).map((o) => [o.rows, o.rise, o.tints]), ...Object.values(BANKS).map((o) => [o.tint, o.blocks, o.seat])]; assert.equal(new Set(looks.map((o) => JSON.stringify(o))).size, looks.length);
 });
