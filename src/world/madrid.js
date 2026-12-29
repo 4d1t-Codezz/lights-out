@@ -12,6 +12,7 @@ import { GRAIN, NOISE, flooded, geometry, loadTexture, noiseMap, patch, pitBuild
 import { frame } from './build.js';
 import { Fronts, Names, frontMaterial } from './neon.js';
 import { glazing, roomGlass } from './rooms.js';
+import { EDGE, WAYS, motorway } from './madrid-motorway.js';
 import { PIPE, Site, banner, bleachers, facing, hash, inside, marquee, rail, small } from './stands.js';
 
 const r = rng(2026), V = (x, y, z) => new THREE.Vector3(x, y, z), RED = '#b3161f', GOLD = '#e3a91c', NAVY = '#173a6b';
@@ -173,6 +174,7 @@ export function extraTrees() { const q = rng(77), out = []; for (const [x, y, u,
 export function sortTrees(trees, scenery) {
   const near = [], rings = [[SOUTH.a, SOUTH.b].flat(), ...SITE.map(([x, y, w, d]) => [x, y, x + w, y + d])]; for (const k of [...Object.keys(HALLS), ...Object.keys(SHELLS), NORTH, LONG, ROUND]) near.push(pairs(scenery.buildings[k].p)); for (const t of TENTS) near.push(corners(t)); for (const [x0, y0, x1, y1] of rings.slice(1)) near.push([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
   { const F = frame(LOT.a, LOT.b, 0); near.push([F.ground(-4, LOT.from - 4), F.ground(F.l + 4, LOT.from - 4), F.ground(F.l + 4, LOT.to + 4), F.ground(-4, LOT.to + 4)]); const S = frame(SOUTH.a, SOUTH.b, 0); near.push([S.ground(0, -8), S.ground(0, SOUTH.deep), S.ground(S.l, SOUTH.deep), S.ground(S.l, -8)]); }
+  for (const way of Object.values(WAYS)) way.slice(1).forEach((b, i) => { const F = frame(way[i], b, 0); near.push([F.ground(-2, -EDGE), F.ground(F.l + 2, -EDGE), F.ground(F.l + 2, EDGE), F.ground(-2, EDGE)]); });
   for (const st of scenery.stands) { const f = pairs(st.front); f.forEach((a, i) => { const b = f[i + 1]; if (!b || Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.2) return; const F = frame(a, b, 0); near.push([F.ground(-1, -3), F.ground(F.l + 1, -3), F.ground(F.l + 1, st.depth + 5), F.ground(-1, st.depth + 5)]); }); }
   const box = near.map((P) => ({ P, x0: Math.min(...P.map((p) => p[0])), x1: Math.max(...P.map((p) => p[0])), y0: Math.min(...P.map((p) => p[1])), y1: Math.max(...P.map((p) => p[1])) })), broad = [], pines = [];
   for (let k = 0; k < trees.length; k += 2) { const x = trees[k], y = trees[k + 1]; if (box.some((b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1 && inside(b.P, x, y))) continue; (Math.hypot(x, y) < 1250 && hash(x, y) < 0.42 ? pines : broad).push(x, y); } return { broad, pines };
@@ -235,8 +237,8 @@ export function build(C, flood, time) {
   C.scenery.stands.forEach((st, k) => bleachers(C, site.kitAt(st.front[0], st.front[1]), standAt(st, k), STANDS[k], blocks, cloths, flags));
   TENTS.forEach((t, k) => { const P = corners(t), F = frame(P[3], P[2], Math.max(...P.map((p) => C.groundZ(...p)))); marquee(site.town, F, t[2], t[3], -1.5, tents, k * 5 + 2); });
   CRANES.forEach((c) => crane(C, site, c)); SITE.forEach((s, k) => skeleton(C, site, s, 5 - k)); skyline(C, site); flag(C, site, time); pines(C, site, sorted.pines); carPark(C, site); earth(C, site); yard(C, site);
-  const near = town(C, site, drawn), front = frontMaterial(flood); g.add(near.mesh(front));
+  const drive = motorway(C, site, time), near = town(C, site, drawn), front = frontMaterial(flood); g.add(near.mesh(front));
   const chunks = site.finish(time); g.add(names.mesh());
   for (const [x, y, w, d, n] of CROWDS) { const list = [], o = {}; for (let k = 0; k < n; k++) { const u = x + (r() - 0.5) * w, v = y + (r() - 0.5) * d; C.track.wall(u, v, o); if (o.d > -4 || TENTS.some((t) => inside(corners(t), u, v))) continue; list.push(new THREE.Matrix4().makeRotationY(r() * 6.28).setPosition(u, C.groundZ(u, v) + 0.47, -v)); } const c = makeCrowd(list, time, { stand: 1 }); g.add(c.group); chunks.push(c); }
-  return { group: g, chunks, draws: (b) => drawn.get(b), update(night) { site.update(night); M.glass.emissiveIntensity = 0.26 * night; /* so much glass in one place would outshine the track */ rooms.emissiveIntensity = 0.72 * night; front.emissiveIntensity = 0.7 * night; names.mat.color.setScalar(0.62 + 0.3 * night); } };
+  return { group: g, chunks, draws: (b) => drawn.get(b), update(night) { site.update(night); M.glass.emissiveIntensity = 0.26 * night; /* so much glass in one place would outshine the track */ rooms.emissiveIntensity = 0.72 * night; drive(night); front.emissiveIntensity = 0.7 * night; names.mat.color.setScalar(0.62 + 0.3 * night); } };
 }
