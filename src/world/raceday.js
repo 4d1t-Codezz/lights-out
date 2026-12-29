@@ -16,7 +16,7 @@ function side(pts, w, top, color, body) {
 }
 const wheels = (r, w, zs) => zs.flatMap((z) => [1, -1].map((s) => { const g = new THREE.CylinderGeometry(r, r, 0.22, 9); g.rotateZ(Math.PI / 2); g.translate(s * (w / 2 - 0.1), r, z); return paint(g, '#17181a'); }));
 const GLASS = '#10161c';
-function vehicles() { // forward is +z; body 1 takes the paint of each car
+export function vehicles() { // forward is +z; body 1 takes the paint of each car
   const lamps = (w, y, f, b) => [box(w * 0.92, 0.12, 0.05, 0, y, f, '#c9d0d4'), box(w * 0.92, 0.12, 0.05, 0, y + 0.05, b, '#6a0f12')];
   const saloon = [side([[-2.25, 0.3], [2.25, 0.3], [2.3, 0.62], [1.1, 0.95], [-1.7, 1.0], [-2.3, 0.92]], 1.82, 1.66, '#ffffff', 1), side([[1.05, 0.94], [0.25, 1.4], [-1.05, 1.42], [-1.85, 0.99]], 1.62, 1.22, GLASS), box(1.2, 0.03, 1.2, 0, 1.425, -0.4, '#ffffff', 1), ...lamps(1.7, 0.66, 2.24, -2.27), ...wheels(0.33, 1.84, [1.38, -1.35])];
   const suv = [side([[-2.3, 0.38], [2.25, 0.38], [2.35, 0.85], [1.15, 1.12], [-2.3, 1.15], [-2.38, 0.7]], 1.95, 1.84, '#ffffff', 1), side([[1.1, 1.1], [0.45, 1.68], [-2.0, 1.7], [-2.26, 1.13]], 1.78, 1.42, GLASS), box(1.42, 0.05, 2.35, 0, 1.71, -0.8, '#ffffff', 1), ...lamps(1.8, 0.85, 2.28, -2.34), ...wheels(0.39, 1.98, [1.45, -1.45])];
