@@ -6,7 +6,7 @@ import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { along } from '../src/world/build.js';
 import { seatLine } from '../src/world/seating.js';
 import { inside } from '../src/world/stands.js';
-import { BASIN, DISHES, FINGERS, HALLS, STAIRS, STANDS, TOWER, VILLAS, berths, reach } from '../src/world/yas-marina.js';
+import { BASIN, DISHES, DRY, FINGERS, HALLS, STAIRS, STANDS, TOWER, VILLAS, berths, reach } from '../src/world/yas-marina.js';
 
 const T = loadTrack('yas-marina'), L = loadPit('yas-marina', T), scenery = JSON.parse(fs.readFileSync(new URL('../public/tracks/yas-marina/scenery.json', import.meta.url)));
 const ring = (b) => { const P = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i], b.p[i + 1]]); return P; };
@@ -38,6 +38,10 @@ test('masts, stair towers and the tower at Turn 1 are off the road and out of th
 test('the harbour lies clear of the road and of every building', () => {
   for (let x = -75; x < 490; x += 4) for (let y = -520; y < -30; y += 4) if (inside(BASIN, x, y)) { assert.ok(wall(x, y) < 0, `water on the track at ${x}, ${y}`); for (const b of solid) assert.ok(!inside(b.P, x, y), `building ${b.k} stands in the water at ${x}, ${y}`); }
   for (const [ax, ay, bx, by] of FINGERS) assert.ok(inside(BASIN, (ax + bx) / 2, (ay + by) / 2), `a pier at ${ax}, ${ay} is on land`);
+});
+test('the pit exit tunnel stays dry', () => {
+  const sea = JSON.parse(fs.readFileSync(new URL('../public/tracks/yas-marina/track.json', import.meta.url))).farZ - 1.6; let deep = 0;
+  for (let i = 0; i < L.n; i++) if (L.z[i] < sea + 0.3) { deep++; assert.ok(L.x[i] > DRY[0] + 6 && L.x[i] < DRY[2] - 6 && L.y[i] > DRY[1] + 6 && L.y[i] < DRY[3] - 6, `under water at ${L.x[i].toFixed(0)}, ${L.y[i].toFixed(0)}`); } assert.ok(deep > 0);
 });
 test('boats float in the harbour, none through another', () => {
   const all = berths(), hull = all.map(([x, y, a, l, kind]) => { const w = l * [0.185, 0.27, 0.26][kind], out = []; for (let s = -l / 2; s <= l / 2; s += l / 12) for (const e of [-w / 2, 0, w / 2]) out.push([x + Math.cos(a) * s - Math.sin(a) * e, y + Math.sin(a) * s + Math.cos(a) * e]); return { x, y, a, l, w, out }; }); assert.ok(all.length > 40, `${all.length} boats`);

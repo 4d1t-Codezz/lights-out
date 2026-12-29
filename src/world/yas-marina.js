@@ -130,11 +130,20 @@ function boatShapes() {
     return K;
   });
 }
+/** The pit exit dives under Turn 1, deeper than the sea lies: no water in here. West, south, east, north. */
+export const DRY = [178, 32, 280, 168];
+/** The sea round the island, in four pieces that leave the pit tunnel dry. */
+function sea(C, material, h) {
+  const t = C.json.terrain, [a, b, c, d] = DRY, w = t.x0, s = t.y0, e = w + t.w * t.g, n = s + t.h * t.g, pos = [], idx = [];
+  for (const [x0, y0, x1, y1] of [[w, s, e, b], [w, d, e, n], [w, b, a, d], [c, b, e, d]]) { const i = pos.length / 3; pos.push(x0, h, -y0, x1, h, -y0, x1, h, -y1, x0, h, -y1); idx.push(i, i + 1, i + 2, i, i + 2, i + 3); }
+  C.json = { ...C.json, farZ: C.json.farZ - 6 }; // surroundings.js lays one flat sea by this height, straight through the tunnel; this sinks it below the tunnel floor, out of sight
+  return new THREE.Mesh(geometry(pos, idx), material);
+}
 function harbour(C, site, time) {
   const g = site.group, low = C.json.farZ - 1.6, level = (x, y) => { const h = C.groundZ(x, y) + 0.14, t = Math.min(1, Math.max(0, (x - 440) / 40)); return h + (low - h) * t; }; // the measured ground lies above the real water line here, so the basin is filled to just over it
   const water = patch(new THREE.MeshStandardMaterial({ color: 0x07191c, roughness: 0.09 }), 'harbour', { uniforms: { uSeaT: time }, vertHead: 'varying vec2 vSea;', vert: { begin_vertex: '@\nvSea = position.xz;' }, fragHead: `varying vec2 vSea; uniform float uSeaT; ${NOISE} float swell(vec2 p) { return nNoise(p * 0.5 + uSeaT * 0.14) + 0.5 * nNoise(p * 1.3 - uSeaT * vec2(0.22, 0.12)) + 0.22 * nNoise(p * 3.1 + uSeaT * 0.4); }`,
     frag: { normal_fragment_maps: '{ float e = 0.12, h = swell(vSea), k = 0.075 * (1.0 - 0.8 * smoothstep(40.0, 350.0, length(vViewPosition))); normal = normalize((viewMatrix * vec4(normalize(vec3((h - swell(vSea + vec2(e, 0.0))) / e * k, 1.0, (h - swell(vSea + vec2(0.0, e))) / e * k)), 0.0)).xyz); }' } }); // sheltered water: small ripples only
-  const m = new THREE.Mesh(sheet(BASIN, 8, (x, y) => [level(x, y), '#ffffff']), water); m.receiveShadow = true; g.add(m);
+  const m = new THREE.Mesh(sheet(BASIN, 8, (x, y) => [level(x, y), '#ffffff']), water); m.receiveShadow = true; g.add(m, sea(C, water, low));
   BASIN.forEach((a, i) => { if (i >= SEA[0] && i < SEA[1]) return; const b = BASIN[(i + 1) % BASIN.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(l / 14); for (let k = 0; k < n; k++) { const p = [0, 1].map((q) => [a[0] + ((b[0] - a[0]) * (k + q)) / n, a[1] + ((b[1] - a[1]) * (k + q)) / n]), F = frame(p[0], p[1], C.groundZ(...p[0])), K = site.kitAt(...p[0]); K.box('concrete', F, [0, F.l], [-0.45, 0.45], [-0.5, 0.5], '#c9c2b2', 'b'); if (k % 2) K.box('lamp', F, [F.l / 2 - 0.1, F.l / 2 + 0.1], [-0.1, 0.1], [0.5, 0.95]); } });
   const plank = (q, w) => { const [ax, ay, bx, by] = q, l = Math.hypot(bx - ax, by - ay), n = Math.ceil(l / 24); for (let k = 0; k < n; k++) { const a = [ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n], b = [ax + ((bx - ax) * (k + 1)) / n, ay + ((by - ay) * (k + 1)) / n], K = site.kitAt(...a), F = frame(a, b, level((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)); K.box('concrete', F, [0, F.l], [-w / 2, w / 2], [-0.1, 0.42], '#d3ccbd', 'b'); if (k === n - 1) K.pipe('steel', F.at(F.l - 0.2, 0, 0.4), F.at(F.l - 0.2, 0, 2.4), 0.14, 6); K.box('lamp', F, [F.l * 0.5 - 0.09, F.l * 0.5 + 0.09], [w / 2 - 0.25, w / 2 - 0.07], [0.42, 1.05]); } };
   for (const q of WALKS) plank(q, 3.4); for (const q of FINGERS) plank(q, Math.hypot(q[2] - q[0], q[3] - q[1]) > 25 ? 2 : 1.3);
