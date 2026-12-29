@@ -220,12 +220,12 @@ function mergeShadows(into, groups) { // groups: [parent whose meshes cast, wher
 }
 
 const templates = new Map();
-// Loads one team's car once and lines its axles up with the physics car. lod: the light version used for other cars.
 // The model's wheel carries an older car's tyre dial, a pie of bright colours. Today's is black with pale marks; the place is that of the dial on the sheet of stickers.
 const plainDial = (m) => patch(m, 'dial', { frag: { map_fragment: `@
   { vec2 q = (vMapUv - vec2(0.3507, 0.5843)) / 0.119; float r = length(q), turn = r > 0.0 ? atan(q.y, q.x) / 6.2832 * 14.0 : 0.0, mark = (1.0 - smoothstep(0.05, 0.09, abs(fract(turn) - 0.5) * r)) * step(0.80, r) * step(r, 0.97);
     if (r < 1.03) diffuseColor.rgb = mix(vec3(0.010), vec3(0.42), mark); }` } });
 
+// Loads one team's car once and lines its axles up with the physics car. lod: the light version used for other cars.
 async function template(base, team, P, lod) {
   const gltf = await loader.parseAsync(await (await grab(carFile(base, team, lod), lod ? 'low' : 'high')).arrayBuffer(), `${base}cars/`), root = splitWheels(flatten(gltf.scene)), body = new THREE.Group(), pivots = {};
   if (REPAINT[team]) repaint(root, REPAINT[team]);

@@ -1,5 +1,6 @@
 // Small shared helpers. Ground coordinates (x east, y north, z up, metres) map to three.js as (x, z, -y).
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const W = (x, y, z = 0) => new THREE.Vector3(x, z, -y);
 export const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -37,6 +38,12 @@ export function geometry(pos, idx, extra = {}) {
   if (idx) g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 // Adds code to a built-in material: declarations, and replacements for named shader chunks.
+// Joins the pieces of a group that share a material and never move by themselves, so the graphics card is asked once instead of once a piece.
+export function joined(group) {
+  const kinds = new Map(); for (const m of group.children) if (m.isMesh && !m.isInstancedMesh && !Array.isArray(m.material)) { if (!kinds.has(m.material)) kinds.set(m.material, []); kinds.get(m.material).push(m); }
+  for (const [material, list] of kinds) if (list.length > 1) { const one = new THREE.Mesh(mergeGeometries(list.map((m) => { m.updateMatrix(); return m.geometry.clone().applyMatrix4(m.matrix); })), material); one.castShadow = list[0].castShadow; one.receiveShadow = list[0].receiveShadow; one.renderOrder = list[0].renderOrder; group.remove(...list); group.add(one); }
+  return group;
+}
 export function patch(mat, key, { uniforms = {}, vertHead = '', vert = {}, fragHead = '', frag = {} }) {
   const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey?.() ?? '';
   mat.onBeforeCompile = (sh, r) => {

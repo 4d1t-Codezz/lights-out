@@ -1,6 +1,6 @@
 // The circuit itself: road, edge paint, kerbs, ground, barriers, fences, gantries, marker boards and floodlights.
 import * as THREE from 'three';
-import { W, NOISE, GRAIN, noiseMap, canvasTexture, loadTexture, geometry, patch, makeFloodMask, flooded, toWall } from './util.js';
+import { joined, W, NOISE, GRAIN, noiseMap, canvasTexture, loadTexture, geometry, patch, makeFloodMask, flooded, toWall } from './util.js';
 import { DECK } from '../sim/track.js';
 import { structures, onBridge, underBridge } from './structures.js';
 import { PLACE } from './places.js';
@@ -151,7 +151,7 @@ function gantries(C) {
     if (q === 0) { // the start lights hang under the first gantry
       lights = []; const c0 = -(dl - dr) / 2; for (let k = 0; k < 5; k++) { const pod = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.5, 0.62), dark); pod.position.set(-1.0, H - 0.75, -c0 + (2 - k) * 0.95 * -1); f.add(pod); const mat = new THREE.MeshStandardMaterial({ color: 0x1a0503, emissive: 0xff1404, emissiveIntensity: 0 }); lights.push(mat); for (const y of [0.28, -0.28]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 20), mat); l.rotation.z = Math.PI / 2; l.position.set(-1.2, H - 0.75 + y, pod.position.z); f.add(l); } }
     }
-    f.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); g.add(f);
+    f.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); g.add(joined(f));
   });
   return { group: g, lights, mats: [steel, sign] };
 }
@@ -161,7 +161,7 @@ function paintMarks(T) { // finish line, start line and grid boxes
   const chk = new THREE.MeshStandardMaterial({ map: canvasTexture(64, 64, (c) => { for (let a = 0; a < 2; a++) for (let b = 0; b < 4; b++) { c.fillStyle = (a + b) % 2 ? '#111' : '#e4e4e4'; c.fillRect(a * 32, b * 16, 32, 16); } }), roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }); white.side = THREE.DoubleSide;
   const w = (s) => { const i = Math.round(s / T.step) % T.n; return [T.wl[i] - 0.17, -T.wr[i] + 0.17]; }; quad(-0.5, 0.5, ...w(0), chk, 2); quad(T.startS, T.startS + 0.35, ...w(T.startS), white);
   for (let k = 0; k < 22; k++) { const s = T.slot.s - 8 * k, d = T.slot.side * (k % 2 ? -1 : 1) * 3.3; quad(s + 0.05, s + 0.2, d - 1.3, d + 1.3, white); for (const e of [-1.3, 1.18]) quad(s - 1.1, s + 0.05, d + e, d + e + 0.12, white); }
-  return { group: g, mats: [white, chk] };
+  return { group: joined(g), mats: [white, chk] };
 }
 function markerBoards(C) { // 150 / 100 / 50 boards before every big braking zone, on the outside of the corner
   const T = C.track, g = new THREE.Group(), v = T.speed, n = T.n, mats = {}, post = new THREE.MeshStandardMaterial({ color: 0x555a60 });
@@ -171,9 +171,9 @@ function markerBoards(C) { // 150 / 100 / 50 boards before every big braking zon
     let lo = true; for (let q = -25; q <= 25 && lo; q++) if (v[(i + q + n) % n] < v[i] || (q < 0 && v[(i + q + n) % n] === v[i])) lo = false; if (!lo) continue;
     let top = v[i], j = i; while (v[(j - 1 + n) % n] >= v[j] - 0.05 && i - j < 160) { j = (j - 1 + n) % n; top = Math.max(top, v[j]); if (j > i) break; } if (top - v[i] < 28) continue;
     let t = i; for (let q = 0; q < 60; q++) { const a = (i - q + n) % n; if (Math.abs(T.rl.k[a]) > 0.0045) t = a; else if (q > 8) break; } const side = -Math.sign(T.rl.k[i]); spots.push(t * T.step);
-    for (const m of [150, 100, 50]) { const a = Math.round((t * T.step - m) / T.step + n) % n, d = Math.min(toWall(T, a, side, true) - 0.5, (side > 0 ? T.wl : T.wr)[a] + 5), p = pt(T, a, side * d), o = new THREE.Group(), b = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.25, 1), [post, mats[m], post, post, post, post]); b.position.y = 1.75; const s = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.2, 0.07), post); s.position.y = 0.6; o.add(b, s); o.position.set(p[0], onBridge(C, a * T.step) ? p[1] : C.groundZ(p[0], -p[2]), p[2]); o.rotation.y = T.hd[a]; o.traverse((q) => { q.castShadow = true; }); g.add(o); }
+    for (const m of [150, 100, 50]) { const a = Math.round((t * T.step - m) / T.step + n) % n, d = Math.min(toWall(T, a, side, true) - 0.5, (side > 0 ? T.wl : T.wr)[a] + 5), p = pt(T, a, side * d), o = new THREE.Group(), b = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.25, 1), post), face = new THREE.Mesh(new THREE.PlaneGeometry(1, 1.25), mats[m]); b.position.y = 1.75; face.position.set(-0.031, 1.75, 0); face.rotation.y = -Math.PI / 2; const s = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.2, 0.07), post); s.position.y = 0.6; o.add(b, s, face); o.position.set(p[0], onBridge(C, a * T.step) ? p[1] : C.groundZ(p[0], -p[2]), p[2]); o.rotation.y = T.hd[a]; o.updateMatrix(); for (const m of [...o.children]) { m.applyMatrix4(o.matrix); m.castShadow = true; g.add(m); } }
   }
-  return { group: g, mats: [], spots };
+  return { group: joined(g), mats: [], spots };
 }
 function floodlights(C, lines) {
   const spots = []; for (const P of lines) { let next = 10; for (const p of P) if (p.s >= next && !p.over && !p.roofed) { next += 62; spots.push({ x: p.x + p.nx * 4, z: -(p.y + p.ny * 4), y: p.z, yaw: Math.atan2(-p.nx, p.ny) }); } }
