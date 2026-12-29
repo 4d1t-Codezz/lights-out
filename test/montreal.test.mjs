@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
-import { CANALS, CASINO, DOME, FAR_WATER, HOUSES, PLOTS, SCREENS, STANDS, WATER, corners } from '../src/world/montreal.js';
+import { CANALS, CASINO, DOME, FAR_WATER, HOUSES, IN_THE_WAY, PLOTS, SCREENS, STANDS, WATER, corners } from '../src/world/montreal.js';
 import { inside } from '../src/world/stands.js';
 import { seatLine } from '../src/world/seating.js';
 
@@ -23,6 +23,9 @@ test('every mapped stand at Montréal has a design of its own', () => {
 test('stands, suites and tents keep clear of the road, the barriers and the pit lane', () => {
   for (const { name, P } of [...plans.map((P, k) => ({ name: STANDS[k].name, P })), ...plots]) for (const [x, y] of edge(P)) { assert.ok(wallGap(x, y) > (STANDS.some((s) => s.name === name) ? 0.3 : 0.6), /* the mapped stands really stand right against the wall */ `${name} is ${wallGap(x, y).toFixed(1)} m behind the barrier at ${x.toFixed(0)}, ${y.toFixed(0)}`); assert.ok(laneGap(x, y) > 4.5, `${name} reaches the pit lane at ${x.toFixed(0)}, ${y.toFixed(0)}`); }
   for (const { a, b } of SCREENS) for (const [x, y] of [a, b]) assert.ok(wallGap(x, y) > 1, `a screen stands ${wallGap(x, y).toFixed(1)} m behind the barrier at ${x}, ${y}`);
+});
+test('no mapped building that is drawn stands on the track side of a barrier', () => {
+  scenery.buildings.forEach((b, k) => { if (k === 2 || IN_THE_WAY.has(k) || Math.abs(b.p[0]) > 450 || Math.abs(b.p[1]) > 1100) return; const P = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i], b.p[i + 1]]); for (const [x, y] of edge(P)) assert.ok(wallGap(x, y) > 0, `${b.name || `building ${k}`} reaches the road at ${x.toFixed(0)}, ${y.toFixed(0)}`); });
 });
 test('nothing stands inside anything else', () => {
   const all = [...plans.map((P, k) => ({ name: STANDS[k].name, P })), ...plots]; all.forEach((a, i) => all.forEach((b, j) => { if (i === j) return; for (const [x, y] of edge(a.P)) { const c = [0, 1].map((q) => a.P.reduce((m, p) => m + p[q], 0) / a.P.length), p = [x + (c[0] - x) * 0.12, y + (c[1] - y) * 0.12]; assert.ok(!inside(b.P, ...p), `${a.name} stands in ${b.name} at ${x.toFixed(0)}, ${y.toFixed(0)}`); } }));
