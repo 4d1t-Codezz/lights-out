@@ -175,6 +175,10 @@ function pits(C, site) {
 // ---------- the other buildings, by their number in scenery.json
 export const SOLAR = [4, 36, 37, 38, 39, 40, 41, 42], CANOPIES = [45, 91, 92, 93, 107];
 const DECKS = { 1: ['#a9ada4', 6.6], 2: ['#a3a79f', 6.2], 17: ['#7a8078', 8.4], 6: ['#9aa09a', 7.6], 101: ['#e6e6df', 5.4], 99: ['#8f958f', 4.6], 25: ['#6f756e', 6.8], 26: ['#6c716b', 4.6], 0: ['#6f756f', 9], 44: ['#6f756f', 9], 47: ['#7d9cba', 6.5], 20: ['#dfe2e0', 6], 95: ['#dcdfdc', 6.4] };
+/** A flat roof inside a pale edge. The two never lie over each other: from far above they would flicker. */
+function deck(K, F, [s0, s1], [o0, o1], h, m, roof, edge = 1.3) {
+  for (const o of [[o0, o0 + edge], [o1 - edge, o1]]) K.box('paint', F, [s0, s1], o, [h - 0.5, h], '#e6e8e4'); for (const s of [[s0, s0 + edge], [s1 - edge, s1]]) K.box('paint', F, s, [o0 + edge, o1 - edge], [h - 0.5, h], '#e6e8e4'); K.box(m, F, [s0 + edge, s1 - edge], [o0 + edge, o1 - edge], [h - 0.5, h - 0.15], roof);
+}
 function houses(C, site) {
   small(C, site, { taken: new Set([3, ...CANOPIES]), special: (k, { F, l, w, lo, n }) => {
     const K = site.kitAt(...F.ground(l / 2, w / 2));
@@ -184,8 +188,8 @@ function houses(C, site) {
     const d = DECKS[k]; if (!d) return false; const [roof, h] = d;
     if (k === 25) { // the south paddock: a row of garages that open on the back straight's own pit lane
       const front = F.ground(l / 2, 0)[1] > F.ground(l / 2, w)[1] ? 0 : w, e = front ? 1 : -1; K.box('white', F, [0, l], [0, w], [lo, h - 0.5], '#d8d5ca', 'b'); K.box('ribbed', F, [-0.8, l + 0.8], [front ? -0.6 : -3.2, front ? w + 3.2 : w + 0.6], [h - 0.5, h], roof); for (let s = 2, i = 0; s < l - 6; s += 6.2, i++) K.box(i % 5 === 2 ? 'dark' : 'ribbed', F, [s, s + 5], [front + e * 0.05 - 0.05, front + e * 0.05 + 0.05], [lo, 3.9], i % 5 === 2 ? null : '#b9bdba'); K.box('paint', F, [0, l], [front + e * 0.1 - 0.06, front + e * 0.1 + 0.06], [4.3, 5.3], '#1a2350'); return true; }
-    if (k === 17) { for (const [a, b] of [[0, w * 0.42], [w * 0.58, w]]) { K.box('white', F, [0.6, l - 0.6], [a + 0.6, b - 0.6], [lo, h - 0.6], '#dcdad0', 'b'); K.box('paint', F, [0, l], [a, b], [h - 0.6, h], '#e4e6e2'); K.box('paint', F, [1.2, l - 1.2], [a + 1.4, b - 1.4], [h, h + 0.3], roof); for (let s = 4; s < l - 6; s += 8) K.box('dark', F, [s, s + 5], [a + 0.5, a + 0.62], [lo, 4]); } K.box('white', F, [l * 0.9, l], [w * 0.3, w * 0.7], [lo, h - 1], '#dcdad0'); return true; }
-    K.box('white', F, [0.4, l - 0.4], [0.4, w - 0.4], [lo, h - 0.5], '#e2dfd5', 'b'); K.box('paint', F, [0, l], [0, w], [h - 0.5, h], '#e6e8e4'); K.box('ribbed', F, [1.3, l - 1.3], [1.3, w - 1.3], [h, h + 0.3], roof); for (const o of [0.32, w - 0.4]) { K.box('glass', F, [1.6, l - 1.6], [o, o + 0.08], [1, Math.min(3.2, h - 1)]); if (h > 6) K.box('glass', F, [1.6, l - 1.6], [o, o + 0.08], [4.2, h - 1]); } for (let s = 0.8; s < l; s += 4.4) for (const o of [0.1, w - 0.1]) K.box('white', F, [s, s + 0.5], [o - 0.2, o + 0.2], [lo, h - 0.5], '#d3d0c6', 'tb'); return true;
+    if (k === 17) { for (const [a, b] of [[0, w * 0.42], [w * 0.58, w]]) { K.box('white', F, [0.6, l - 0.6], [a + 0.6, b - 0.6], [lo, h - 0.6], '#dcdad0', 'b'); deck(K, F, [0, l], [a, b], h, 'paint', roof); for (let s = 4; s < l - 6; s += 8) K.box('dark', F, [s, s + 5], [a + 0.5, a + 0.62], [lo, 4]); } K.box('white', F, [l * 0.9, l], [w * 0.3, w * 0.7], [lo, h - 1], '#dcdad0'); return true; }
+    K.box('white', F, [0.4, l - 0.4], [0.4, w - 0.4], [lo, h - 0.5], '#e2dfd5', 'b'); deck(K, F, [0, l], [0, w], h, 'ribbed', roof); for (const o of [0.32, w - 0.4]) { K.box('glass', F, [1.6, l - 1.6], [o, o + 0.08], [1, Math.min(3.2, h - 1)]); if (h > 6) K.box('glass', F, [1.6, l - 1.6], [o, o + 0.08], [4.2, h - 1]); } for (let s = 0.8; s < l; s += 4.4) for (const o of [0.1, w - 0.1]) K.box('white', F, [s, s + 0.5], [o - 0.2, o + 0.2], [lo, h - 0.5], '#d3d0c6', 'tb'); return true;
   } });
   for (const k of CANOPIES) { const p = C.scenery.buildings[k].p, P = []; for (let i = 0; i < p.length; i += 2) P.push([p[i], p[i + 1]]); const K = site.kitAt(...P[0]), z = Math.max(...P.map((q) => C.groundZ(...q))) + 4.4; K.face('paint', P.map(([x, y]) => V(x, z, -y)), '#e2e4e0'); P.forEach(([x, y], i) => { const [u, v] = P[(i + 1) % P.length]; K.face('paint', [V(x, z - 0.35, -y), V(u, z - 0.35, -v), V(u, z + 0.02, -v), V(x, z + 0.02, -y)], '#d3d6d2'); if (i % 3 === 0) K.pipe('paint', V(x, C.groundZ(x, y) - 0.3, -y), V(x, z - 0.2, -y), 0.11, 6, PIPE); }); }
 }
@@ -255,7 +259,7 @@ function palms(C, site) {
 
 function materialsOf(site) {
   const { M, flood } = site; M.sail = flooded(sunThrough(patch(new THREE.MeshStandardMaterial({ color: 0xdedfd4, roughness: 0.78, vertexColors: true, side: THREE.DoubleSide }), 'leafroof', { uniforms: { uGrain: { value: noiseMap() } }, vertHead: 'varying vec2 vQ; varying vec3 vAt;', vert: { begin_vertex: '@\nvQ = uv; vAt = position;' }, fragHead: `varying vec2 vQ; varying vec3 vAt; ${NOISE}`,
-    frag: { color_fragment: '@\n{ vec2 g = abs(fract(vQ * vec2(4.0, 1.0)) - 0.5), f = fwidth(vQ * vec2(4.0, 1.0)); float seam = smoothstep(0.5 - 1.2 * f.x - 0.012, 0.5, g.x) * (1.0 - smoothstep(0.05, 0.3, f.x)); diffuseColor.rgb *= (1.0 - 0.10 * seam) * (0.90 + 0.10 * nNoise(vAt.xz * 0.22) + 0.05 * nNoise(vAt.xz * 1.3)); }' } }), 0.3, [0.92, 0.97, 1.0]), flood, 0.3);
+    frag: { color_fragment: '@\n{ vec2 g = abs(fract(vQ * vec2(4.0, 1.0)) - 0.5), f = fwidth(vQ * vec2(4.0, 1.0)); float seam = smoothstep(0.5 - 1.2 * f.x - 0.012, 0.5, g.x) * (1.0 - smoothstep(0.05, 0.3, f.x)); diffuseColor.rgb *= (1.0 - 0.10 * seam) * (0.90 + 0.10 * nNoise(vAt.xz * 0.22) + 0.05 * nNoise(vAt.xz * 1.3)); }' } }), 0.2, [0.92, 0.97, 1.0]), flood, 0.3);
   M.panel = flooded(new THREE.MeshStandardMaterial({ color: 0x1a2028, roughness: 0.28, metalness: 0.2 }), flood, 0.2); M.crate = flooded(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), flood, 0.15);
 }
 /** neighbourhoods.js cuts large meshes into squares until there are few enough, which hangs when a mesh of 10 to 20 thousand triangles lies on all four sides of the middle of the map. Such a mesh is light enough to be drawn whole. */
