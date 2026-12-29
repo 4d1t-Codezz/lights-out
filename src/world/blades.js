@@ -22,8 +22,8 @@ export function blades(C, maps, flood) {
   g.setAttribute('aSpot', new THREE.InstancedBufferAttribute(new Float32Array(COUNT * 4).map(() => r()), 4));
   const uMid = { value: new THREE.Vector2() }, uTime = { value: 0 }, mat = flooded(new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }), flood, 0.1);
   patch(mat, 'blades', {
-    uniforms: { uCls: maps.uCls, uSat: maps.uSat, uBox: maps.uBox, uGrain: { value: noiseMap() }, uLift: { value: lift }, uGrid: { value: new THREE.Vector3(t.x0, t.y0, t.g) }, uMid, uTime },
-    vertHead: `attribute vec4 aSpot; attribute float aTip; uniform sampler2D uCls, uSat, uGrain; uniform highp sampler2D uLift; uniform vec4 uBox; uniform vec3 uGrid; uniform vec2 uMid; uniform float uTime; varying vec3 vBlade;
+    uniforms: { uCls: maps.uCls, uSat: maps.uSat, uWater: maps.uWater, uBox: maps.uBox, uGrain: { value: noiseMap() }, uLift: { value: lift }, uGrid: { value: new THREE.Vector3(t.x0, t.y0, t.g) }, uMid, uTime },
+    vertHead: `attribute vec4 aSpot; attribute float aTip; uniform sampler2D uCls, uSat, uGrain, uWater; uniform highp sampler2D uLift; uniform vec4 uBox; uniform vec3 uGrid; uniform vec2 uMid; uniform float uTime; varying vec3 vBlade;
       float at(ivec2 c) { return texelFetch(uLift, clamp(c, ivec2(0), textureSize(uLift, 0) - 1), 0).r; }
       float groundAt(vec2 p) { vec2 q = (p - uGrid.xy) / uGrid.z; ivec2 c = ivec2(floor(q)); vec2 f = fract(q); float a = at(c), d = at(c + 1), m = f.x > f.y ? at(c + ivec2(1, 0)) : at(c + ivec2(0, 1)); return f.x > f.y ? a + (m - a) * f.x + (d - m) * f.y : a + (m - a) * f.y + (d - m) * f.x; } // the same two triangles the ground is made of`,
     vert: {
@@ -32,7 +32,7 @@ export function blades(C, maps, flood) {
         vec2 g_ = (floor((uMid - aSpot.xy * ${SIDE}.0) / ${SIDE}.0 + 0.5) + aSpot.xy) * ${SIDE}.0, u = (g_ - uBox.xy) / uBox.zw; // the copy of this tuft nearest the middle of the patch
         vec4 cl = textureLod(uCls, u, 0.0); float rd = (cl.a - 0.502) * 15.94, eye = distance(cameraPosition.xz, vec2(g_.x, -g_.y)), rim = 1.0 - smoothstep(${(SIDE / 2 - 9).toFixed(1)}, ${(SIDE / 2).toFixed(1)}, max(abs(g_.x - uMid.x), abs(g_.y - uMid.y)));
         vec3 transformed = vec3(0.0, -9999.0, 0.0); vBlade = vec3(0.0);
-        if (rim > 0.0 && cl.r > 0.55 && rd > 3.45 && eye > 0.5 && min(min(u.x, u.y), min(1.0 - u.x, 1.0 - u.y)) > 0.0) { // only where grass grows; anywhere else the rest is skipped
+        if (rim > 0.0 && cl.r > 0.55 && rd > 3.45 && eye > 0.5 && min(min(u.x, u.y), min(1.0 - u.x, 1.0 - u.y)) > 0.0 && textureLod(uWater, u, 0.0).r < 0.5) { // only where grass grows, and not in a lake; anywhere else the rest is skipped
           vec4 n1 = textureLod(uGrain, g_ * 0.05 / 256.0, 0.0), n2 = textureLod(uGrain, g_ * 0.33 / 256.0, 0.0);
           float wild = smoothstep(7.0, 7.9, rd), tall = mix(0.075, 0.2, wild * smoothstep(0.35, 0.7, n1.r)) * (0.7 + 0.6 * aSpot.z) * (0.75 + 0.5 * n2.g); // mown beside the track, left to grow further out
           float turn = aSpot.w * 6.2832, cs = cos(turn), sn = sin(turn), wide = 1.0 + 0.03 * eye; vec3 b = vec3(position.x * wide, position.y * tall, position.z * wide); b.xz = vec2(b.x * cs - b.z * sn, b.x * sn + b.z * cs);

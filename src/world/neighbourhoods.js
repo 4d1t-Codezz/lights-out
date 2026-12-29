@@ -2,10 +2,11 @@
 // and again for the shadows. This cuts such meshes into neighbourhoods, so that only the ones in view cost anything. The picture stays the same.
 import * as THREE from 'three';
 
-const CELL = 260, WIDE = 300, WORTH = 5000; // metres, metres, triangles: every piece costs the processor a little, so it has to spare the graphics chip at least this much
-// Sorts things by the square they stand in. The squares grow until each holds enough on average.
+const CELL = 260, WIDEST = 20000, WIDE = 300, WORTH = 5000; // metres, metres, metres, triangles: every piece costs the processor a little, so it has to spare the graphics chip at least this much
+// Sorts things by the square they stand in. The squares grow until each holds enough on average. Things on all four sides of the middle never share one square, so beyond WIDEST they stay together.
 function sorted(n, place, most) {
-  for (let size = CELL; ; size *= 1.5) { const cells = new Map(); for (let i = 0; i < n; i++) { const [x, z] = place(i), key = `${Math.floor(x / size)},${Math.floor(z / size)}`, l = cells.get(key); if (l) l.push(i); else cells.set(key, [i]); } if (cells.size <= Math.max(1, most)) return [...cells.values()]; }
+  for (let size = CELL; size < WIDEST; size *= 1.5) { const cells = new Map(); for (let i = 0; i < n; i++) { const [x, z] = place(i), key = `${Math.floor(x / size)},${Math.floor(z / size)}`, l = cells.get(key); if (l) l.push(i); else cells.set(key, [i]); } if (cells.size <= Math.max(1, most)) return [...cells.values()]; }
+  return [];
 }
 const alike = (part, m) => { Object.assign(part, { name: m.name, castShadow: m.castShadow, receiveShadow: m.receiveShadow, renderOrder: m.renderOrder, customDepthMaterial: m.customDepthMaterial }); part.layers.mask = m.layers.mask; return part; };
 

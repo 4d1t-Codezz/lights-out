@@ -31,3 +31,7 @@ test('small things, and things that move their own corners, are left alone', () 
 test('a mesh is not cut into crumbs: each piece costs the processor something', () => {
   const root = new THREE.Group(); root.add(new THREE.Mesh(row(600, 40), new THREE.MeshBasicMaterial())); neighbourhoods(root, { worth: 1200 }); const n = all(root).length; assert.ok(n > 1 && n <= 6, String(n));
 });
+test('a mesh on all four sides of the middle, too light to cut in four, is drawn whole at once', () => { // it always touches four squares, however large they grow
+  const g = row(300, 4), root = new THREE.Group(); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) - 600, p.getY(i), (Math.floor(i / 24) % 2 ? 1 : -1) * 400 + p.getZ(i));
+  root.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial())); const t = performance.now(); neighbourhoods(root, { worth: 1300 }); assert.equal(all(root).length, 1); assert.ok(performance.now() - t < 200, `took ${Math.round(performance.now() - t)} ms`);
+});

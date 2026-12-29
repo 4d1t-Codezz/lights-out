@@ -24,7 +24,7 @@ export function stadium(C, flood) {
     return put(geometry(pos, idx, { uv: [uv, 2] }), mat);
   };
   const put = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; g.add(m); return m; }, lit = (o) => flooded(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.7, ...o }), flood, 0.15);
-  const white = lit({ color: 0xeef0f1 }), steel = lit({ color: 0xc9d6dd, metalness: 0.3, roughness: 0.4 }), glass = lit({ color: 0x9fc0d2, roughness: 0.25, transparent: true, opacity: 0.7 }), grass = lit({ color: 0x3f6b2c, roughness: 1 });
+  const white = lit({ color: 0xeef0f1 }), steel = lit({ color: 0xc9d6dd, metalness: 0.3, roughness: 0.4 }), glass = lit({ color: 0x9fc0d2, roughness: 0.25, transparent: true, opacity: 0.7 }), grass = lit({ color: 0x2b4720, roughness: 1 });
   const decks = lit({ map: canvasTexture(128, 640, (c, w, h) => { // open floors: a white parapet, shade behind it, a column every bay
     c.fillStyle = '#2a3036'; c.fillRect(0, 0, w, h); const f = h / DECKS; for (let k = 0; k < DECKS; k++) { const sh = c.createLinearGradient(0, k * f, 0, (k + 1) * f); sh.addColorStop(0, '#14181c'); sh.addColorStop(1, '#4a525a'); c.fillStyle = sh; c.fillRect(0, k * f, w, f); c.fillStyle = '#c4c8ca'; c.fillRect(0, k * f, 12, f); c.fillStyle = '#e9ebec'; c.fillRect(0, k * f, w, f * 0.1); if (k < DECKS - 1) c.fillRect(0, (k + 0.74) * f, w, f * 0.26); }
   }) });
