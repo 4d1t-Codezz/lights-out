@@ -3,6 +3,18 @@ import pkg from '../../package.json';
 export const VERSION = pkg.version;
 export const NEWS = [
   {
+    version: '0.14.0', title: 'Every circuit, rebuilt',
+    items: [
+      ['Baku', 'The walled Old City, the Maiden Tower, Government House, the Flame Towers and the promenade along the Caspian.'],
+      ['Mexico City and Miami', 'The Foro Sol, the ball park and the copper dome; the football stadium and the marina.'],
+      ['Montréal and Melbourne', 'The island, the casino and the Biosphere; the lake, the golf course and the palms of Albert Park.'],
+      ['Barcelona and Madrid', 'The arched grandstand and the wide red bridge; the trade fair halls and the banked bowl of La Monumental.'],
+      ['Red Bull Ring, Hungaroring and Zandvoort', 'Woods on the hills of Styria, the valley outside Budapest, and the dunes by the North Sea.'],
+      ['Shanghai, Sepang and Lusail', 'The two wings over the straight, the double grandstand under its white sails, and the desert under floodlights.'],
+      ['Truer ground', 'Grass, sand, gravel and paint keep the colours they have from above, and nobody sits in the water any more.'],
+    ],
+  },
+  {
     version: '0.13.0', title: 'Six more circuits',
     items: [
       ['Monaco, rebuilt', 'The casino, the hotels, the chapel, the pool and the yacht club, eighteen grandstands and a harbour full of boats. The bank inside the hairpin is solid now.'],
