@@ -1,2 +1,3 @@
 // What sets this circuit apart, on top of its line in places.js. Plain settings only.
-export default {};
+// turf: the hue of the meadows in the satellite picture, with its blue haze taken out, as linear red, green, blue. forest: the firs of the Ardennes sheet stand in for Styrian spruce.
+export default { own: 'red-bull-ring', wild: true, turf: '0.074, 0.100, 0.036', forest: 'ardennes' };
