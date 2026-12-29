@@ -3,6 +3,16 @@ import pkg from '../../package.json';
 export const VERSION = pkg.version;
 export const NEWS = [
   {
+    version: '0.14.1', title: 'Putting things right',
+    items: [
+      ['Suits and dials', 'Every team has its own race suit, and the bright pie on the Red Bull wheel is gone.'],
+      ['No more shortcuts', 'Walls stand between roads that run side by side at Baku, Miami, Montréal and Silverstone.'],
+      ['Real trees', 'Umbrella pines at Barcelona, thick jungle at Sepang, and fuller woods everywhere else.'],
+      ['Landmarks', 'La Ronde and the Champlain Bridge at Montréal, and a new pit building and busy motorway at Madrid.'],
+      ['Gravel that bites', 'The traps at Sepang slow you down now.'],
+    ],
+  },
+  {
     version: '0.14.0', title: 'Every circuit, rebuilt',
     items: [
       ['Thirteen more circuits', 'Baku, Barcelona, Hungaroring, Lusail, Madrid, Melbourne, Mexico City, Miami, Montréal, Red Bull Ring, Sepang, Shanghai and Zandvoort.'],
