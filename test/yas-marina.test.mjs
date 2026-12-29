@@ -13,7 +13,7 @@ const ring = (b) => { const P = []; for (let i = 0; i < b.p.length; i += 2) P.pu
 const buildings = scenery.buildings.map((b, k) => ({ k, kind: b.k, P: ring(b) })), solid = buildings.filter((b) => !['roof', 'carport', 'shell'].includes(b.kind) && Math.abs(b.P[0][0]) < 700 && Math.abs(b.P[0][1]) < 1200);
 const looks = Object.values(STANDS), wall = (x, y) => { const o = {}; T.wall(x, y, o); return o.d; };
 /** Points over the ground a stand covers, between its two rounded ends. */
-const ground = scenery.stands.map((st, k) => { const o = looks[k], P = seatLine(st.front, 34), l = P[P.length - 1].s, out = []; for (let s = o.trim[0]; s <= l - o.trim[1]; s += 3) for (let q = 0; q <= reach(o); q += reach(o) / 6) { const p = along(P, s); out.push([p.x + p.nx * q, p.y + p.ny * q]); } return out; });
+const ground = scenery.stands.map((st, k) => { const o = looks[k], P = seatLine(st.front, 34), l = P[P.length - 1].s, out = []; for (let s = o.trim[0]; s <= l - o.trim[1]; s += 3) for (let q = 0; q <= reach(o); q += reach(o) / 6) { const p = along(P, s); out.push([p.x + p.nx * q, p.y + p.ny * q]); } for (const s of [o.trim[0] - 3.2, l - o.trim[1] + 3.2]) for (let q = reach(o) - 10; q < reach(o); q += 2) { const p = along(P, Math.max(0, Math.min(l, s))), w = s - Math.max(0, Math.min(l, s)); out.push([p.x + p.nx * q - p.ny * w, p.y + p.ny * q + p.nx * w]); } return out; }); // with the stairs outside both ends
 const pit = (x, y) => { let d = 1e9; for (let i = 0; i < L.n; i += 2) d = Math.min(d, Math.hypot(L.x[i] - x, L.y[i] - y)); return d; };
 const road = (x, y) => { let d = 1e9; for (let i = 0; i < T.x.length; i++) d = Math.min(d, Math.hypot(T.x[i] - x, T.y[i] - y)); return d; };
 
