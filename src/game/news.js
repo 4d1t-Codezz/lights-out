@@ -8,7 +8,7 @@ export const NEWS = [
       ['Suits and dials', 'Every team has its own race suit, and the bright pie on the Red Bull wheel is gone.'],
       ['No more shortcuts', 'Walls stand between roads that run side by side at Baku, Miami, Montréal and Silverstone.'],
       ['Real trees', 'Umbrella pines at Barcelona, thick jungle at Sepang, and fuller woods everywhere else.'],
-      ['Landmarks', 'La Ronde and the Champlain Bridge at Montréal, and a new pit building and busy motorway at Madrid.'],
+      ['Stands and landmarks', 'Grandstands in their real places at Miami, Baku and Melbourne, La Ronde at Montréal and a new pit building at Madrid.'],
       ['Gravel that bites', 'The traps at Sepang slow you down now.'],
     ],
   },
