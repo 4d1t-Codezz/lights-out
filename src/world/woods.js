@@ -22,7 +22,7 @@ export function woods(C, bin, flood) {
     vert: {
       uv_vertex: `@\nvMapUv = vec2((uv.x + aKind) / ${KINDS}.0, uv.y); vLeaf = uv;`,
       begin_vertex: `vec3 stand = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; vec2 to = normalize(cameraPosition.xz - stand.xz + 1e-4); vec3 transformed = vec3(to.y * position.x, position.y, -to.x * position.x);
-        vRight = (viewMatrix * vec4(to.y, 0.0, -to.x, 0.0)).xyz${PLACE.boards ? ' * sign(instanceMatrix[0][0])' : ''}; vToward = (viewMatrix * vec4(to.x, 0.0, to.y, 0.0)).xyz;`,
+        vRight = (viewMatrix * vec4(to.y, 0.0, -to.x, 0.0)).xyz * sign(instanceMatrix[0][0]); vToward = (viewMatrix * vec4(to.x, 0.0, to.y, 0.0)).xyz;`,
     },
   };
   const shade = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: mat.map, alphaTest: 0.4, side: THREE.DoubleSide }); patch(shade, 'woodsShade', face); // its shadow is the picture turned to the sun
@@ -34,7 +34,7 @@ export function woods(C, bin, flood) {
   for (const list of cells.values()) {
     const g = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0); g.setAttribute('aKind', new THREE.InstancedBufferAttribute(new Float32Array(list.map((l) => (l[3] ? l[3] - 1 : Math.floor(r() * KINDS)))), 1));
     const m = new THREE.InstancedMesh(g, mat, list.length);
-    list.forEach(([x, y, h, kind], i) => { const w = h * (forest ? shape[kind - 1] * (1.05 + 0.4 * r()) : 1.15 + 0.4 * r()) * (r() < 0.5 ? -1 : 1), v = 1.5 + 0.9 * r(); /* a negative width turns the picture round; boards: depth has to turn with it, or the tree stands askew to the camera, seen thin or edge on */ m.setMatrixAt(i, M.makeScale(w, h * (forest ? 1 : 1.18), PLACE.boards ? w : Math.abs(w)).setPosition(x, C.groundZ(x, y) - 0.4, -y)); if (forest) { const k = kind < 5 && !own ? 0.62 + 0.4 * r() : 0.72 + 0.5 * r(); /* spruce is dark and bluish, beech a mid green */ m.setColorAt(i, kind < 5 && !own ? tint.setRGB(k * 0.72, k * 0.98, k * 1.02) : tint.setRGB(k * (0.72 + 0.2 * r()), k, k * 0.62)); } else m.setColorAt(i, tint.setRGB(v * (0.92 + 0.3 * r()), v, v * 0.85)); });
+    list.forEach(([x, y, h, kind], i) => { const w = h * (forest ? shape[kind - 1] * (1.05 + 0.4 * r()) : 1.15 + 0.4 * r()) * (r() < 0.5 ? -1 : 1), v = 1.5 + 0.9 * r(); /* a negative width turns the picture round; depth has to turn with it, or the tree stands askew to the camera, seen thin or edge on */ m.setMatrixAt(i, M.makeScale(w, h * (forest ? 1 : 1.18), w).setPosition(x, C.groundZ(x, y) - 0.4, -y)); if (forest) { const k = kind < 5 && !own ? 0.62 + 0.4 * r() : 0.72 + 0.5 * r(); /* spruce is dark and bluish, beech a mid green */ m.setColorAt(i, kind < 5 && !own ? tint.setRGB(k * 0.72, k * 0.98, k * 1.02) : tint.setRGB(k * (0.72 + 0.2 * r()), k, k * 0.62)); } else m.setColorAt(i, tint.setRGB(v * (0.92 + 0.3 * r()), v, v * 0.85)); });
     m.computeBoundingSphere(); if (forest) { m.castShadow = true; m.customDepthMaterial = shade; } out.add(m);
   }
   return { group: out, close };
