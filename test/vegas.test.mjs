@@ -30,3 +30,6 @@ test('no two stands are alike, and no two overlap', () => {
 test('each hotel sign hangs on the hotel of that name', () => {
   for (const [k, word] of [[461, 'Bellagio'], [97, 'Cosmopolitan'], [99, 'Planet Hollywood'], [8, 'Palazzo'], [9, 'Venetian'], [144, 'Wynn'], [488, 'Encore'], [25, 'Waldorf'], [477, 'Park MGM'], [85, 'LINQ'], [90, 'Horseshoe'], [149, 'Ellis Island']]) { assert.match(scenery.buildings[k].name, new RegExp(word)); assert.match(HOTELS[k].sign[0], new RegExp(word, 'i')); }
 });
+test('the pit wall stands between the road and every garage', () => { // barriers.js opens the track's barrier wherever the lane reaches more than 0.9 m past it
+  const o = {}; for (let i = Math.round(L.boxes[0]) - 20; i <= L.boxes.at(-1) + 5; i++) { const d = -L.wr[i]; T.wall(L.x[i] - L.ty[i] * d, L.y[i] + L.tx[i] * d, o); assert.ok(o.d < 0.8, `the lane reaches ${o.d.toFixed(1)} m over the pit wall, ${i} m into it`); }
+});
