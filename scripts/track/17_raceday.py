@@ -1,6 +1,6 @@
 """Where people park and work on race day -> raceday.json: python scripts/track/17_raceday.py cota
 Each area is outlined by hand on the satellite photo, 1700 pixels wide: [what stands there, the bearing of its rows in degrees on the picture, corners]."""
-import json, sys
+import json, os, sys
 AREAS = {'cota': [
     ['car', 40, [(0, 690), (100, 738), (145, 775), (120, 815), (215, 885), (290, 945), (292, 985), (240, 960), (0, 800)]],
     ['car', 32, [(350, 62), (398, 38), (472, 98), (440, 142), (372, 162), (328, 138)]],
@@ -42,6 +42,8 @@ AREAS = {'cota': [
     ['car', 0, [(59, 621), (198, 618), (206, 695), (96, 698)]],
     ['car', 3, [(55, 1838), (83, 1838), (77, 2003), (46, 2003)]],
 ]}
+OWN = f'scripts/track/areas/{sys.argv[1]}.json'
+if os.path.exists(OWN) and 'areas' in json.load(open(OWN)): AREAS[sys.argv[1]] = json.load(open(OWN))['areas']  # each circuit's own areas
 id_ = sys.argv[1]; g = json.load(open(f'public/tracks/{id_}/track.json'))['ground']; W, H = 1700, int(1700 * g['h'] / g['w']); k = g['w'] * g['g'] / W
 out = [dict(k=kind, a=-a, p=[round(v, 1) for x, y in p for v in (g['x0'] + x * k, g['y0'] + (H - y) * k)]) for kind, a, p in AREAS[id_]]
 json.dump(out, open(f'public/tracks/{id_}/raceday.json', 'w'), separators=(',', ':')); print(len(out), 'areas')

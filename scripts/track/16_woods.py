@@ -1,7 +1,7 @@
 """Woods from the photos, out to the horizon -> woods.bin: python scripts/track/16_woods.py cota [--show]
 A wood is dark, and rough from one metre to the next; a field, a road or a pond is one or the other. Each tree is three whole numbers: metres east and north, and 1000 x its kind plus its height in tenths of a metre.
 Kind 0 is whatever tree the circuit has; the Ardennes (FOREST) have 1-2 old fir, 3-4 young fir, 5-6 beech and 7-8 a broad crown, as they stand in tex/ardennes.webp."""
-import gzip, json, sys
+import gzip, json, os, sys
 import cv2, numpy as np
 from PIL import Image, ImageFilter
 Image.MAX_IMAGE_PIXELS = None
@@ -32,6 +32,8 @@ def farOk(p):
     inside = (p[:, 0] > g['x0']) & (p[:, 0] < g['x0'] + wide) & (p[:, 1] > g['y0']) & (p[:, 1] < g['y0'] + high)
     return ~inside & (np.hypot(p[:, 0] - far['x'], p[:, 1] - far['y']) < REACH)
 FOREST = {'spa': dict(dark=0.275, farDark=0.20, reach=2900), 'monza': dict(dark=0.30, farDark=0.24, reach=2300, firs=0, rings=[(-75, 350, 332, 9)])}  # closed forest, right up to the fences
+OWN = f'scripts/track/areas/{id_}.json'
+if os.path.exists(OWN) and 'forest' in json.load(open(OWN)): FOREST[id_] = json.load(open(OWN))['forest']  # each circuit's own settings
 def built(o):
     """Where a tree cannot stand though the photo is dark there (shade beside a wall looks like a wood): 1 m cells of buildings, grandstands, the pit lane and old roads (rings: x, y, radius, half width)."""
     m = np.zeros((int(high), int(wide)), np.uint8); at = lambda p: np.int32(np.round(np.asarray(p, float).reshape(-1, 2) - [g['x0'], g['y0']])); L = json.load(open(d + 'pit.json'))

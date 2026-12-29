@@ -1,5 +1,6 @@
 // Everything round the circuit, from scenery.json: grandstands and crowds, the pit building, every mapped building,
 // the hotel over the track, bridges, trees, the marina and its boats.
+import { OWN } from './own.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { W, canvasTexture, loadTexture, geometry, patch, flooded, rng, NOISE, pitBuilding, simplerFar, swapShapes, reindexed, sunThrough } from './util.js';
@@ -10,10 +11,6 @@ import { PLACE } from './places.js';
 import { polyline, seatLine } from './seating.js';
 import { stadium } from './stadium.js';
 import { sweep, along } from './build.js';
-import { cota } from './cota.js';
-import { spa } from './spa.js';
-import { monza } from './monza.js';
-import { vegas } from './vegas.js';
 import { orb } from './neon.js';
 
 const rand = rng(7), between = (a, b) => a + rand() * (b - a);
@@ -275,7 +272,7 @@ function marina(C) {
 const LOW_OR_TOWER = (b) => (b.h < 20 || b.h > 70 ? 'all' : null); // the circuit's own file draws the low ones, and COTA its tower
 const OWN_TIME = { value: 0 }; // the clock of the crowds a circuit's own buildings bring
 export function buildSurroundings(C, flood) {
-  const g = new THREE.Group(), own = PLACE.own ? { cota, spa, monza, vegas }[PLACE.own](C, flood, OWN_TIME) : null, st = grandstands(C, flood, !!own), bl = buildings(C, flood, own && (own.draws ?? LOW_OR_TOWER)), ho = hotel(C), sp = sphere(C, OWN_TIME), arena = stadium(C, flood), ma = marina(C), woods = PLACE.trees === 'oak' ? oaks(C, flood) : palms(C, flood, own?.trees), br = bridges(C, flood); g.add(st.group, bl.group, br, woods); if (PLACE.sea) g.add(ma.group); if (ho) g.add(ho.group); if (sp) g.add(sp.mesh); if (arena) g.add(arena); if (own) { g.add(own.group); st.chunks.push(...own.chunks); } if (st.chunks[0]) flooded(st.chunks[0].material, flood, 0.3);
+  const g = new THREE.Group(), own = PLACE.own ? OWN[PLACE.own](C, flood, OWN_TIME) : null, st = grandstands(C, flood, !!own), bl = buildings(C, flood, own && (own.draws ?? LOW_OR_TOWER)), ho = hotel(C), sp = sphere(C, OWN_TIME), arena = stadium(C, flood), ma = marina(C), woods = PLACE.trees === 'oak' ? oaks(C, flood) : palms(C, flood, own?.trees), br = bridges(C, flood); g.add(st.group, bl.group, br, woods); if (PLACE.sea) g.add(ma.group); if (ho) g.add(ho.group); if (sp) g.add(sp.mesh); if (arena) g.add(arena); if (own) { g.add(own.group); st.chunks.push(...own.chunks); } if (st.chunks[0]) flooded(st.chunks[0].material, flood, 0.3);
   return { group: g, update(time, night, cam, car, zoom = 1) { // zoom: a long lens brings things nearer, 1 for a normal one
     st.time.value = OWN_TIME.value = time; own?.update(night); ma.time.value = time; if (st.chunks[0]) st.chunks[0].material.userData.uniforms.uFocus.value.copy(car);
     swapShapes(cam, zoom);
