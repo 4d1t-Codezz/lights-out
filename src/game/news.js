@@ -3,6 +3,19 @@ import pkg from '../../package.json';
 export const VERSION = pkg.version;
 export const NEWS = [
   {
+    version: '0.13.0', title: 'Six more circuits',
+    items: [
+      ['Monaco, rebuilt', 'The casino, the hotels, the chapel, the pool and the yacht club, eighteen grandstands and a harbour full of boats. The bank inside the hairpin is solid now.'],
+      ['Singapore, switched on', 'The big wheel, Marina Bay Sands, the domes of the Esplanade and the old city hall, with the race lit from trusses beside the road.'],
+      ['Silverstone, rebuilt', 'The Wing, the hotel on the straight, the old pits, thirty grandstands and the campsites.'],
+      ['Suzuka, rebuilt', 'The big wheel and the amusement park, every grandstand, the woods, and the lake by Spoon.'],
+      ['Interlagos, rebuilt', 'The white pit building, the stands on the climb, the lake, and the houses of São Paulo right behind the wall.'],
+      ['Yas Marina, rebuilt', 'Grandstands under their tent roofs, a harbour full of yachts, the tower at Turn 1 and the red roof of the theme park.'],
+      ['Clearer glass', 'Menus and readouts are cleaner: no outlines, softer frost, simpler type, real switches and one blue button.'],
+      ['Better night light', 'Light falls in pools under the lamps and fades into the dark beyond, and cars stand on firmer shadows.'],
+    ],
+  },
+  {
     version: '0.12.0', title: 'A world tour',
     items: [
       ['Pick your circuit on the globe', 'Turn the Earth, lit as it is right now, and choose from 23 circuits. Each card tells you its length, its history and the time there.'],
