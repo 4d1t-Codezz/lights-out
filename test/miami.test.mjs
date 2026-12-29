@@ -6,7 +6,7 @@ import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { along, frame } from '../src/world/build.js';
 import { seatLine } from '../src/world/seating.js';
 import { inside } from '../src/world/stands.js';
-import { BOXES, CABINS, CLUB, POOLS, RACE, RAMPS, SAND, TENNIS, TENTS, WATER, YACHTS, clear, footprints, frontOf, parked, pierSpots, planted, rampPoints, tentRing } from '../src/world/miami.js';
+import { BOXES, CABINS, CLUB, POOLS, RACE, RAMPS, SAND, TENNIS, TENTS, WATER, YACHTS, beam, clear, duplexRing, footprints, frontOf, parked, pierSpots, planted, rampPoints, spans, tentRing } from '../src/world/miami.js';
 
 const T = loadTrack('miami'), L = loadPit('miami', T), scenery = JSON.parse(fs.readFileSync(new URL('../public/tracks/miami/scenery.json', import.meta.url)));
 const ring = (b) => { const P = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i], b.p[i + 1]]); return P; };
@@ -42,11 +42,20 @@ test('trees and parked cars stand off the road, off the pit lane and in nothing 
   for (const [list, off] of [[pairs(palms), 1.5], [pairs(broad), 4], [cars, 2]]) for (const [x, y] of list) { const where = `${x.toFixed(0)}, ${y.toFixed(0)}`; assert.ok(wall(x, y) <= -off, `${where}: ${wall(x, y).toFixed(1)}`); assert.ok(clear(rings, x, y, 0.5), `${where} is inside something`); assert.ok(pit(x, y) > 4, `${where} is in the pit lane`); }
 });
 test('the marina, the beach club, the cabins and the tents are clear of the road, the pit lane, the stands and every building', () => {
-  const block = ([ax, ay, bx, by, w]) => { const F = frame([ax, ay], [bx, by], 0), out = []; for (let s = 0; s <= F.l; s += F.l / 8) for (const o of [0, w]) out.push(F.ground(s, o)); return out; }, things = { water: WATER.flat(), sand: SAND.flat(), club: [[CLUB.x, CLUB.y], [CLUB.x - CLUB.w, CLUB.y], [CLUB.x, CLUB.y + CLUB.l], [CLUB.x - CLUB.w, CLUB.y + CLUB.l]] };
+  const block = ([ax, ay, bx, by, w]) => { const F = frame([ax, ay], [bx, by], 0), out = []; for (let s = 0; s <= F.l; s += F.l / 8) for (const o of [0, w]) out.push(F.ground(s, o)); return out; }, things = { water: WATER.flat(), sand: SAND.flat(), club: Array.from({ length: 21 }, (_, k) => [-1, 1].map((e) => [CLUB.x + e * beam(k / 20), CLUB.y + (CLUB.l * k) / 20])).flat(), duplex: duplexRing() };
   CABINS.forEach((c, k) => { things[`cabins ${k}`] = block(c); }); BOXES.forEach((c, k) => { things[`containers ${k}`] = block([c[0] - c[4] / 2, c[1], c[2] - c[4] / 2, c[3], c[4]]); }); TENTS.forEach((e, k) => { things[`tent ${k}`] = tentRing(e); }); POOLS.forEach(([x, y, l, w], k) => { things[`pool ${k}`] = [[x, y], [x + l, y], [x, y + w], [x + l, y + w]]; });
   const seats = [...race, ...tennis].flat(); for (const [name, P] of Object.entries(things)) for (const [x, y] of P) { const where = `${name} at ${x.toFixed(0)}, ${y.toFixed(0)}`; assert.ok(wall(x, y) < -1, `${where}: ${wall(x, y).toFixed(1)}`); assert.ok(pit(x, y) > 5, `${where}: pit lane`); for (const b of solid) assert.ok(!inside(b.P, x, y), `${where}: building ${b.k}`); for (const [u, v] of seats) assert.ok(Math.hypot(u - x, v - y) > 1.5, `${where}: in a stand`); }
 });
 test('the yachts lie on the painted water, none through another', () => {
   const sea = [...WATER[0], ...[...WATER[1]].reverse()], hulls = YACHTS.map(([x, y, a, L], n) => { const t = (a * Math.PI) / 180, out = []; for (let s = 0; s <= 1.001; s += 0.1) for (const e of [-1, 0, 1]) { const q = L * (n > 7 ? s - 0.5 : s), w = e * L * 0.125 * (s < 0.5 ? 1 : Math.max(0, 1 - ((s - 0.5) / 0.5) ** 2.1)); out.push([x + Math.cos(t) * q - Math.sin(t) * w, y + Math.sin(t) * q + Math.cos(t) * w]); } return out; });
   hulls.forEach((P, i) => { for (const [x, y] of P) { assert.ok(inside(sea, x, y), `yacht ${i} is aground at ${x.toFixed(0)}, ${y.toFixed(0)}`); hulls.forEach((Q, j) => { if (i !== j) assert.ok(Q.every(([u, v]) => Math.hypot(u - x, v - y) > 0.8), `yachts ${i} and ${j}`); }); } });
+});
+test('the yacht club has the published size and touches neither the yachts nor the footbridges', () => {
+  assert.deepEqual([CLUB.l, CLUB.w, CLUB.h].map((m) => Math.round(m / 0.3048)), [264, 96, 50]);
+  const hull = [...Array.from({ length: 21 }, (_, k) => [CLUB.x + beam(k / 20) * 1.04, CLUB.y + (CLUB.l * k) / 20]), ...Array.from({ length: 21 }, (_, k) => [CLUB.x - beam(1 - k / 20) * 1.04, CLUB.y + CLUB.l * (1 - k / 20)])], near = (x, y) => Math.min(...hull.map(([u, v]) => Math.hypot(u - x, v - y)));
+  for (const [x, y] of [...YACHTS, ...spans(scenery).flatMap((b) => [b.a, b.b])]) assert.ok(!inside(hull, x, y) && near(x, y) > 2, `something at ${x.toFixed(0)}, ${y.toFixed(0)}`);
+});
+test('the race stands are the eight the organiser sells, with the rows and the covered rows of the seat guide', () => {
+  const rows = Object.fromEntries(RACE.map((st) => [st.name, [Math.min(st.style.blocks[0][1], Math.floor((st.depth - 1) / 0.82)), st.under]]));
+  assert.deepEqual(rows, { 'Start and finish': [30, 12], 'Turn 1 north': [33, 14], 'Marina H': [27, 13], 'Marina J': [27, 13], 'Marina K': [27, 13], 'South Beach': [35, 15], 'North Beach': [30, 12], 'Turn 18': [24, 13] });
 });
