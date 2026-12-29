@@ -67,12 +67,13 @@ export class Hud {
     text('ers', `Battery ${Math.round(car.soc * 25)}%${kw > 0 ? `, using ${kw} kW` : kw < 0 ? `, charging ${-kw} kW` : ''}`); cls('aero', car.aeroOpen ? 'on' : car.modeZone && !car.inPit ? 'ready' : ''); cls('ot', car.in?.overtake && kw > 0 ? 'on' : car.overtakeOn && !car.inPit ? 'ready' : ''); show('pit', car.inPit); cls('pit', car.limiter ? 'on' : '');
     const C = COMPOUNDS[car.compound];
     on('comp', car.compound, () => { $('compound').textContent = C.name; $('compound').style.color = C.color; });
-    this.tyres.forEach((e, i) => { const w = car.w[i], worn = Math.min(100, Math.round(w.wear * 100)), t = Math.round(w.temp), [share, heat] = e.querySelectorAll('text'); on('tyre' + i, worn, () => { share.textContent = `${worn}%`; e.style.setProperty('--c', wearColor(worn)); }); on('heat' + i, t, () => { heat.textContent = `${t}°`; heat.style.setProperty('--heat', tyreColor(t)); }); });
+    this.tyres.forEach((e, i) => { const w = car.w[i], worn = Math.min(100, Math.round(w.wear * 100)), t = Math.round(w.temp), [share, heat] = e.querySelectorAll('text'); on('tyre' + i, worn, () => { share.textContent = `${worn}%`; e.style.setProperty('--c', wearColor(worn)); }); on('heat' + i, t, () => { heat.textContent = `${t}°`; e.style.setProperty('--heat', tyreColor(t)); }); });
+    const whole = Math.round(car.damage * 100); on('whole', whole, () => $('damage-core').style.setProperty('--c', wearColor(whole))); // the middle of the car: everything it has taken together
     const damaged = []; for (const [id, name, part] of bodywork(car)) {
       const loss = Math.round(part * 100), e = $('damage-' + id); on('part' + id, loss, () => { const worse = loss > (this.loss[id] ?? 0); this.loss[id] = loss; e.style.setProperty('--c', wearColor(loss)); e.classList.toggle('lost', loss >= 100); if (worse) { e.classList.remove('struck'); e.getBoundingClientRect(); e.classList.add('struck'); } });
       if (loss) damaged.push([loss, name]);
     }
-    damaged.sort((a, b) => b[0] - a[0]); text('wear', damaged.length ? `${damaged[0][1]} ${damaged[0][0] >= 100 ? 'lost' : `damage ${damaged[0][0]}%`}${damaged.length > 1 ? `, ${damaged.length - 1} more` : ''}` : 'No damage');
+    damaged.sort((a, b) => b[0] - a[0]); text('wear', damaged.length ? `${damaged[0][1]} ${damaged[0][0] >= 100 ? 'lost' : `${damaged[0][0]}%${damaged.length > 1 ? '' : ' damaged'}`}${damaged.length > 1 ? `, ${damaged.length - 1} more` : ''}` : 'No damage');
     text('lap', clock(lap.time)); text('last', clock(lap.last)); text('best', clock(lap.best)); cls('times', lap.valid ? '' : 'bad'); const ref = ghost?.refTime; show('ref', ref); show('refname', ref); if (ref) { text('ref', clock(ref)); text('refname', ghost.kind === 'pole' ? 'Pole' : 'Ghost'); }
     const d = ghost?.delta(car, lap.time); text('delta', d == null ? '' : `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2)}`); cls('delta', d == null ? '' : d < 0 ? 'up' : 'down');
     this.sec.forEach((e, i) => { const s = lap.shown[i]; on('sec' + i, s ? s.t.toFixed(2) + s.k : '', () => { e.textContent = s ? s.t.toFixed(2) : ''; e.className = s?.k || ''; }); });
