@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { NOISE, flooded, patch, pitBuilding } from './util.js';
 import { Kit, SCALE, along, frame } from './build.js';
 import { seatLine } from './seating.js';
+import { makeLake } from './lake.js';
 import { crossings } from './structures.js';
 import { PIPE, Site, banner, facing, hash, lamps, marquee, r, rail, small } from './stands.js';
 
@@ -89,13 +90,13 @@ function terrace(C, site, st, o) {
   site.blocks.push(...folk);
 }
 
-/** The pit building: garages, two glazed floors behind terraces and flat grey roofs in seven lengths, each a step lower as the straight falls; both ends are round. */
+/** The pit building: garages, two glazed floors behind terraces and flat pale roofs in seven lengths, each a step lower as the straight falls; both ends are round. */
 function pits(C, site) {
   const K = site.near, L = C.lane, B = pitBuilding(C), base = L.right > 0 ? frame(B.a, B.b, 0) : frame(B.b, B.a, 0), l = base.l, D = Math.min(30.4, B.depth), T1 = 5.8, T2 = 9.7, TOP = 13.6, n = 7, W = 12, w = (l - 2 * W) / n;
   const doors = [...L.boxes].map((q) => { const g = L.posAt(q, L.garages - L.fastLane); return { s: (g.x - base.at(0, 0, 0).x) * base.ux + (g.y + base.at(0, 0, 0).z) * base.uy, z: L.z[Math.round(q)] }; }).sort((p, q) => p.s - q.s), floor = (s) => { const k = doors.reduce((m, q, i) => (Math.abs(q.s - s) < Math.abs(doors[m].s - s) ? i : m), 0); return doors[k].z; };
   const levels = Array.from({ length: n }, (_, k) => Math.max(...[0.02, 0.25, 0.5, 0.75, 0.98].map((f) => floor(W + (k + f) * w))) - 0.02), raised = (z) => ({ ...base, z, at: (s, o, h) => base.at(s, o, h + z) });
   const guests = [[], []]; site.blocks.push(...guests); levels.forEach((z, k) => {
-    const F = raised(z), a = W + k * w, b = a + w; K.box('white', F, [a, b], [9.4, D], [-4, TOP - 0.3], '#b7c6dc', 'tb'); K.box('ribbed', F, [a + 0.02, b - 0.02], [-3.6, D + 0.4], [TOP - 0.3, TOP + 0.1], k % 2 ? '#8b8e8c' : '#939694'); K.box('paint', F, [a, b], [-3.9, -3.6], [TOP - 0.75, TOP + 0.35], '#dfe1e0'); K.box('white', F, [a - 0.18, a + 0.18], [-0.4, D + 0.3], [-4, TOP + 0.7], '#c8d0d9');
+    const F = raised(z), a = W + k * w, b = a + w; K.box('white', F, [a, b], [9.4, D], [-4, TOP - 0.3], '#b7c6dc', 'tb'); K.box('ribbed', F, [a + 0.02, b - 0.02], [-3.6, D + 0.4], [TOP - 0.3, TOP + 0.1], k % 2 ? '#d3d6d3' : '#dee0dd'); K.box('paint', F, [a, b], [-3.9, -3.6], [TOP - 0.75, TOP + 0.35], '#dfe1e0'); K.box('white', F, [a - 0.18, a + 0.18], [-0.4, D + 0.3], [-4, TOP + 0.7], '#c8d0d9');
     for (const [h, o, set] of [[T1, -2.9, 0.9], [T2, -1.7, 1.7]]) {
       K.box('concrete', F, [a, b], [o, 9.4], [h - 0.05, h + 0.35], '#c2c4c1'); K.box('paint', F, [a, b], [o - 0.08, o], [h - 0.35, h + 0.45], h === T1 ? '#e2e4e3' : '#aeb2b3'); rail(K, F, [a + 0.1, b - 0.1], o + 0.12, h + 0.35); K.box('glass', F, [a + 0.3, b - 0.3], [set, set + 0.12], [h + 0.35, h + 3.7]);
       for (let s = a + 1.8; s < b; s += 3.6) K.box('paint', F, [s - 0.05, s + 0.05], [set - 0.09, set], [h + 0.35, h + 3.7], '#3a3f45', 'tb');
@@ -113,7 +114,7 @@ function pits(C, site) {
   // the round ends, along the mapped outline: bands of glass between white floors
   for (const [z, pts] of [[levels[0], [[W, -0.3], [3, -0.3], [0.4, 2.4], [0, 8], [0.3, 12.5], [2.6, 19.7], [5.4, 26.3], [8.7, D], [W, D]]], [levels[n - 1], [[l - W, D], [l - 9, 29], [l - 4.6, 21.9], [l - 2.3, 15.9], [l, 10.6], [l - 0.4, 4.5], [l - 3.6, -0.3], [l - W, -0.3]]]]) {
     const F = raised(z); for (let i = 0; i + 1 < pts.length; i++) { const [a, b] = [pts[i], pts[i + 1]], put = (m, h0, h1, c, f = 1) => { const Q = ([s, o]) => [l / 2 + (s - l / 2) * f, o]; const p = Q(a), q = Q(b); K.face(m, [F.at(p[0], p[1], h0), F.at(q[0], q[1], h0), F.at(q[0], q[1], h1), F.at(p[0], p[1], h1)], c); }; put('white', -4, 3, '#c8d0d9'); put('glass', 3, 5.2); put('paint', 5.2, 6.4, '#e4e6e5'); put('glass', 6.4, 9.2); put('paint', 9.2, 10.2, '#e4e6e5'); put('glass', 10.2, 12.9); put('paint', 12.9, 14, '#e4e6e5'); }
-    K.face('ribbed', pts.map(([s, o]) => F.at(s, o, TOP + 0.3)), '#a3a6a4');
+    K.face('ribbed', pts.map(([s, o]) => F.at(s, o, TOP + 0.3)), '#dee0dd');
   }
 }
 
@@ -133,7 +134,7 @@ function mainStands(C, site) {
     K.box('concrete', F, [0, l], [O - 0.6, O], [B - 1.6, B + 0.9], '#c9c6bc'); K.box('concrete', F, [0, l], [O - 0.6, back], [B - 1.9, B - 1.6], '#a5a29a'); K.box('glass', F, [0, l], [O + 3.4, O + 3.5], [4, B - 1.9]); K.box('concrete', F, [0, l], [O + 1.2, back], [-1.5, 3.9], '#b5b2a8', 'b'); K.box('concrete', F, [0, l], [D, back], [top - rise - 0.3, top - rise], '#a5a29a');
     for (let s = 3, k = 0; s < l - 14; s += 15.2, k++) banner(site.cloths, (u, q, h) => F.at(u, O - 0.72 - q * 0.2, h), s, s + 13, B - 1.5, B + 0.2, [0, 3, 2, 1, 5][k % 5], true); K.box('paint', F, [0, l], [back, back + 0.2], [2.8, H - 0.6], '#a5a7a4', 'tb'); for (let q = 0; q <= l; q += 3.8) K.box('paint', F, [q - 0.06, q + 0.06], [back + 0.2, back + 0.3], [2.8, H - 0.6], '#8d908e', 'tb'); for (const h of [B - 2, B + 3, B + 8]) K.box('glass', F, [1, l - 1], [back + 0.2, back + 0.4], [h, h + 1.6]); for (const s of [0, l]) K.face('paint', [F.at(s, O - 0.5, -1), F.at(s, back, -1), F.at(s, back, H - 0.8), F.at(s, D * 0.55, B + 8), F.at(s, O - 0.5, B)], '#a9aba8');
     const tip = O + 0.4, edge = (q) => H + 1.5 - 1.7 * ((q - tip) / (back + 0.8 - tip)); for (let i = 0; i <= bays; i++) { const s = clamp(i * w, 0.2, l - 0.2), p = (q, h) => F.at(s, q, h); K.pipe('paint', p(back, -1), p(back, H + 5.2), 0.26, 7, PIPE); K.pipe('paint', p(back, H + 5), p(tip + 3, edge(tip + 3) + 0.2), 0.075, 5, '#f1f0ea'); K.pipe('paint', p(back, H + 5), p(D * 0.62, edge(D * 0.62) + 0.2), 0.065, 5, '#f1f0ea'); K.pipe('paint', p(back - 1.4, H + 4.3), p(back + 1.4, H + 4.3), 0.07, 5, '#f1f0ea'); K.pipe('paint', p(tip, edge(tip) - 0.25), p(back, edge(back) - 0.35), 0.17, 6, PIPE); K.pipe('paint', p(back, H - 4), p(D * 0.72, edge(D * 0.72) - 0.3), 0.11, 5, PIPE);
-      if (i < bays) { const e = i * w + w, c = new THREE.Color('#8f9493').multiplyScalar(0.93 + 0.12 * r()); K.box('ribbed', { at: (t, q, h) => F.at(i * w + w * t, tip + (back + 0.8 - tip) * q, edge(tip + (back + 0.8 - tip) * q) + h) }, [0, 1], [0, 1], [-0.06, 0.14], c); lamps(K, F, [[i * w + w / 2, D * 0.4, edge(D * 0.4) - 0.08, 0.35], [e - w / 2, D * 0.75, edge(D * 0.75) - 0.08, 0.3]]); } }
+      if (i < bays) { const e = i * w + w, c = new THREE.Color('#ccd2d1').multiplyScalar(0.93 + 0.12 * r()); K.box('ribbed', { at: (t, q, h) => F.at(i * w + w * t, tip + (back + 0.8 - tip) * q, edge(tip + (back + 0.8 - tip) * q) + h) }, [0, 1], [0, 1], [-0.06, 0.14], c); lamps(K, F, [[i * w + w / 2, D * 0.4, edge(D * 0.4) - 0.08, 0.35], [e - w / 2, D * 0.75, edge(D * 0.75) - 0.08, 0.3]]); } }
     K.box('paint', F, [-0.2, l + 0.2], [tip - 0.18, tip], [H + 0.95, H + 1.95], '#dfe1e0');
   }
   { // the VIP tower: three open terraces of seats, stepping back under a flat stone-coloured roof
@@ -178,9 +179,11 @@ function lighten(site) {
 /** Tents of the paddock and the square behind V2: middle, long side, short side, bearing of the long side in degrees. */
 export const TENTS = [[724, 52, 20, 14, -50], [727, 100, 14, 12, -50], [757, 122, 22, 9, -52], [758, 101, 11, 11, -50], [799, 108, 16, 7, 72], [794, 88, 12, 10, 0], [782, 57, 11, 10, 0], [752, 43, 16, 11, -48], [704, 74, 14, 12, -45], [505, 268, 17, 9, -48], [435, 325, 24, 9, -28], [480, 20, 12, 11, -42]];
 
+/** The lake in the woods between Spoon and 130R. */
+export const LAKE = [[-909, 277], [-881, 270], [-858, 255], [-840, 229], [-840, 201], [-824, 190], [-794, 180], [-753, 196], [-734, 195], [-727, 170], [-737, 159], [-753, 145], [-745, 122], [-773, 104], [-804, 96], [-817, 114], [-822, 134], [-842, 142], [-878, 145], [-886, 170], [-888, 201], [-901, 226], [-911, 252]];
 export function build(C, flood, time) {
   const site = new Site(C, flood, PRINTS), { town, tents } = site; site.M.turf = turf(flood); site.townAt = (x, y) => { const size = Math.max(Math.abs(x), Math.abs(y)) < 1500 ? 1000 : 3700, k = `${size},${Math.floor(x / size)},${Math.floor(y / size)}`; if (!site.streets.has(k)) site.streets.set(k, new Kit(SCALE)); return site.streets.get(k); }; site.kitAt = (x, y) => { const k = `${Math.floor(x / 420)},${Math.floor(y / 420)}`; if (!site.cells.has(k)) site.cells.set(k, new Kit(SCALE)); return site.cells.get(k); }; // wider squares than usual: this town is spread thin
-  C.scenery.stands.forEach((st, k) => { if (BANKS[k]) terrace(C, site, st, BANKS[k]); }); mainStands(C, site); pits(C, site); wheel(C, site); park(C, site); crossover(C, site);
+  C.scenery.stands.forEach((st, k) => { if (BANKS[k]) terrace(C, site, st, BANKS[k]); }); mainStands(C, site); pits(C, site); makeLake(C, site, time, LAKE); wheel(C, site); park(C, site); crossover(C, site);
   TENTS.forEach(([x, y, l, w, deg], k) => { const a = (deg * Math.PI) / 180, u = [Math.cos(a), Math.sin(a)], c = [x - (u[0] * l) / 2 - (u[1] * w) / 2, y - (u[1] * l) / 2 + (u[0] * w) / 2]; marquee(town, frame(c, [c[0] + u[0] * l, c[1] + u[1] * l], C.groundZ(x, y)), l, w, -1.5, tents, k * 5 + 2); });
   const B = C.scenery.buildings, hotel = /ホテル|Hotel|館|Hall|Pavilion/, office = /オフィス|センターハウス|医務室|コントロールタワー|交通教育/;
   const shop = (k, { F, l, w, lo, gable }) => { // the park's shops and ride houses: painted walls, bright roofs, an awning over a counter

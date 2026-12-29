@@ -35,12 +35,13 @@ FOREST = {'spa': dict(dark=0.275, farDark=0.20, reach=2900), 'monza': dict(dark=
 OWN = f'scripts/track/areas/{id_}.json'
 if os.path.exists(OWN) and 'forest' in json.load(open(OWN)): FOREST[id_] = json.load(open(OWN))['forest']  # each circuit's own settings
 def built(o):
-    """Where a tree cannot stand though the photo is dark there (shade beside a wall looks like a wood): 1 m cells of buildings, grandstands, the pit lane and old roads (rings: x, y, radius, half width)."""
+    """Where a tree cannot stand though the photo is dark there (shade beside a wall looks like a wood): 1 m cells of buildings, grandstands, the pit lane and old roads (rings: x, y, radius, half width) and water (clear: outlines)."""
     m = np.zeros((int(high), int(wide)), np.uint8); at = lambda p: np.int32(np.round(np.asarray(p, float).reshape(-1, 2) - [g['x0'], g['y0']])); L = json.load(open(d + 'pit.json'))
     for b in s['buildings']: cv2.fillPoly(m, [at(b['p'])], 1)
     for st in s['stands']:
         f = np.asarray(st['front']).reshape(-1, 2); u = f[-1] - f[0]; u /= np.hypot(*u); cv2.fillPoly(m, [at(np.concatenate([f, f[::-1] + np.array([u[1], -u[0]]) * (st['depth'] + 2)]))], 1)
     m = cv2.dilate(m, np.ones((7, 7), np.uint8)); cv2.polylines(m, [at(np.stack([L['x'], L['y']], 1))], False, 1, 16)
+    for shore in o.get('clear', []): cv2.fillPoly(m, [at(shore)], 1)
     for x, y, r, half in o.get('rings', []): cv2.circle(m, tuple(int(v) for v in at([x, y])[0]), r, 1, 2 * half)
     return m
 def closed(o):
