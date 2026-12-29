@@ -28,9 +28,12 @@ export function woods(C, bin, flood) {
   const shade = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: mat.map, alphaTest: 0.4, side: THREE.DoubleSide }); patch(shade, 'woodsShade', face); // its shadow is the picture turned to the sun
   patch(mat, 'woods', { ...face,
     fragHead: 'varying vec2 vLeaf; varying vec3 vRight, vToward;',
-    frag: { normal_fragment_begin: 'vec2 ball = (vLeaf - vec2(0.5, 0.45)) * vec2(1.7, 1.5); vec3 up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, normal = normalize(vRight * ball.x + up * (ball.y + 0.25) + vToward * 0.55), nonPerturbedNormal = normal;', aomap_fragment: '@\nreflectedLight.indirectSpecular *= 0.2; reflectedLight.directSpecular *= 0.35;' },
+    frag: {
+      map_fragment: `vec4 front = texture2D(map, vMapUv), back = texture2D(map, vec2((2.0 * floor(vMapUv.x * ${KINDS}.0) + 1.0) / ${KINDS}.0 - vMapUv.x, vMapUv.y * 0.96 + 0.035)); back.a *= smoothstep(0.34, 0.46, vLeaf.y); // the far side of the crown, in its own shade: one picture alone is so thin that the sky shows through as white holes
+        float whole = front.a + back.a * (1.0 - front.a); diffuseColor *= vec4((front.rgb * front.a + back.rgb * 0.62 * back.a * (1.0 - front.a)) / max(whole, 0.01), whole);`,
+      normal_fragment_begin: 'vec2 ball = (vLeaf - vec2(0.5, 0.45)) * vec2(1.7, 1.5); vec3 up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, normal = normalize(vRight * ball.x + up * (ball.y + 0.25) + vToward * 0.55), nonPerturbedNormal = normal;', aomap_fragment: '@\nreflectedLight.indirectDiffuse *= 1.7; reflectedLight.indirectSpecular *= 0.2; reflectedLight.directSpecular *= 0.35;' },
   });
-  sunThrough(mat, 0.25);
+  sunThrough(mat, 0.5);
   for (const list of cells.values()) {
     const g = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0); g.setAttribute('aKind', new THREE.InstancedBufferAttribute(new Float32Array(list.map((l) => (l[3] ? l[3] - 1 : Math.floor(r() * KINDS)))), 1));
     const m = new THREE.InstancedMesh(g, mat, list.length);

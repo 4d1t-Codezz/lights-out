@@ -18,3 +18,4 @@ test('after a burst of other work the full picture comes back', () => { const P 
 test('when the processor is the limit the picture is not blurred for nothing', () => { const P = new Pace(1); play(P, 30, { cpu: 20, gpu: 5 }); assert.equal(P.detail, 1); });
 test('trying for more than it can hold gets rarer, not constant flicker', () => { const P = new Pace(1), r = play(P, 600, { gpu: 30 }); assert.ok(r.changes < 24, `${r.changes} changes in ten minutes`); });
 test("the player's own choice of graphics is never switched", () => { const P = new Pace(1); play(P, 60, { cpu: 40, gpu: 90 }, false); assert.equal(P.fast, false); });
+test('a dip is met within a second, but one slow moment alone changes nothing', () => { const P = new Pace(0.7); assert.equal(P.feed(52, true), false); assert.equal(P.feed(60, true), false); assert.equal(P.detail, 0.7); assert.equal(P.feed(55, true), false); assert.equal(P.feed(54, true), true); assert.ok(P.detail < 0.7); });

@@ -3,6 +3,14 @@ import pkg from '../../package.json';
 export const VERSION = pkg.version;
 export const NEWS = [
   {
+    version: '0.16.1', title: 'Out of the fog',
+    items: [
+      ['Fuller trees', 'Woods are thick and green, without white holes where the sky showed through.'],
+      ['Cleaner run-off', 'Asphalt beside painted lines looks like asphalt again, not a pale smear.'],
+      ['Steadier', 'When a scene gets heavy, the picture adapts twice as fast to stay smooth.'],
+    ],
+  },
+  {
     version: '0.16.0', title: 'Under investigation',
     items: [
       ['Penalties', 'Three warnings for track limits, then 5 seconds each time. Cutting a corner or driving into someone costs time too.'],

@@ -19,7 +19,7 @@ export class Pace {
       this.detail = t.detail; this.fast = t.fast; if (t.up) this.wait = Math.min(240, this.wait * 2); else this.stuck = true; return true; // stuck: the limit is the processor or the screen, not the number of pixels
     }
     this.slow = fps < 57 ? this.slow + 1 : 0; this.good = fps >= 59 ? this.good + 1 : 0;
-    if (this.slow > 3 && this.detail > LEAST && !this.stuck) return this.start(false, fps, nextDetail(this.detail, fps), this.fast);
+    if (this.slow > 1 && this.detail > LEAST && !this.stuck) return this.start(false, fps, nextDetail(this.detail, fps), this.fast);
     if (this.slow > 8 && fps < 45 && mayFast && !this.fast) return this.start(false, fps, this.detail, true);
     if (this.good >= this.wait) { this.stuck = false; if (this.detail < this.top) return this.start(true, fps, Math.min(this.top, this.detail * 1.18), this.fast); if (this.fast) return this.start(true, fps, this.detail, false); }
     return false;
