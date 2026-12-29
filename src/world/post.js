@@ -66,10 +66,18 @@ const irisMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWri
 
 const filmMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tColor: { value: null }, uTime: { value: 0 }, uPx: { value: new THREE.Vector2() }, uGrain: { value: 0.012 }, uSat: { value: 1.06 }, uSharp: { value: 0.35 }, uVisor: { value: 0 }, tIris: { value: null }, uLow: { value: new THREE.Vector3(1, 1, 1) }, uHigh: { value: new THREE.Vector3(1, 1, 1) }, uCurve: { value: 0 }, uLeaf: { value: new THREE.Vector2() }, uEdge: { value: 1 } }, vertexShader: VERT,
   fragmentShader: `varying vec2 vUv; uniform sampler2D tColor, tIris; uniform vec3 uLow, uHigh; uniform float uTime, uGrain, uSat, uSharp, uVisor, uCurve, uEdge; uniform vec2 uPx, uLeaf;
+    vec3 seen(vec2 u) { vec3 t = max(vec3(0.0), texture2D(tColor, u).rgb); return t / (1.0 + max(t.r, max(t.g, t.b))); } // squeezed to 0..1, as film would: in raw light the edge of a dark pole against the sky can't be averaged
+    float lumen(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
     void main() {
-      vec2 q = vUv - 0.5; float r2 = dot(q, q); vec3 c = texture2D(tColor, vUv).rgb, around = (texture2D(tColor, vUv + vec2(uPx.x, 0.0)).rgb + texture2D(tColor, vUv - vec2(uPx.x, 0.0)).rgb + texture2D(tColor, vUv + vec2(0.0, uPx.y)).rgb + texture2D(tColor, vUv - vec2(0.0, uPx.y)).rgb) * 0.25;
-      c = max(vec3(0.0), c + clamp(c - around, -0.06, 0.06) * uSharp); // a touch of lens sharpness, and more for a picture that is enlarged to fill the screen
-      c.r = mix(c.r, texture2D(tColor, vUv - q * r2 * 0.006).r, 0.8); c.b = mix(c.b, texture2D(tColor, vUv + q * r2 * 0.006).b, 0.8); // and of colour fringing in the corners
+      vec2 q = vUv - 0.5; float r2 = dot(q, q); vec3 m = seen(vUv), a = seen(vUv - uPx), b = seen(vUv + vec2(uPx.x, -uPx.y)), d_ = seen(vUv + vec2(-uPx.x, uPx.y)), e_ = seen(vUv + uPx);
+      float la = lumen(a), lb = lumen(b), ld = lumen(d_), le = lumen(e_), lm = lumen(m), low = min(lm, min(min(la, lb), min(ld, le))), high = max(lm, max(max(la, lb), max(ld, le))), edge = smoothstep(0.1, 0.24, high - low);
+      vec3 around = 0.25 * (a + b + d_ + e_); m = clamp(m + clamp(m - around, -0.04, 0.04) * uSharp * (1.0 - edge), 0.0, 0.998);
+      if (edge > 0.0) { // smooths the steps along a hard edge (after T. Lottes, FXAA)
+        vec2 dir = vec2((ld + le) - (la + lb), (la + ld) - (lb + le)); dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + max((la + lb + ld + le) * 0.03125, 0.0078)), -3.0, 3.0) * uPx; // a short reach, so that lettering stays readable
+        vec3 near_ = 0.5 * (seen(vUv - dir / 6.0) + seen(vUv + dir / 6.0)), wide = 0.5 * near_ + 0.25 * (seen(vUv - dir * 0.5) + seen(vUv + dir * 0.5)); float lw = lumen(wide); m = mix(m, lw < low || lw > high ? near_ : wide, edge);
+      }
+      vec3 c = m / (1.0 - max(m.r, max(m.g, m.b))); // a touch of lens sharpness, and more for a picture that is enlarged to fill the screen
+      c.r = mix(c.r, texture2D(tColor, vUv - q * r2 * 0.0012).r, 0.4 * (1.0 - edge)); c.b = mix(c.b, texture2D(tColor, vUv + q * r2 * 0.0012).b, 0.4 * (1.0 - edge)); // and of colour fringing in the corners
       c *= max(0.0, 1.0 - (0.75 * r2 * r2 + 0.28 * r2) * uEdge) * texture2D(tIris, vec2(0.5)).r;
       if (uVisor > 0.0) { // looking out of a helmet: the visor's opening, out of focus, and the sun strip along its top
         vec2 p = vec2(q.x * 2.0, q.y * 2.0 + 0.02); float top = 1.0 - 0.10 * p.x * p.x, bot = 1.02 - 0.16 * p.x * p.x, e = p.y > 0.0 ? p.y / top : -p.y / bot, d = pow(pow(abs(p.x) / 1.03, 7.0) + pow(e, 7.0), 1.0 / 7.0);

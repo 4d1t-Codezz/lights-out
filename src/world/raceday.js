@@ -57,6 +57,11 @@ function parked(C, areas, busy, mat, out) {
   return n;
 }
 
+// the pit lane and 4 m beside it: no place for spectators, parked cars or marshals' huts
+export function pitGround(L, beside = 4) {
+  const cells = new Set(), key = (x, y) => `${Math.round(x / 2)},${Math.round(y / 2)}`; for (let i = 0; i < L.n; i++) for (let d = -L.wr[i] - beside; d <= L.wl[i] + beside; d += 1) cells.add(key(L.x[i] - L.ty[i] * d, L.y[i] + L.tx[i] * d)); return (x, y) => cells.has(key(x, y));
+}
+
 function banks(C, busy, trees, time, mat, out) { // people sit where grass looks onto the track over the fence, thick in some places and thin in others
   const T = C.track, g = C.json.ground, r = rng(53), hash = (a, b) => { const q = Math.sin(a * 127.1 + b * 311.7) * 43758.5; return q - Math.floor(q); }, wave = (s) => { const a = s / 85, i = Math.floor(a), f = a - i, e = f * f * (3 - 2 * f); return hash(i, 1) * (1 - e) + hash(i + 1, 1) * e; };
   const groups = new Map(), tents = [], wall = {}, tall = new Set(); for (let i = 0; i < trees.length; i += 2) tall.add(`${Math.round(trees[i] / 3)},${Math.round(trees[i + 1] / 3)}`);
@@ -94,7 +99,7 @@ function marshals(C, busy, mat, out, time) { // a post every 190 m or so just be
 }
 
 export function raceday(C, areas, trees, flood) {
-  const out = new THREE.Group(), busy = taken(C), time = { value: 0 };
+  const out = new THREE.Group(), built = taken(C), pit = pitGround(C.lane), busy = (x, y) => built(x, y) || pit(x, y), time = { value: 0 };
   const mat = flooded(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.1, side: THREE.DoubleSide }), flood, 0.15), was = mat.onBeforeCompile, key = mat.customProgramCacheKey();
   mat.onBeforeCompile = (sh, r) => { was(sh, r); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aBody;').replace('#include <color_vertex>', 'vColor = vec4(mix(color.rgb, color.rgb * instanceColor.rgb, aBody), 1.0); vDirt = vec3(position.y, position.z + float(gl_InstanceID) * 3.7, aBody * (0.5 + 0.5 * fract(float(gl_InstanceID) * 0.618)));').replace('attribute float aBody;', 'attribute float aBody; varying vec3 vDirt;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vDirt; ${NOISE}`).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.17, 0.13), vDirt.z * (0.5 * smoothstep(1.3, 0.3, vDirt.x) + 0.16) * nNoise(vDirt.yx * vec2(1.6, 5.0)));'); }; mat.customProgramCacheKey = () => key + 'raceday'; // only the painted parts take the colour of each one
   const plain = flooded(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), flood, 0.25);

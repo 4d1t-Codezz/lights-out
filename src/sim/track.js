@@ -35,6 +35,11 @@ export class Track {
   bankAt(i, d) { return d === this.onBank(i, d) ? this.bank[i] + this.bow[i] * d : 0; } // slope to the left there
   slopeAt(i, d) { const c = this.onBank(i, d); return this.slope[i] + c * (this.bankS[i] + (this.bowS[i] * c) / 2); } // slope ahead
   crestAt(i, d) { const c = this.onBank(i, d); return this.kz[i] + c * (this.bankK[i] + (this.bowK[i] * c) / 2); } // how the slope ahead changes
+  // Beyond the painted strip a car stands on the ground itself. ground: (x, y) => height, verge: the strip's width; the game sets both when a circuit loads
+  offRoad(x, y, L) {
+    const o = Math.max(L.d - L.wl, -L.d - L.wr) - this.verge; if (o <= 0 || this.onDeck(L.s) || this.inTunnel(L.s, 12)) return; const f = Math.min(1, o / 1.5), g = this.ground, h = 1.6, z = g(x, y); if (Math.abs(z - L.z) > 2 + 0.5 * o) return; /* a wall holds the road up here: the ground is not where the car is */ const dx = (g(x + h, y) - g(x - h, y)) / (2 * h), dy = (g(x, y + h) - g(x, y - h)) / (2 * h);
+    L.z += (z - L.z) * f; L.slope += (dx * L.tx + dy * L.ty - L.slope) * f; L.bank += (-dx * L.ty + dy * L.tx - L.bank) * f; L.kz *= 1 - f;
+  }
   // nearest station, searched outward from a hint (or everywhere when there is none)
   nearest(x, y, hint = -1) {
     const n = this.n; let b = -1, bd = Infinity;
@@ -50,7 +55,7 @@ export class Track {
     const tx = this.tx[i] * g + this.tx[j] * f, ty = this.ty[i] * g + this.ty[j] * f, l = Math.hypot(tx, ty); out.tx = tx / l; out.ty = ty / l;
     const px = this.x[i] * g + this.x[j] * f, py = this.y[i] * g + this.y[j] * f; out.d = -(x - px) * out.ty + (y - py) * out.tx;
     out.z = this.heightAt(i, out.d) * g + this.heightAt(j, out.d) * f; out.bank = this.bankAt(i, out.d) * g + this.bankAt(j, out.d) * f; out.slope = this.slopeAt(i, out.d) * g + this.slopeAt(j, out.d) * f; out.kz = this.crestAt(i, out.d) * g + this.crestAt(j, out.d) * f; out.hd = Math.atan2(ty, tx);
-    out.wl = this.wl[i] * g + this.wl[j] * f; out.wr = this.wr[i] * g + this.wr[j] * f; out.kl = this.kerbL[i]; out.kr = this.kerbR[i]; return out;
+    out.wl = this.wl[i] * g + this.wl[j] * f; out.wr = this.wr[i] * g + this.wr[j] * f; out.kl = this.kerbL[i]; out.kr = this.kerbR[i]; if (this.ground) this.offRoad(x, y, out); return out;
   }
   surfaceAt(x, y, d, p) { // p: result of locate() near this point, d: offset of the point
     const over = d > 0 ? d - p.wl : -d - p.wr, kerb = d > 0 ? p.kl : p.kr;

@@ -1,6 +1,6 @@
 // The driver's gloved hands, arms and legs. The glove is sculpted from smooth blended shapes; the arms bend at the elbow and follow the wheel.
 import * as THREE from 'three';
-import { patch } from './util.js';
+import { NOISE, patch } from './util.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UPPER = 0.29, FORE = 0.265, CUFF = V(-0.094, -0.0325, 0.03); // m; where the sleeve starts, from the middle of the grip
 
@@ -54,6 +54,7 @@ function sleeve(r0, r1, folds, seed, bend = 0) {
   const g = new THREE.CylinderGeometry(1, 1, 1, 28, 48, true); g.translate(0, 0.5, 0); const p = g.attributes.position, rnd = (k) => { const v = Math.sin(k * 127.1 + seed * 311.7) * 43758.5453; return v - Math.floor(v); };
   const C = Array.from({ length: 13 }, (_, k) => { const near = rnd(k) ** 1.8; return { y: bend ? 1 - near : near, a: rnd(k + 40) * 6.28, t: (rnd(k + 80) - 0.5) * 0.22, w: 0.02 + 0.025 * rnd(k + 120), h: (0.0012 + 0.0022 * rnd(k + 160)) * folds }; }); // height, angle, tilt, width, depth
   for (let i = 0; i < p.count; i++) { const y = p.getY(i), a = Math.atan2(p.getZ(i), p.getX(i)); let r = (r0 + (r1 - r0) * y) * (1 + 0.06 * Math.sin(Math.PI * y)); for (const c of C) { const d = Math.cos(a - c.a), e = (y - c.y - c.t * Math.sin(a - c.a)) / c.w; if (d > -0.2) r -= c.h * Math.exp(-e * e) * (d + 0.2) / 1.2; } if (!bend) r += Math.max(0, r0 + (r1 - r0) * y - r) * Math.max(0, Math.min(1, (y - 0.72) / 0.12)); p.setXYZ(i, Math.cos(a) * r, y, Math.sin(a) * r); } // smooth at the wrist, where the glove's cuff is inside
+  g.setAttribute('aElbow', new THREE.Float32BufferAttribute(Array.from({ length: p.count }, (_, i) => (bend ? p.getY(i) : 1 - p.getY(i))), 1)); g.setAttribute('aCuff', new THREE.Float32BufferAttribute(Array.from({ length: p.count }, (_, i) => (bend ? 0 : p.getY(i))), 1));
   g.computeVertexNormals(); const n = g.attributes.normal; for (let j = 0; j <= 48; j++) { const u = j * 29, v = u + 28, m = V(n.getX(u) + n.getX(v), n.getY(u) + n.getY(v), n.getZ(u) + n.getZ(v)).normalize(); n.setXYZ(u, m.x, m.y, m.z); n.setXYZ(v, m.x, m.y, m.z); } return g; // no seam
 }
 const geo = {}, Y = V(0, 1, 0);
@@ -74,17 +75,27 @@ export const SUITS = {
 };
 const suitOf = (team, color) => SUITS[team] || { cloth: '#121318', panel: color, line: '#b0b0b0', glove: color };
 function sleeveMaterial(m, { cloth, panel, line, three }) {
-  const dye = (c) => ({ value: new THREE.Color(c).multiplyScalar(0.62) }); return patch(m, 'sleeve', { uniforms: { uCloth: dye(cloth), uBand: dye(panel), uLine: dye(line), uThree: { value: three ? 1 : 0 } }, vertHead: 'varying vec3 vArm;', vert: { begin_vertex: '@\nvArm = position;' }, fragHead: 'varying vec3 vArm; uniform vec3 uCloth, uBand, uLine; uniform float uThree;',
-    frag: { map_fragment: `float round_ = atan(vArm.z, vArm.x), side = abs(abs(round_) - 1.5708), e = fwidth(side) + 0.01, along = smoothstep(0.1, 0.12, vArm.y); diffuseColor.rgb = uCloth;
+  const dye = (c) => ({ value: new THREE.Color(c).multiplyScalar(0.62) }); return patch(m, 'sleeve', { uniforms: { uCloth: dye(cloth), uBand: dye(panel), uLine: dye(line), uThree: { value: three ? 1 : 0 } }, vertHead: 'attribute float aElbow, aCuff; varying vec3 vArm; varying vec2 vEnds;', vert: { begin_vertex: '@\nvArm = position; vEnds = vec2(aElbow, aCuff);' },
+    fragHead: `varying vec3 vArm; varying vec2 vEnds; uniform vec3 uCloth, uBand, uLine; uniform float uThree; float gFold, gKnit; ${NOISE}
+      // a race suit is three layers of loose cloth: it gathers in creases across the arm, most of them at the elbow, and in long soft folds between
+      float creases(float a, float y) {
+        float h = 0.0; for (int i = 0; i < 4; i++) { float k = float(i), sway = sin(a + k * 1.9) * (0.5 + 0.25 * k) + 0.35 * sin(a * 2.0 + k * 4.1), f = y * (13.0 + 7.0 * k) + sway * 1.7 + k * 2.3, r = 1.0 - abs(sin(f)); h += r * r * r * (0.35 + 0.65 * nNoise(vec2(a * 0.9 + k * 7.0, y * 3.0 + k * 3.0))) * (0.5 - 0.09 * k); }
+        return h; }
+      vec3 bumped(vec3 pos, vec3 n, float h) { vec3 sx = dFdx(pos), sy = dFdy(pos), r1 = cross(sy, n), r2 = cross(n, sx); float det = dot(sx, r1); vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); return normalize(abs(det) * n - g); }`,
+    frag: { map_fragment: `float round_ = atan(vArm.z, vArm.x), side = abs(abs(round_) - 1.5708), e = fwidth(side) + 0.01, along = smoothstep(0.1, 0.12, vArm.y), far_ = length(vViewPosition); diffuseColor.rgb = uCloth; gFold = creases(round_, vArm.y) * (0.45 + 0.75 * smoothstep(0.45, 1.0, vEnds.x)) * (1.0 - smoothstep(0.86, 0.9, vEnds.y)); gKnit = smoothstep(0.895, 0.905, vEnds.y);
       if (uThree > 0.5) { float s = min(side, abs(side - 0.26)); diffuseColor.rgb = mix(uCloth, uBand, smoothstep(0.065 + e, 0.065 - e, s)); }
-      else { diffuseColor.rgb = mix(uCloth, uBand, smoothstep(0.30 + e, 0.30 - e, side) * along); diffuseColor.rgb = mix(diffuseColor.rgb, uLine, smoothstep(0.05 + e, 0.05 - e, abs(side - 0.40)) * along); }` } });
+      else { diffuseColor.rgb = mix(uCloth, uBand, smoothstep(0.30 + e, 0.30 - e, side) * along); diffuseColor.rgb = mix(diffuseColor.rgb, uLine, smoothstep(0.05 + e, 0.05 - e, abs(side - 0.40)) * along); }
+      float stitch = smoothstep(0.012 + e, 0.012, abs(side - 0.62)) * step(0.35, fract(vArm.y * 62.0)) + smoothstep(0.004, 0.002, abs(vEnds.y - 0.885)) * step(0.35, fract(round_ * 9.0)); // two seams, sewn with a double thread
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.55, clamp(stitch, 0.0, 1.0)); diffuseColor.rgb = mix(diffuseColor.rgb, uCloth * (0.55 + 0.35 * (0.5 + 0.5 * sin(round_ * 54.0))), gKnit); // a knitted cuff
+      diffuseColor.rgb *= (0.62 + 0.5 * smoothstep(0.0, 0.55, gFold)) * (0.9 + 0.2 * nNoise(vec2(round_ * 2.0, vArm.y * 9.0))) * (0.93 + 0.14 * nNoise(vec2(round_ * 60.0, vArm.y * 320.0)) * (1.0 - smoothstep(0.4, 0.9, far_)));`,
+      normal_fragment_maps: '@\nnormal = bumped(-vViewPosition, normal, gFold * 0.0052 + gKnit * 0.0007 * sin(atan(vArm.z, vArm.x) * 54.0));' } });
 }
 
 // Adds hands to the wheel, and arms and legs to the car. Returns a function that bends the arms each frame.
 export function addLimbs(body, wheel, seat, color, team) {
   const kit = suitOf(team, color);
-  geo.fore ||= sleeve(0.041, 0.0362, 1, 0.4); geo.upper ||= sleeve(0.052, 0.042, 1, 2.1, 1); geo.leg ||= sleeve(0.082, 0.062, 1, 1.2); geo.joint ||= new THREE.SphereGeometry(0.0425, 20, 14);
-  const suit = sleeveMaterial(new THREE.MeshStandardMaterial({ name: 'suit', roughness: 0.95 }), kit), trousers = new THREE.MeshStandardMaterial({ name: 'suit', color: 0x1b1c20, roughness: 0.95 }), cloth = gloveMaterial(kit.glove), at = grip(wheel), mesh = (g, m = suit) => { const o = new THREE.Mesh(g, m); o.castShadow = true; body.add(o); return o; };
+  geo.fore ||= sleeve(0.0435, 0.0362, 1.5, 0.4); geo.upper ||= sleeve(0.054, 0.044, 1.5, 2.1, 1); if (!geo.leg) { geo.leg = sleeve(0.082, 0.062, 1.5, 1.2); geo.leg.attributes.aCuff.array.fill(0); } if (!geo.joint) { const g = (geo.joint = new THREE.SphereGeometry(0.0425, 28, 20)), n = g.attributes.position.count; g.setAttribute('aElbow', new THREE.Float32BufferAttribute(new Float32Array(n).fill(1), 1)); g.setAttribute('aCuff', new THREE.Float32BufferAttribute(new Float32Array(n), 1)); }
+  const suit = sleeveMaterial(new THREE.MeshStandardMaterial({ name: 'suit', roughness: 0.95 }), kit), trousers = sleeveMaterial(new THREE.MeshStandardMaterial({ name: 'suit', roughness: 0.95 }), { ...kit, panel: kit.cloth, line: kit.cloth, three: false }), cloth = gloveMaterial(kit.glove), at = grip(wheel), mesh = (g, m = suit) => { const o = new THREE.Mesh(g, m); o.castShadow = true; body.add(o); return o; };
   const lay = (o, a, b) => { o.position.copy(a); d.subVectors(b, a); o.scale.set(1, d.length(), 1); o.quaternion.setFromUnitVectors(Y, d.normalize()); }, d = V(0, 0, 0), w = V(0, 0, 0), e = V(0, 0, 0), bend = V(0, 0, 0);
   const arms = [-1, 1].map((s) => { const h = new THREE.Mesh(glove(s), cloth); h.position.set(at.x, at.y, s * at.z); h.castShadow = true; wheel.add(h); return { s, cuff: V(at.x + CUFF.x, at.y + CUFF.y, s * (at.z + CUFF.z)), shoulder: V(seat - 0.02, 0.5, s * 0.195), fore: mesh(geo.fore), upper: mesh(geo.upper), joint: mesh(geo.joint) }; });
   for (const s of [-1, 1]) { const hip = V(seat + 0.14, 0.27, s * 0.085), knee = V(wheel.position.x + 0.02, 0.43, s * 0.115); lay(mesh(geo.leg, trousers), hip, knee); lay(mesh(geo.leg, trousers), V(knee.x + 0.42, 0.3, s * 0.1), knee); }

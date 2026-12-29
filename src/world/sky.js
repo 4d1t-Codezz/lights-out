@@ -1,4 +1,5 @@
 // Time of day: photographed skies, one shadow-casting key light (the low sun, then the floodlights) and haze.
+import { BOUNCE } from './build.js';
 import * as THREE from 'three';
 import { grab, picture } from './util.js';
 
@@ -123,7 +124,7 @@ export function makeSky(scene, renderer, base, shadowSize, spots) { // spots: po
       scene.background = cache[key].bg; scene.environment = cache[key].env; scene.backgroundIntensity = t.sky; scene.environmentIntensity = t.env;
       const a = THREE.MathUtils.degToRad(t.at?.[0] ?? SUN_AZIMUTH), e = THREE.MathUtils.degToRad(t.at?.[1] ?? t.elev); dir.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); snap.lookAt(dir, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)); inv.copy(snap).invert();
       lamp.visible = !!t.second; wide.visible = !t.second; /* floodlights only reach so far, and some surfaces have no room for a third shadow picture */ lamp.intensity = t.second || 0; const b = a + 2.3; side.set(Math.sin(b) * Math.cos(e), Math.sin(e), -Math.cos(b) * Math.cos(e)); lamp.shadow.intensity = 0.92;
-      sun.intensity = t.sun; sun.shadow.intensity = 1 - 0.08 * t.night; sun.color.set(t.color); hemi.intensity = t.hemi; hemi.color.set(t.hemiColor ?? 0xc8d4ea); scene.fog.color.set(t.fog); scene.fog.density = t.fogD; renderer.toneMappingExposure = t.exposure; this.key = t.key; this.stale = true; this.night = t.night; this.grade = t.grade; this.bloom = t.bloom; this.air.density = t.haze; this.air.glow.set(t.color).multiplyScalar(0.55 * (1 - t.night));
+      sun.intensity = t.sun; sun.shadow.intensity = 1 - 0.08 * t.night; sun.color.set(t.color); hemi.intensity = t.hemi; hemi.color.set(t.hemiColor ?? 0xc8d4ea); scene.fog.color.set(t.fog); scene.fog.density = t.fogD; renderer.toneMappingExposure = t.exposure; this.key = t.key; this.stale = true; this.night = t.night; BOUNCE.value = 0.028 * t.sun * Math.sin(e) * (1 - 0.6 * t.night); this.grade = t.grade; this.bloom = t.bloom; this.air.density = t.haze; this.air.glow.set(t.color).multiplyScalar(0.55 * (1 - t.night));
     },
     follow(p, camera) { // keep the sharp shadows round the car, and mostly ahead of it when the camera rides along; moving in whole texels so they don't shimmer
       const texel = (2 * R) / sun.shadow.mapSize.x; q.set(0, 0, 0); if (camera.position.distanceTo(p) < 15) { camera.getWorldDirection(q).setY(0); q.setLength(Math.min(1, q.length()) * 22); } q.add(p).applyMatrix4(inv); q.x = Math.round(q.x / texel) * texel; q.y = Math.round(q.y / texel) * texel; q.applyMatrix4(snap);

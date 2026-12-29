@@ -1,4 +1,5 @@
 // What stands at the edge of the circuit: steel rails or concrete walls, tyre walls where a car would hit hard, sponsor boards in runs, debris fences and light panels.
+import { outsideLane } from '../sim/pit.js';
 import * as THREE from 'three';
 import { canvasTexture, geometry, patch, rng, simplerFar } from './util.js';
 import { PLACE } from './places.js';
@@ -86,19 +87,20 @@ export function barriers(C, lines) {
   const fence = fenceMaterial(), cap = [], capI = [], capU = [], posts = [], tyres = [], rnd = rng(5);
   for (const P of lines) {
     const n = P.length, clockwise = (() => { const a = P[0], b = P[1]; return (b.x - a.x) * a.ny - (b.y - a.y) * a.nx; })() > 0; // which way text runs, seen from the track
+    const turned = (I) => (clockwise ? I : I.reverse()); // every wall faces the track, whichever way its line was drawn: a wall seen from behind throws a shadow on itself
     const set = { board: [[], [], []], bare: [[], [], []], block: [[], [], []] }, N = [], NU = [], NI = [], total = P[n - 1].s + STEP, rep = Math.max(1, Math.round(total / 4));
     let shut = false; for (let k = 0; k <= n; k++) {
       const p = P[k % n], s = k === n ? total : p.s, q = P[(k + n - 1) % n], solid = k && !p.cut && !q.cut, back = (a) => (a.tyre ? 0.75 : 0); // the rail behind a tyre wall stands back by one tyre
       if (solid) {
         const isB = q.board && !q.tyre && !p.tyre, [F, U, I] = set[isB ? 'board' : steel && onPitWall(p.x, p.y) ? 'block' : 'bare'], b = F.length / 3; let u0 = (((k - 1) * STEP) / total) * rep * (total / STEP / n), u1 = ((k * STEP) / total) * rep * (total / STEP / n);
         if (isB) { const [w, j] = q.board; u0 = (w + (clockwise ? 1 - j / PANEL : j / PANEL)) / BOARDS.length; u1 = (w + (clockwise ? 1 - (j + 1) / PANEL : (j + 1) / PANEL)) / BOARDS.length; }
-        for (const [a, u] of [[q, u0], [p, u1]]) { const x = a.x + a.nx * back(a), y = a.y + a.ny * back(a); F.push(x, a.z - 0.1, -y, x, a.z + FH, -y); U.push(u, 0, u, 1); } I.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+        for (const [a, u] of [[q, u0], [p, u1]]) { const x = a.x + a.nx * back(a), y = a.y + a.ny * back(a); F.push(x, a.z - 0.1, -y, x, a.z + FH, -y); const v = isB && !clockwise ? 1 - u : u; U.push(v, 0, v, 1); } I.push(...turned([b, b + 2, b + 1, b + 1, b + 2, b + 3]));
       }
-      const bk = back(p), ix = p.x + p.nx * bk, iy = p.y + p.ny * bk, ox = p.x + p.nx * (TH + bk), oy = p.y + p.ny * (TH + bk), c = cap.length / 3; cap.push(ix, p.z + FH, -iy, ox, p.z + FH, -oy, ox, p.z - 0.2, -oy); capU.push(s / 8, 0.99, s / 8, 0.9, s / 8, 0); if (solid) for (const e of [0, 1]) capI.push(c - 3 + e, c + e, c - 2 + e, c - 2 + e, c + e, c + 1 + e);
+      const bk = back(p), ix = p.x + p.nx * bk, iy = p.y + p.ny * bk, ox = p.x + p.nx * (TH + bk), oy = p.y + p.ny * (TH + bk), c = cap.length / 3; cap.push(ix, p.z + FH, -iy, ox, p.z + FH, -oy, ox, p.z - 0.2, -oy); capU.push(s / 8, 0.99, s / 8, 0.9, s / 8, 0); if (solid) for (const e of [0, 1]) capI.push(...turned([c - 3 + e, c + e, c - 2 + e, c - 2 + e, c + e, c + 1 + e]));
       const pits = onPitWall(p.x, p.y), open = fenced(p), stand = pits ? 0 : 0.25 + bk, fx = p.x + p.nx * stand, fy = p.y + p.ny * stand, e = N.length / 3, up = p.z + FH + MESH, lean = LEAN[0] * Math.min(1, Math.max(0.4, p.gap / 1.5)); // on the pit wall the fence is on the side of the track, clear of the teams' stands
       N.push(fx, p.z + FH, -fy, fx, up, -fy, fx - p.nx * lean, up + LEAN[1], -(fy - p.ny * lean)); NU.push(s, 0, s, MESH, s, MESH + 0.81);
       if (solid && open && shut) for (const a of [0, 1]) NI.push(e - 3 + a, e + a, e - 2 + a, e - 2 + a, e + a, e + 1 + a); if (!p.cut && (open ? k % 2 === 0 || !shut : shut && k)) posts.push([fx + p.nx * 0.05, p.z + FH, -(fy + p.ny * 0.05), Math.atan2(-p.ny, -p.nx), lean / LEAN[0]]); shut = open; // a post every 4 m and at both sides of an opening
-      if (solid && q.tyre && p.tyre) for (let a = 0; a < 3; a++) { const f = (a + 0.5) / 3, x = q.x + (p.x - q.x) * f + p.nx * 0.36, y = q.y + (p.y - q.y) * f + p.ny * 0.36; tyres.push([x, q.z + (p.z - q.z) * f, -y, Math.floor(tyres.length / 6) % 2]); }
+      if (solid && q.tyre && p.tyre) for (let a = 0; a < 3; a++) { const f = (a + 0.5) / 3, x = q.x + (p.x - q.x) * f + p.nx * 0.36, y = q.y + (p.y - q.y) * f + p.ny * 0.36; if (outsideLane(C.lane, x, y) > 0.35) tyres.push([x, q.z + (p.z - q.z) * f, -y, Math.floor(tyres.length / 6) % 2]); }
     }
     for (const [k, mat] of [['board', boards], ['bare', bare], ['block', block]]) { const [F, U, I] = set[k]; if (!I.length) continue; const m = new THREE.Mesh(geometry(F, I, { uv: [U, 2] }), mat); m.receiveShadow = true; m.castShadow = true; g.add(m); }
     const f = new THREE.Mesh(geometry(N, NI, { uv: [NU, 2] }), fence); f.receiveShadow = true; f.renderOrder = 2; g.add(f);

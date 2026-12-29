@@ -19,14 +19,27 @@ export class PitLane extends Track {
   lapS(L) { const i = Math.min(this.n - 2, L.i), s = this.ms[i] + (this.ms[i + 1] - this.ms[i]) * L.f, T = this.main.length; return ((s % T) + T) % T; }
 }
 
+// The mapped lane can begin or end beside the road; there it is narrowed, so that its outer edge grows out of the road's own edge.
+const GROW = 0.1; // m of lane per m along it
+function taper(T, lane) {
+  const q = {}; for (const [end, dir] of [[0, 1], [lane.n - 1, -1]]) for (const [w, side] of [['wl', 1], ['wr', -1]]) for (let k = 0; k < 40; k++) {
+    const i = end + dir * k, d = side * lane[w][i], x = lane.x[i] - lane.ty[i] * d, y = lane.y[i] + lane.tx[i] * d; T.locate(x, y, T.nearest(x, y), q); const over = Math.max(q.d - q.wl, -q.d - q.wr) - k * GROW; if (over <= 0) break; lane[w][i] = Math.max(0.2, lane[w][i] - over);
+  }
+}
+// How far (x, y) is outside the pit lane's edges, less than 0 on the lane. Only the stretches level with the road count, not a tunnel. near: the lane's points to look at, as [first, last].
+export function outsideLane(lane, x, y, [a, b] = [0, lane.n - 1]) {
+  let best = 1e9, k = -1; for (let i = a; i <= b; i++) { if (lane.dig[i] > 0.02) continue; const r = (x - lane.x[i]) ** 2 + (y - lane.y[i]) ** 2; if (r < best) { best = r; k = i; } } if (k < 0) return 99;
+  const dx = x - lane.x[k], dy = y - lane.y[k], al = dx * lane.tx[k] + dy * lane.ty[k], d = -dx * lane.ty[k] + dy * lane.tx[k]; return Math.max(d - lane.wl[k], -d - lane.wr[k], k === 0 ? -al : -1e9, k === lane.n - 1 ? al : -1e9);
+}
 // Opens the barriers where the pit lane leaves and rejoins the track. Call once per loaded circuit.
 export function openPitLane(T, lane, ground) {
+  taper(T, lane);
   const g = T.g, N = lane.n, sdf = T.sdf, surf = T.surf, dist = ground?.dist, near = new Float32Array(g.w * g.h).fill(99), st = new Int16Array(g.w * g.h);
   for (let i = 0; i < N; i++) { const R = 14, a0 = Math.floor((lane.x[i] - R - g.x0) / g.g), a1 = Math.ceil((lane.x[i] + R - g.x0) / g.g), b0 = Math.floor((lane.y[i] - R - g.y0) / g.g), b1 = Math.ceil((lane.y[i] + R - g.y0) / g.g);
     for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) { const k = b * g.w + a, dx = g.x0 + (a + 0.5) * g.g - lane.x[i], dy = g.y0 + (b + 0.5) * g.g - lane.y[i], al = dx * lane.tx[i] + dy * lane.ty[i]; if (Math.abs(al) > 0.75) continue; const d = -dx * lane.ty[i] + dy * lane.tx[i], out = d > 0 ? d - lane.wl[i] : -d - lane.wr[i]; if (out < near[k]) { near[k] = out; st[k] = i; } } }
   for (let k = 0; k < near.length; k++) { const o = near[k], i = st[k]; if (o > 2) continue; const shared = i < lane.enter + 16 || i > lane.leave - 16, deep = lane.dig[i];
     if (shared) { if (o < 1) sdf[k] = Math.max(sdf[k], clamp(128 - o * 8, 0, 255)); if (o < 0.2 && surf[k] > 1) surf[k] = 0; }
-    if (dist && o < 0.25 && !(i > lane.cover[0] && i < lane.cover[1])) dist[k] = Math.min(dist[k], clamp(118 + o * 16, 0, 255)); if (dist && deep > 0.02 && o < 0.6 && !(i > lane.cover[0] && i < lane.cover[1])) dist[k] = 60; }
+    if (dist && !(i > lane.cover[0] && i < lane.cover[1])) dist[k] = Math.min(dist[k], clamp(128 + (o - 0.1 + (ground.verge ?? 0.5)) * 16, 0, 255)); /* metres outside the lane, so that the ground ends in a clean line beside it */ if (dist && deep > 0.02 && o < 0.6 && !(i > lane.cover[0] && i < lane.cover[1])) dist[k] = 60; }
 }
 
 export { COMPOUNDS };

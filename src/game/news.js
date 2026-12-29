@@ -3,6 +3,16 @@ import pkg from '../../package.json';
 export const VERSION = pkg.version;
 export const NEWS = [
   {
+    version: '0.16.0', title: 'Under investigation',
+    items: [
+      ['Penalties', 'Three warnings for track limits, then 5 seconds each time. Cutting a corner or driving into someone costs time too.'],
+      ['Pit lanes rebuilt', 'Every way in and out now joins the road cleanly, and nobody stands in the lane.'],
+      ['Feet on the ground', 'Off the road, your car follows the ground instead of floating above it.'],
+      ['A cockpit that has been raced', 'The suit has folds, seams and knitted cuffs, and the bodywork picks up dust and rubber.'],
+      ['Tidier circuits', 'Stands step down slopes instead of standing on stilts, and walls, asphalt and grass lost their glitches.'],
+    ],
+  },
+  {
     version: '0.15.0', title: 'Clear as glass',
     items: [
       ['Your car from above', 'See the wear of every tyre and which parts are hurt, down to the left or right end of the front wing.'],

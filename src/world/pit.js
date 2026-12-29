@@ -10,26 +10,28 @@ import { loadPerson, bakePeople, crowd, Crew, kitOf, LIT } from './crew.js';
 const FONT = '"Titillium Web", system-ui', clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const DEEP = 9, OPEN_H = 4.2, TOP_H = 5.9, INDOORS = (x, y, z) => { const t = Math.min(1, Math.max(0, (z - 0.1) / 5)); return z < 0.1 ? 0 : Math.min(1, 0.25 + 0.75 * t * (2 - t) + (y > 3 ? 0.15 : 0)); }; // garage depth, door height, top of the team sign
 
-function laneRoad(L, tex, flood) {
-  const from = Math.max(0, L.enter - 14), to = Math.min(L.n - 2, L.leave + 14), g = band(L, from, to, (i) => [[L.wl[i] + 0.15, 0.012, L.wl[i] + 0.15], [L.wl[i] * 0.4, 0.02, L.wl[i] * 0.4], [-L.wr[i] * 0.4, 0.02, -L.wr[i] * 0.4], [-L.wr[i] - 0.35, 0.012, -L.wr[i] - 0.35]].map(([d, h, a]) => [d, h, [a, L.wl[i], L.wr[i]]]), ['aLane']);
+function laneRoad(C, tex, flood) {
+  // beside the road the lane is trimmed at the road's edge and meets its height there; aOut: metres outside that edge
+  const L = C.lane, T = C.track, q = {}, meet = (i, d, lift) => { if (L.dig[i] > 0.02) return [lift, 9]; const x = L.x[i] - L.ty[i] * d, y = L.y[i] + L.tx[i] * d; T.locate(x, y, T.nearest(x, y), q); const out = Math.max(q.d - q.wl, -q.d - q.wr), k = Math.min(1, Math.max(0, out / 3)), off = T.heightAt(q.i, q.d) - L.heightAt(i, d); return [lift + (Math.abs(off) < 0.8 ? off * (1 - k * k * (3 - 2 * k)) : 0), Math.min(9, out)]; };
+  const from = 0, to = L.n - 2, g = band(L, from, to, (i) => [[L.wl[i] + 0.15, 0.012, L.wl[i] + 0.15], [L.wl[i] * 0.4, 0.02, L.wl[i] * 0.4], [-L.wr[i] * 0.4, 0.02, -L.wr[i] * 0.4], [-L.wr[i] - 0.15 - 0.2 * Math.min(1, i / 60, (L.n - 1 - i) / 60), 0.012, -L.wr[i] - 0.15 - 0.2 * Math.min(1, i / 60, (L.n - 1 - i) / 60)]].map(([d, h, a]) => { const [lift, out] = meet(i, d, h); return [d, lift, [a, L.wl[i], L.wr[i]], out]; }), ['aLane', 'aOut']);
   if (L.right < 0) { const A = g.attributes.aLane; for (let k = 0; k < A.count; k++) A.setXYZ(k, -A.getX(k), A.getZ(k), A.getY(k)); } // the shader thinks of the garages as being on the right
   const s = new Float32Array(g.attributes.position.count); for (let k = 0; k < s.length; k++) s[k] = from + Math.floor(k / 4); g.setAttribute('aS', new THREE.BufferAttribute(s, 1));
   const mat = new THREE.MeshStandardMaterial({ map: tex.map, normalMap: tex.normal, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0.6, polygonOffsetUnits: 2 }), n = L.boxes.length;
   patch(mat, 'pitlane', {
     uniforms: { uBoxes: { value: [...L.boxes] }, uTeams: { value: L.teams.map((t) => new THREE.Color(TEAM_COLOR[t] || '#888')) }, uLim: { value: new THREE.Vector2(...L.limit) }, uBoxD: { value: -Math.abs(L.boxD) }, uStrip: { value: 0.75 - Math.abs(L.garages - L.fastLane) } },
-    vertHead: 'attribute vec3 aLane; attribute float aS; varying vec3 vLane; varying float vS;', vert: { begin_vertex: '@\nvLane = aLane; vS = aS;' },
-    fragHead: `varying vec3 vLane; varying float vS; uniform float uBoxes[${n}]; uniform vec3 uTeams[${n}]; uniform vec2 uLim; uniform float uBoxD, uStrip; float gP; ${NOISE}
+    vertHead: 'attribute vec3 aLane; attribute float aS, aOut; varying vec3 vLane; varying float vS, vOut;', vert: { begin_vertex: '@\nvLane = aLane; vS = aS; vOut = aOut;' },
+    fragHead: `varying vec3 vLane; varying float vS, vOut; uniform float uBoxes[${n}]; uniform vec3 uTeams[${n}]; uniform vec2 uLim; uniform float uBoxD, uStrip; float gP; ${NOISE}
       float ln(float x, float w, float a) { return smoothstep(w + a, w - a, abs(x)); }
       float within(float v, float a, float b, float q) { return smoothstep(a - q, a + q, v) * smoothstep(b + q, b - q, v); }`,
     frag: {
-      map_fragment: `float d = vLane.x, ad = fwidth(d) + 0.004, as = fwidth(vS) + 0.004, zone = within(vS, uLim.x, uLim.y, as);
+      map_fragment: `if (vOut < 0.0) discard; float d = vLane.x, ad = fwidth(d) + 0.004, as = fwidth(vS) + 0.004, zone = within(vS, uLim.x, uLim.y, as);
         float mean = dot(textureLod(map, vec2(0.5), 11.0).rgb, vec3(0.333)), grain = clamp(dot(texture2D(map, vMapUv).rgb, vec3(0.333)) / mean, 0.4, 2.2), inner = smoothstep(-2.5 + ad, -2.5 - ad, d) * zone, slab = smoothstep(-2.95 + ad, -2.95 - ad, d) * zone;
         float alb = mix(0.085, 0.15, inner) * mix(1.0, grain, 0.45) * (0.84 + 0.3 * nNoise(vec2(vS * 0.05, d * 0.6))); alb *= 1.0 - 0.3 * exp(-pow((abs(d) - 0.8) / 0.35, 2.0)) * (0.6 + 0.4 * nNoise(vec2(vS * 0.08, d * 3.0)));
         float far_ = max(ad, as), blot = nNoise(vec2(vS * 0.21, d * 0.33) + 7.0), spill = nNoise(vec2(vS * 0.7, d * 1.1) + 31.0), seam = max(ln(abs(fract(vS / 5.0) - 0.5) * 5.0, 0.02, as) * min(1.0, 0.04 / as), ln(abs(fract((d + 2.95) / 4.2) - 0.5) * 4.2, 0.02, ad) * min(1.0, 0.04 / ad));
         vec3 c = mix(vec3(alb), vec3(0.232, 0.222, 0.204) * mix(1.0, grain, 0.3) * (0.78 + 0.34 * blot) * (0.94 + 0.12 * nHash(floor(vec2(vS / 5.0 + 0.5, (d + 2.95) / 4.2 + 0.5)))), slab), white = vec3(0.5) * (0.85 + 0.2 * grain); // concrete slabs before the garages, each a little different, asphalt beside the wall
         c *= 1.0 - 0.62 * seam * slab; c *= 1.0 - 0.5 * smoothstep(0.62, 0.86, spill) * mix(0.35, 1.0, slab); c = mix(c, vec3(0.045), 0.75 * ln(d + 2.78, 0.06, ad) * zone); // oil and water stains; the grating of the drain between the two
         float mend = step(0.72, nHash(vec2(floor(vS / 11.0), 3.0))) * within(fract(vS / 11.0), 0.12, 0.8, as / 11.0) * within(d, -1.9, 0.5 + 1.2 * nHash(vec2(floor(vS / 11.0), 9.0)), ad) * (1.0 - slab); c *= 1.0 - 0.24 * mend; // asphalt cut open and filled again
-        gP = max(ln(d - vLane.y + 0.35, 0.06, ad), ln(d + vLane.z - 0.5, 0.06, ad) * (1.0 - zone)); gP = max(gP, ln(d + 2.5, 0.075, ad) * zone);
+        float inset = 0.08 + 0.27 * smoothstep(0.4, 4.0, vOut); /* at the mouth the lines run into the road's own */ gP = max(ln(d - vLane.y + inset, 0.06, ad), ln(d + vLane.z - inset, 0.06, ad) * (1.0 - zone)); gP = max(gP, ln(d + 2.5, 0.075, ad) * zone);
         gP = max(gP, max(ln(vS - uLim.x, 0.16, as), ln(vS - uLim.y, 0.16, as)) * within(d, -20.0, vLane.y - 0.4, ad)); vec3 pc = white;
         for (int k = 0; k < ${n}; k++) {
           float x = vS - uBoxes[k], e = d - uBoxD; if (abs(x) > 15.2) continue;
@@ -55,7 +57,7 @@ function walls(C, L, flood) {
   for (const s of [1, -1]) {
     let run = false; for (let i = L.enter - 12; i <= L.leave + 4; i++) {
       const w = (s > 0 ? L.wl : L.wr)[i], p = at(i, s * (w + 0.2), 0); T.wall(p[0], -p[2], o); const dug = L.dig[i] > 0.015, garage = s === -L.right && i > L.limit[0] + 100 && i < L.limit[1] - 1, need = !garage && (dug || o.d < -0.6); if (!need) { run = false; continue; }
-      const z = L.z[i], under = i >= c0 && i <= c1, top = under ? z + 4.25 : dug ? Math.max(z + 1.05, C.groundZ(p[0], -p[2]) + 1) : z + 1.05, b = P.length / 3; P.push(...at(i, s * (w + 0.18), z - 0.3), ...at(i, s * (w + 0.18), top), ...at(i, s * (w + 0.75), top), ...at(i, s * (w + 0.8), top - 1.4)); for (const v of [-0.3, top - z, top - z + 0.4, top - z - 1]) U.push(i, v); if (run) for (let k = 0; k < 3; k++) I.push(b - 4 + k, b + k, b - 3 + k, b - 3 + k, b + k, b + 1 + k); run = true;
+      const z = L.z[i], under = i >= c0 && i <= c1, top = under ? z + 4.25 : dug ? Math.max(z + 1.05, C.groundZ(p[0], -p[2]) + 1) : z + 1.05, b = P.length / 3, foot = Math.max(1.4, top - z + 0.3), Q = [[0.18, z - 0.3, -0.3], [0.18, top, top - z], [0.75, top, top - z + 0.4], [0.8, top - foot, top - z - 1]]; for (const [m, n] of [[0, 1], [1, 2], [2, 3]]) for (const [o, y, v] of [Q[m], Q[n]]) { P.push(...at(i, s * (w + o), y)); U.push(i, v); } if (run) for (let k = 0; k < 6; k += 2) { const q = [b - 6 + k, b + k, b - 5 + k, b - 5 + k, b + k, b + 1 + k]; I.push(...(s < 0 ? q.reverse() : q)); } run = true; /* both sides face the lane, or the wall throws a shadow on itself */ // face, top and back each have corners of their own, or the light runs round the edges in zigzags
       if (dug && i % 4 === 0) { O.position.set(...at(i, s * (w + 0.12), z + (under ? 3.4 : Math.min(3, top - z - 0.5)))); O.rotation.set(0, L.hd[i], 0); O.scale.set(2.2, 0.12, 0.08); O.updateMatrix(); lights.add(BOX, O.matrix, '#fff1d6', under ? 1.6 : 0.5); }
     }
   }
@@ -66,7 +68,7 @@ function walls(C, L, flood) {
 
 export async function buildPit(C, flood, base) {
   const L = C.lane, g = new THREE.Group(), solid = new Parts(INDOORS), shiny = new Parts(INDOORS), art = teamArt(L.teams), wallArt = new Quads(), tv = new Quads(), people = [], n = L.boxes.length, F = pitBuilding(C), { ux, uy, gap } = F, w = gap / 3;
-  const t = (f, srgb) => loadTexture(`${base}tex/${f}.webp`, { srgb }), tex = { map: t('asphalt_track_diff', true), normal: t('asphalt_track_nor') }; g.add(laneRoad(L, tex, flood), walls(C, L, flood));
+  const t = (f, srgb) => loadTexture(`${base}tex/${f}.webp`, { srgb }), tex = { map: t('asphalt_track_diff', true), normal: t('asphalt_track_nor') }; g.add(laneRoad(C, tex, flood), walls(C, L, flood));
   const yaw = Math.atan2(uy, ux) + (L.right < 0 ? Math.PI : 0), top = Math.max(C.groundZ(F.ring[0][0], F.ring[0][1]), ...[...L.boxes].map((s) => L.z[Math.round(s)] - 0.02)) + TOP_H - 0.25; // level with the highest garage where the lane climbs
   const frame = (along, y) => new THREE.Matrix4().makeRotationY(yaw).setPosition(F.a[0] + ux * along, y, -(F.a[1] + uy * along)); // +x along the lane, +z into the garage
   const boxes = L.boxes.map((s, k) => { const p = L.posAt(s, L.boxD), i = Math.round(s), along = (p.x - F.a[0]) * ux + (p.y - F.a[1]) * uy, out = Math.abs(-(p.x - F.a[0]) * uy + (p.y - F.a[1]) * ux); return { k, s, x: p.x, y: L.z[i], z: -p.y, yaw: L.hd[i], along, out, side: L.right, face: L.hd[i] + (L.right > 0 ? Math.PI : 0), team: L.teams[k] }; });

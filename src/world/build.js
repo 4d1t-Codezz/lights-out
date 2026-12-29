@@ -49,6 +49,8 @@ export class Kit {
   meshes(mats, group, shadow = () => true) { for (const m of this.sets.keys()) { const o = new THREE.Mesh(this.geometry(m), mats[m]); o.name = m; o.castShadow = shadow(m); o.receiveShadow = true; group.add(o); } }
 }
 
+/** Sunlight thrown back by the ground: it is what lights the underside of a roof and the shaded side of a stand by day. main.js sets it with the sky. */
+export const BOUNCE = { value: 0 };
 /** The walls, metals and glass that buildings are made of. Photographed materials from Poly Haven (CC0); large soft stains keep them from looking tiled. */
 export function materials(flood) {
   const base = import.meta.env.BASE_URL, two = { side: THREE.DoubleSide }, t = (f, srgb) => loadTexture(`${base}tex/${f}.webp`, { srgb });
@@ -57,7 +59,7 @@ export function materials(flood) {
     stone: tone(real('limestone', {}), [0.98, 0.93, 0.84]), white: tone(real('plaster', { roughness: 0.75 }, 0.35), [2.3, 2.22, 2.02]), concrete: tone(real('plaster', {}, 0.7), [1.25, 1.2, 1.1]), ribbed: tone(real('ribbed', { roughness: 0.5, metalness: 0.35 }), [3.2, 3.2, 3.1]), shingle: tone(real('shingle', {}), [1.5, 1.45, 1.4]),
     steel: real(null, { color: 0xa9adaf, metalness: 0.65, roughness: 0.42 }), paint: real(null, { color: 0xffffff, roughness: 0.45 }), seat: real(null, { color: 0xffffff, roughness: 0.5 }), dark: real(null, { color: 0x17181a, roughness: 0.8 }), membrane: real(null, { color: 0xf1ebdc, roughness: 0.8 }),
     wood: real(null, { color: 0xffffff, roughness: 0.85 }), glass: new THREE.MeshStandardMaterial({ color: 0x0b1013, roughness: 0.06, metalness: 0.25, envMapIntensity: 1.25, emissive: 0xffd9a4, emissiveIntensity: 0, ...two }), pane: new THREE.MeshStandardMaterial({ color: 0xa9c4c6, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.28, ...two, depthWrite: false }), lamp: new THREE.MeshStandardMaterial({ color: 0xfff2dc, emissive: 0xffe7c2, emissiveIntensity: 1.5, vertexColors: false }) };
-  for (const k of ['stone', 'white', 'concrete', 'ribbed', 'shingle', 'membrane', 'steel', 'seat', 'wood']) patch(M[k], 'weather' + k, { vertHead: 'varying vec3 vAt;', vert: { begin_vertex: '@\nvAt = position;' }, fragHead: `varying vec3 vAt; ${NOISE}`, frag: { color_fragment: `@
+  for (const k of ['stone', 'white', 'concrete', 'ribbed', 'shingle', 'membrane', 'steel', 'seat', 'wood']) patch(M[k], 'weather' + k, { uniforms: { uBounce: BOUNCE }, vertHead: 'varying vec3 vAt;', vert: { begin_vertex: '@\nvAt = position;' }, fragHead: `varying vec3 vAt; uniform float uBounce; ${NOISE}`, frag: { emissivemap_fragment: '@\n{ float down = 0.5 - 0.5 * inverseTransformDirection(normal, viewMatrix).y; totalEmissiveRadiance += diffuseColor.rgb * uBounce * down * down; }', color_fragment: `@
     #ifdef USE_MAP
       diffuseColor.rgb = mix(textureLod(map, vec2(0.5), 11.0).rgb * diffuse, diffuseColor.rgb, ${k === 'white' ? '0.35' : k === 'concrete' ? '0.55' : '1.0'});
     #endif

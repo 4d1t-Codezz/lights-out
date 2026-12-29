@@ -1,4 +1,5 @@
 // A session with several cars: grid, start lights, AI drivers, contact, slipstream, pit stops and the order. No graphics.
+import { Stewards } from './stewards.js';
 import { CAR as P, COMPOUNDS } from './params.js';
 import { Car } from './car.js';
 import { Driver } from './driver.js';
@@ -138,7 +139,7 @@ export class Race {
       if (!e.human && !e.remote) { Object.assign(car.assists, AIDS); c.ai = new Racer(T, bank, e.skill ?? 0.96, this.rnd, e); const b = c.ai; b.off = car.loc.d - T.line[car.loc.i]; b.want = car.loc.d; if (strategy && laps >= 4 && !T.wet /* one set of intermediates lasts */) c.stopLap = Math.max(1, Math.min(laps - 2, Math.round(laps * (0.35 + this.rnd() * 0.3)))); }
       return c;
     });
-    this.me = this.cars.find((c) => c.human) || null; this.order = [...this.cars]; if (open) this.state = 'race'; this.power = power || catchUp ? new PowerUps(this, { items: power, catchUp: !!catchUp }) : null;
+    this.me = this.cars.find((c) => c.human) || null; this.order = [...this.cars]; if (open) this.state = 'race'; this.power = power || catchUp ? new PowerUps(this, { items: power, catchUp: !!catchUp }) : null; this.stewards = open || power ? null : new Stewards(this);
   }
   startLights(hold) { if (this.state === 'grid') { this.state = 'lights'; this.lightT = 0; if (hold) this.hold = hold; } }
   // the AI drives a human's car: the cool-down lap after the flag, and test runs
@@ -176,11 +177,11 @@ export class Race {
       else if (go && !c.out) { if (c.visit) ctl = c.visit.auto(dt, this.unsafe(c)); else { ctl = this.t < c.ai.react ? idle : c.ai.drive(car); this.rescue(c, dt); if (c.finish != null) c.pace = 0.8; } }
       this.slipstream(c, dt); car.limiter = c.visit && car.inPit && car.loc.s > this.lane.limit[0] && car.loc.s < this.lane.limit[1] ? this.lane.vmax : false; car.update(dt, ctl);
       if (this.state === 'lights' && c.human && !c.jumped && Math.abs(car.loc.s - c.last) > 0.25) { c.jumped = true; c.penalty += 5; this.emit('jump', { c }); }
-      if (go) this.pits(c, dt);
+      if (go) this.pits(c, dt); if (go) this.stewards?.watch(c, dt);
     }
     for (let i = 0; i < this.cars.length; i++) for (let j = i + 1; j < this.cars.length; j++) { const a = this.cars[i], b = this.cars[j]; if (a.out || b.out || a.ghosted > 0 || b.ghosted > 0 || this.noContact || a.car.inPit !== b.car.inPit || a.visit?.stationary || b.visit?.stationary) continue; let v = 0; if (a.remote && b.remote) continue; if (a.remote || b.remote) v = a.remote ? touch(b.car, a.car, false) : touch(a.car, b.car, false); else { const ai = !a.human && !b.human; if (ai && (a.lost || b.lost)) continue; v = touch(a.car, b.car, true, ai); } if (v > 1) this.hitBetween(a, b, v); }
   }
-  hitBetween(a, b, v) { const k = a.i * 64 + b.i, was = (this.hits ||= new Map()).get(k); if (was && this.t - was.t < 0.5 && v < was.v * 1.5) return; this.hits.set(k, { t: this.t, v }); this.emit('contact', { a, b, v }); } // one bang per bump, not one per step
+  hitBetween(a, b, v) { const k = a.i * 64 + b.i, was = (this.hits ||= new Map()).get(k); if (was && this.t - was.t < 0.5 && v < was.v * 1.5) return; this.hits.set(k, { t: this.t, v }); this.emit('contact', { a, b, v }); this.stewards?.contact(a, b, v); } // one bang per bump, not one per step
   slipstream(c, dt) { // the hole in the air behind another car
     let t = 0; const N = this.T.length, other = (o) => { const x = o.prog - c.prog; return Math.abs(x - Math.round(x / N) * N) > 100; }; /* on the other road of a crossing */ if (!c.car.inPit && c.car.speed > 30) for (const o of this.cars) { if (o === c || o.out || o.car.inPit || (this.T.decks.length && other(o))) continue; const dx = o.car.x - c.car.x, dy = o.car.y - c.car.y; if (dx * dx + dy * dy > 4900) continue; const h = c.car.hd, f = dx * Math.cos(h) + dy * Math.sin(h), s = Math.abs(-dx * Math.sin(h) + dy * Math.cos(h)); if (f > 4 && f < 70) t = Math.max(t, (1 - f / 70) * clamp(1.5 - s / 1.8, 0, 1)); }
     c.car.tow += (Math.min(1, t * 1.3) - c.car.tow) * Math.min(1, dt * 12); c.behind = t > 0.2;

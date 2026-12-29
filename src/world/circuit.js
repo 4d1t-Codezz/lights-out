@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { joined, W, NOISE, GRAIN, noiseMap, canvasTexture, loadTexture, geometry, patch, makeFloodMask, flooded, toWall } from './util.js';
 import { DECK } from '../sim/track.js';
+import { outsideLane } from '../sim/pit.js';
 import { structures, onBridge, underBridge } from './structures.js';
 import { PLACE } from './places.js';
 import { heightUnit } from './land.js';
@@ -19,16 +20,22 @@ export function band(T, from, to, cols, names = []) {
   const n = pos.length / 3; return geometry(pos, idx, { uv: [uv, 2], ...Object.fromEntries(names.map((k, j) => [k, [ex[j], ex[j].length / n]])) });
 }
 
-function roadMesh(T, tex) {
+// For the points of a band along the road: how far each is outside the pit lane, so that kerbs, painted strips and the white line stop where the lane opens.
+function pitGap(C) {
+  const T = C.track, L = C.lane, near = new Array(T.n); for (let i = 0; i < L.n; i++) { if (L.dig[i] > 0.02) continue; const c = Math.round(L.ms[i] / T.step), q = ((c % T.n) + T.n) % T.n; if (Math.hypot(L.x[i] - T.x[q], L.y[i] - T.y[q]) > T.wl[q] + T.wr[q] + 14) continue; for (let u = -8; u <= 8; u++) { const k = (q + u + T.n) % T.n, m = (near[k] ||= [i, i]); m[0] = Math.min(m[0], i); m[1] = Math.max(m[1], i); } }
+  return (i, d) => { const m = near[i]; if (!m) return 9; const x = T.x[i] - T.ty[i] * d, y = T.y[i] + T.tx[i] * d; return Math.min(9, outsideLane(L, x, y, [Math.max(0, m[0] - 12), Math.min(L.n - 1, m[1] + 12)])); };
+}
+function roadMesh(C, tex) {
+  const T = C.track, gap = pitGap(C);
   const across = T.bow.some(Boolean) ? 6 : 2, wide = 2 * across + 1; // strips each side of the centre: more where a bank curves, so that cars stand on it
-  const g = band(T, 0, T.n, (i) => Array.from({ length: wide }, (_, q) => (1 - q / across) * (q < across ? T.wl : T.wr)[i]).map((d) => [d, 0, [d, T.wl[i], T.wr[i], T.line[i]]]), ['aRoad']);
+  const g = band(T, 0, T.n, (i) => Array.from({ length: wide }, (_, q) => (1 - q / across) * (q < across ? T.wl : T.wr)[i]).map((d) => [d, 0, [d, T.wl[i], T.wr[i], T.line[i]], gap(i, d)]), ['aRoad', 'aPit']);
   const s = new Float32Array(g.attributes.position.count); for (let k = 0; k < s.length; k++) s[k] = Math.floor(k / wide) * T.step; g.setAttribute('aS', new THREE.BufferAttribute(s, 1));
   const slow = new Float32Array(s.length); for (let k = 0; k < s.length; k++) { const i = Math.floor(k / wide) % T.n, a = T.speed[(i + T.n - 6) % T.n], b = T.speed[(i + 6) % T.n], c = (b * b - a * a) / (24 * T.step); slow[k] = c < 0 ? Math.min(1, -c / 30) : Math.min(0.75, (c / 11) * Math.max(0, 1 - T.speed[i] / 55)); } g.setAttribute('aSlow', new THREE.BufferAttribute(slow, 1)); // where tyres work hardest: braking zones and corner exits
   const mat = new THREE.MeshStandardMaterial({ map: tex.asphalt, normalMap: tex.asphaltN, normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.9 });
   patch(mat, 'road', {
     uniforms: { uGrain: { value: noiseMap() }, uPatched: { value: PLACE.patched ?? 0.12 }, uWild: { value: PLACE.wild ? 1 : 0 } }, // patched: the share of 40 m stretches with a repaired strip
-    vertHead: 'attribute vec4 aRoad; attribute float aS, aSlow; varying vec4 vRoad; varying float vS, vSlow, vMean; uniform sampler2D map;', vert: { begin_vertex: '@\nvRoad = aRoad; vS = aS; vSlow = aSlow; vMean = dot(textureLod(map, vec2(0.5), 11.0).rgb, vec3(0.333));' } /* vMean: how bright the scan is on the whole, the same everywhere, so it is looked up here and not at every pixel */,
-    fragHead: `varying vec4 vRoad; varying float vS, vSlow, vMean; uniform float uPatched, uWild; float gRub, gPaint, gDust, gNew, gStone; ${GRAIN}
+    vertHead: 'attribute vec4 aRoad; attribute float aS, aSlow, aPit; varying vec4 vRoad; varying float vS, vSlow, vMean, vPit; uniform sampler2D map;', vert: { begin_vertex: '@\nvRoad = aRoad; vPit = aPit; vS = aS; vSlow = aSlow; vMean = dot(textureLod(map, vec2(0.5), 11.0).rgb, vec3(0.333));' } /* vMean: how bright the scan is on the whole, the same everywhere, so it is looked up here and not at every pixel */,
+    fragHead: `varying vec4 vRoad; varying float vS, vSlow, vMean, vPit; uniform float uPatched, uWild; float gRub, gPaint, gDust, gNew, gStone; ${GRAIN}
       float box(float x, float a, float b, float s) { return smoothstep(a - s, a + s, x) * smoothstep(b + s, b - s, x); }`,
     frag: {
       map_fragment: `
@@ -37,7 +44,7 @@ function roadMesh(T, tex) {
         gStone = clamp(dot(scan * 0.6 + scan2 * 0.4, vec3(0.333)) / vMean, 0.35, 2.4);
         vec4 big = tNoise(vec2(vS * 0.021, d * 0.24)), mid = tNoise(vMapUv * 1.3), run = tNoise(vec2(vS * 0.045, d * 4.3)), fine = tNoise(vec2(vS, d) * 9.0); // cloudy tone, stains, streaks along the road, dirt
         // the paver lays strips of about 4 m side by side, each a slightly different mix, with a joint between them
-        float lane = (d + 40.0) / 3.9, strip = floor(lane), joint = (fract(lane + 0.5) - 0.5) * 3.9, tone = tNoise(vec2(strip * 17.3 + 0.5, floor(vS / 310.0) * 7.0 + 0.5)).r - 0.5;
+        float lane = (d + 40.0) / 3.9, strip = floor(lane), joint = (fract(lane + 0.5) - 0.5) * 3.9, side_ = floor(lane + 0.5), row_ = floor(vS / 310.0) * 7.0 + 0.5, tone = mix(textureLod(uGrain, vec2((side_ - 1.0) * 17.3 + 0.5, row_) / 23.0, 0.0).r, textureLod(uGrain, vec2(side_ * 17.3 + 0.5, row_) / 23.0, 0.0).r, smoothstep(-aa - 0.01, aa + 0.01, joint)) - 0.5; // looked up without the picture's smaller copies, which would tear the line between two strips
         // repairs: a strip or two dug out and laid again, darker and smoother, its edge sealed with tar
         float cell = floor(vS / 40.0); vec4 dice = texture2D(uGrain, (vec2(cell * 3.0 + 0.5, strip * 5.0 + 0.5)) / 256.0, -8.0); float at = fract(vS / 40.0) * 40.0, from = 1.5 + dice.g * 16.0, to = from + 5.0 + dice.b * 17.0, isNew = step(1.0 - uPatched, dice.r);
         gNew = isNew * box(at, from, to, as) * smoothstep(0.0, aa + 0.02, abs(joint)); float seal = isNew * box(at, from - 0.05, to + 0.05, as) * (1.0 - box(at, from + 0.03, to - 0.03, as)) + isNew * box(at, from, to, as) * box(abs(joint), 0.02, 0.055, 0.012 + 0.5 * aa);
@@ -45,11 +52,12 @@ function roadMesh(T, tex) {
         float pairs = 0.0; for (int i = 0; i < 3; i++) { float fi = float(i); vec4 t = tNoise(vec2(vS * 0.013 + fi * 37.3, fi * 23.1 + 0.5)); float sh = (t.r - 0.5) * 3.2, on = smoothstep(mix(0.5, 0.36, uWild), 0.72, t.g), w = 0.12 + 0.04 * fi; pairs += on * (smoothstep(w + aa, w - aa, abs(o - sh - 0.78)) + smoothstep(w + aa, w - aa, abs(o - sh + 0.78))); } // black pairs left by locked and spinning tyres
         float lines = min(1.0, pairs * mix(0.6, 0.95, uWild)) * max(0.6 * uWild, smoothstep(0.1, 0.5, vSlow)) * (0.5 + 0.6 * run.g);
         gDust = smoothstep(2.2, 5.0, abs(o)) * (0.45 + 0.9 * (big.b - 0.3)) + 0.8 * smoothstep(0.9, 0.1, e) * mid.g; gDust = clamp(gDust, 0.0, 1.0); // nobody sweeps the outside
-        float near_ = 1.0 - smoothstep(25.0, 60.0, length(vViewPosition)), crumb = tNoise(vec2(vS, d) * 34.0).b, off = abs(o) - 2.9; float marble = near_ * smoothstep(0.74, 0.86, crumb) * smoothstep(1.7, 0.0, abs(off - 0.6)) * smoothstep(0.35, 0.65, mid.b) * (0.4 + 0.6 * vSlow); // rolled-up rubber thrown clear of the line
+        float near_ = 1.0 - smoothstep(8.0, 26.0, length(vViewPosition)), crumb = tNoise(vec2(vS, d) * 34.0).b, off = abs(o) - 2.9; float marble = near_ * smoothstep(0.74, 0.86, crumb) * smoothstep(1.7, 0.0, abs(off - 0.6)) * smoothstep(0.35, 0.65, mid.b) * (0.4 + 0.6 * vSlow); // rolled-up rubber thrown clear of the line
         float alb = mix(0.098, 0.082, uWild) * mix(1.0, gStone, mix(0.72, 0.42, uWild)) * (0.80 + 0.26 * big.r + 0.16 * mid.r) * (1.0 + 0.22 * tone);
-        alb *= 1.0 - mix(0.32, 0.2, uWild) * gNew; alb *= 1.0 - 0.6 * seal; alb *= 1.0 - 0.13 * smoothstep(0.035 + aa, 0.02, abs(joint)); alb *= 1.0 - mix(0.66, 0.74, uWild) * gRub; alb *= 1.0 - 0.62 * lines; alb *= 1.0 - 0.75 * marble;
+        alb *= 1.0 - mix(0.32, 0.2, uWild) * gNew; alb *= 1.0 - 0.6 * seal; alb *= 1.0 - 0.13 * smoothstep(0.035 + aa, 0.02, abs(joint)); alb *= 1.0 - mix(0.66, 0.74, uWild) * gRub; alb *= 1.0 - 0.62 * lines; alb *= 1.0 - 0.34 * marble;
         vec3 col = alb * mix(vec3(1.0, 0.992, 0.975), mix(vec3(1.30, 1.21, 1.06), vec3(1.22, 1.18, 1.10), uWild), gDust * (0.7 + 0.6 * fine.r));
         gPaint = smoothstep(0.02 - aa, 0.02 + aa, e) * smoothstep(0.17 + aa, 0.17 - aa, e) * (0.62 + 0.38 * smoothstep(0.25, 0.5, mid.a + 0.5 * run.b)) * (1.0 - 0.55 * gRub); // the white edge line, worn, and blackened where cars cross it
+        gPaint *= mix(smoothstep(-0.5 * as, 0.5 * as, abs(fract(vS / 3.0) - 0.5) * 3.0 - 0.75), 1.0, smoothstep(-0.05, 0.1, vPit)); // dashed across the mouth of the pit lane
         col = mix(col, vec3(0.60) * (0.72 + 0.28 * gStone), gPaint); diffuseColor.rgb = col;`,
       roughnessmap_fragment: 'float roughnessFactor = clamp(roughness - 0.30 * gRub - 0.10 * gNew - 0.22 * gPaint + 0.06 * gDust + 0.10 * (1.0 - gStone), 0.42, 1.0);', // polished rubber shines against a low sun, dust doesn't
       lights_physical_fragment: '@\nfloat gloss = mix(mix(0.3, 0.6, gRub), 1.0, uWet); material.specularF90 *= gloss * gloss; material.specularColorBlended *= gloss;', // seen flat against the sun, the holes between the stones swallow the glare a smooth surface would give; water fills them
@@ -61,22 +69,23 @@ function roadMesh(T, tex) {
 
 // Everything between the white line and the run-off: kerbs where the photo shows them, painted edge strip elsewhere.
 function edgeMesh(C, side) {
-  const T = C.track, paint = C.scenery.paint;
+  const T = C.track, paint = C.scenery.paint, gap = pitGap(C);
   const w = side > 0 ? T.wl : T.wr, k = side > 0 ? T.kerbL : T.kerbR, V = paint.vergeWidth;
   const turf = new Uint8Array(T.n); for (const [q, from, to] of paint.turf || []) if (q === side) for (let i = 0; i < T.n; i++) if (((i * T.step - from) % T.length + T.length) % T.length <= to - from) turf[i] = 1;
   const over = (i) => onBridge(C, i * T.step), strip = (i) => (over(i) || underBridge(C, i * T.step) ? Math.min(V, DECK.gap - 0.45) : V); // at a crossing the strip ends inside the bridge's walls
   const meet = (i, d) => { if (over(i)) return -0.03; const p = pt(T, i, d); return Math.max(-0.7, Math.min(0.7, C.groundZ(p[0], -p[2]) - p[1])) - 0.03; }; // the outer lip runs up or down to the ground
   const at = (i) => { // the kerb (nothing where there is none), then the painted or turf strip behind it. aEdge: metres from the line, strip width, 1 kerb / 0 paint / 2 turf
     const kw = k[i] > 0.5 ? k[i] : 0, a = w[i], h = kw ? 0.055 : 0.012, end = Math.max(strip(i), kw + 0.12), z = turf[i] ? 2 : 0, K = kw ? 1 : z; // no kerb: no sliver of its colours either
-    const c = [[a, 0.002, [0, kw || end, K]], [a + kw * 0.25, kw ? h * 0.5 : 0.004, [kw * 0.25, kw || end, K]], [a + kw, kw ? h : 0.005, [kw, kw || end, K]], [a + kw, kw ? h : 0.005, [kw, end, z]], [a + kw + 0.1, 0.012, [kw + 0.1, end, z]], [a + end, 0.01, [end, end, z]], [a + end + 0.45, meet(i, side * (a + end + 0.45)), [end + 0.1, end, z]]].map(([d, l, v]) => [side * d, l, v]); return side > 0 ? c.reverse() : c;
+    const c = [[a, 0.002, [0, kw || end, K]], [a + kw * 0.25, kw ? h * 0.5 : 0.004, [kw * 0.25, kw || end, K]], [a + kw, kw ? h : 0.005, [kw, kw || end, K]], [a + kw, kw ? h : 0.005, [kw, end, z]], [a + kw + 0.1, 0.012, [kw + 0.1, end, z]], [a + end, 0.01, [end, end, z]], [a + end + 0.45, meet(i, side * (a + end + 0.45)), [end + 0.1, end, z]]].map(([d, l, v]) => [side * d, l, v, gap(i, side * d)]); return side > 0 ? c.reverse() : c;
   };
-  const g = band(T, 0, T.n, at, ['aEdge']), s = new Float32Array(g.attributes.position.count); for (let q = 0; q < s.length; q++) s[q] = Math.floor(q / 7) * T.step; g.setAttribute('aS', new THREE.BufferAttribute(s, 1));
+  const g = band(T, 0, T.n, at, ['aEdge', 'aPit']), s = new Float32Array(g.attributes.position.count); for (let q = 0; q < s.length; q++) s[q] = Math.floor(q / 7) * T.step; g.setAttribute('aS', new THREE.BufferAttribute(s, 1));
   const c = (h) => new THREE.Color(h), mat = new THREE.MeshStandardMaterial({ map: null, roughness: 0.62, side: THREE.DoubleSide });
   patch(mat, 'edge', {
     uniforms: { uK1: { value: c(paint.kerb[0]) }, uK2: { value: c(paint.kerb[1]) }, uK3: { value: c(paint.kerb[2] || paint.kerb[0]) }, uTurf: { value: c('#2f6b45') }, uV1: { value: c(paint.verge[0]) }, uV2: { value: c(paint.verge[1]) }, uBlock: { value: paint.block } },
-    vertHead: 'attribute vec3 aEdge; attribute float aS; varying vec3 vEdge; varying float vS; varying vec2 vP;', vert: { begin_vertex: '@\nvEdge = aEdge; vS = aS; vP = position.xz;' },
-    fragHead: `varying vec3 vEdge; varying float vS; varying vec2 vP; uniform vec3 uK1, uK2, uK3, uV1, uV2, uTurf; uniform float uBlock; float gRidge, gWear; ${NOISE}`,
+    vertHead: 'attribute vec3 aEdge; attribute float aS, aPit; varying vec3 vEdge; varying float vS, vPit; varying vec2 vP;', vert: { begin_vertex: '@\nvEdge = aEdge; vPit = aPit; vS = aS; vP = position.xz;' },
+    fragHead: `varying vec3 vEdge; varying float vS, vPit; varying vec2 vP; uniform vec3 uK1, uK2, uK3, uV1, uV2, uTurf; uniform float uBlock; float gRidge, gWear; ${NOISE}`,
     frag: { map_fragment: `
+      if (vPit < 0.0) discard;
       float aq = fwidth(vEdge.x) + 0.004, as = fwidth(vS) / uBlock, ph = fract(vS / (2.0 * uBlock)) * 2.0;
       float st = smoothstep(-as, as, ph - 0.0) * (1.0 - smoothstep(1.0 - as, 1.0 + as, ph)) + smoothstep(2.0 - as, 2.0 + as, ph); st = mix(st, 0.5, clamp(as * 1.2 - 0.3, 0.0, 1.0));
       vec3 kerb = mix(uK2, fract(vS / (4.0 * uBlock)) < 0.5 ? uK1 : uK3, st), verge = mix(uV1, uV2, smoothstep(vEdge.y - 0.2 - aq, vEdge.y - 0.2 + aq, vEdge.x));
@@ -110,7 +119,7 @@ function groundMeshes(C, tex) {
     frag: {
       map_fragment: `
         vec2 u = (vG - uBox.xy) / uBox.zw, uf = (vG - uFarBox.xy) / (2.0 * uFarBox.z) + 0.5; vec2 b = min(u, 1.0 - u); float near_ = smoothstep(0.0, 0.015, min(b.x, b.y * 1.9));
-        vec4 cl = texture2D(uCls, u); float rd = (cl.a - 0.502) * 15.94; if (${under ? `rd < 0.5 || rd > 7.0` : `near_ > 0.0 && rd < ${strip}`}) discard;
+        vec4 cl = texture2D(uCls, u); float rd = (cl.a - 0.502) * 15.94; if (${under ? `rd < -0.6 || rd > 7.0` : `near_ > 0.0 && rd < ${strip}`}) discard;
         ${isFar ? 'if (vG.x > uHole.x && vG.y > uHole.y && vG.x < uHole.z && vG.y < uHole.w) discard;' : 'if (near_ > 0.0 && texture2D(uWater, u).r > 0.5) discard;'}
         float edge = max(abs(uf.x - 0.5), abs(uf.y - 0.5)); vec3 fp = mix(texture2D(uFar, uf).rgb, ${C.land ? 'texture2D(uHills, (vG - uHillsBox.xy) / (2.0 * uHillsBox.z) + 0.5).rgb' : 'vec3(0.06, 0.075, 0.08)'}, smoothstep(0.44, 0.5, edge));
         vec3 photo = mix(fp, texture2D(uSat, u).rgb, near_); gSea = smoothstep(0.02, 0.006, photo.r) * step(photo.r * 1.4, photo.g) * (1.0 - near_) * ${PLACE.woodFloor ? '0.0' : '1.0'}; // dark green far away is sea, except where the hills are wooded
@@ -187,7 +196,7 @@ function floodlights(C, lines) {
 export function buildCircuit(C, base) {
   const T = C.track, g = new THREE.Group(), t = (f, srgb) => loadTexture(`${base}tex/${f}`, { srgb });
   const tex = { asphalt: t('asphalt_track_diff.webp', true), asphaltN: t('asphalt_track_nor.webp'), grass: t('aerial_grass_rock_diff_1k.jpg', true), gravel: t('sandy_gravel_02_diff_1k.jpg', true) };
-  const lines = outlines(C), lamps = floodlights(C, lines), flood = makeFloodMask(T, lamps.spots), road = roadMesh(T, tex), eL = edgeMesh(C, 1), eR = edgeMesh(C, -1), ground = groundMeshes(C, tex), walls = barriers(C, lines), gan = gantries(C), marks = paintMarks(T), boards = markerBoards(C);
+  const lines = outlines(C), lamps = floodlights(C, lines), flood = makeFloodMask(T, lamps.spots), road = roadMesh(C, tex), eL = edgeMesh(C, 1), eR = edgeMesh(C, -1), ground = groundMeshes(C, tex), walls = barriers(C, lines), gan = gantries(C), marks = paintMarks(T), boards = markerBoards(C);
   wettable(road.material, 'road', '1.0', 'gRub', 'uGrain'); for (const m of [eL.material, eR.material]) wettable(m, 'edge'); for (const m of ground.mats) wettable(m, 'ground', '(1.0 - clamp(cl.r + cl.g, 0.0, 1.0)) * near_', '0.0', 'uGrain');
   for (const m of [road.material, eL.material, eR.material, ...walls.mats, ...marks.mats, ...gan.mats]) flooded(m, flood, 0.35); for (const m of ground.mats) flooded(m, flood, 0.1);
   g.add(ground.group, road, eL, eR, marks.group, walls.group, gan.group, boards.group, lamps.group, structures(C, flood));

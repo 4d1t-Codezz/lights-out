@@ -27,7 +27,7 @@ import { PowerUpView } from './world/powerups.js';
 import { ITEMS } from './sim/powerups.js';
 import { Car } from './sim/car.js';
 import { CAR, COMPOUNDS, tyresFor } from './sim/params.js';
-import { wetPace } from './sim/profile.js'; import { Race, gridSpot, LATE, fieldSkill, levelTime, levelOf, SLOWEST } from './sim/race.js';
+import { wetPace } from './sim/profile.js'; import { Race, gridSpot, LATE, fieldSkill, levelTime, levelOf, SLOWEST } from './sim/race.js'; import { WARNINGS } from './sim/stewards.js';
 import { STOP } from './sim/pit.js';
 import { Input } from './game/input.js';
 import { Cameras, CAMERAS, inCar } from './game/cameras.js';
@@ -301,6 +301,8 @@ function heard(e) { // what the race just told us
   const R = ses.race, c = e.c, my = c && c === R.me;
   if (e.type === 'light') { if (e.n) { hud.lights(e.n); sound.beep(440, 0.16, 0.14); } }
   else if (e.type === 'go') { hud.lights(0); sound.beep(880, 0.4, 0.12); ses.goT = 1.2; laps.standing(me().car); }
+  else if (e.type === 'penalty') { if (my) { sound.warn(); hud.note(`${e.secs} second penalty for ${e.why}`, 4); } else if (e.why.startsWith('hitting')) hud.note(`${c.name}: ${e.secs} second penalty for ${e.why === `hitting ${R.me?.name}` ? 'hitting you' : e.why}`, 3); }
+  else if (e.type === 'limits' && my) { sound.warn(); hud.note(`Track limits: warning ${e.n} of ${WARNINGS}`, 3); }
   else if (e.type === 'jump' && my) hud.note('Jump start: 5 seconds added', 4); else if (e.type === 'speeding' && my) hud.note('Speeding in the pit lane: 5 seconds added', 4);
   else if (e.type === 'pitin' && my) { hud.note('Pit lane: 80 km/h', 2.5); c.wantPit = false; } else if (e.type === 'fitted' && my) sound.clank(0, 0.5); else if (e.type === 'pitgo' && my) { const best = +(localStorage.getItem('lo-stop') || 99), t = +e.time.toFixed(2); if (t < best) localStorage.setItem('lo-stop', t); hud.note(`Stop: ${t.toFixed(1)} seconds${best < 99 && t < best ? ', your fastest yet' : ''}`, 3); sound.clank(); laps.valid = false; }
   else if (e.type === 'got') { if (my) sound.chime(); }

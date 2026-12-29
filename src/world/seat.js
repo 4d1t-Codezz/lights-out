@@ -28,6 +28,13 @@ export function seated(shader, name) {
         clearcoatNormal = normalize(mix(clearcoatNormal, lean, gDrop * 0.62));
       #endif
     } }`);
+  if (!seatKey(name)) put('color_fragment', `if (uSeat > 0.0) { float near_ = length(vViewPosition); if (near_ < 2.4) {
+      vec4 h = sHash(floor(vSeat / 0.011) + 5.0), h2 = sHash(floor(vSeat / 0.0045) + 9.0); vec3 q = fract(vSeat / 0.011) - 0.5 - (h.xyz - 0.5) * 0.5, q2 = fract(vSeat / 0.0045) - 0.5 - (h2.xyz - 0.5) * 0.4; // specks of rubber, thrown up by the cars in front
+      float fade = 1.0 - smoothstep(1.0, 2.4, near_), speck = step(0.93, h.w) * smoothstep(0.13, 0.05, length(q * vec3(0.45, 1.0, 1.0))) + 0.8 * step(0.93, h2.w) * smoothstep(0.24, 0.12, length(q2));
+      float cloud = 0.5 + 0.17 * (sin(vSeat.x * 17.0 + 2.0 * sin(vSeat.z * 9.0)) + sin(vSeat.y * 31.0 + vSeat.x * 7.0 + 1.3) + sin(vSeat.z * 23.0 - vSeat.x * 11.0 + 3.0 * sin(vSeat.y * 13.0))), streak = 0.5 + 0.5 * sin(vSeat.z * 260.0 + vSeat.y * 210.0 + 2.5 * sin(vSeat.x * 3.0)); // a film of dust, wiped unevenly, and faint streaks along the airflow
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.145, 0.125), uSeat * fade * (0.05 + 0.13 * smoothstep(0.35, 0.85, cloud) + 0.035 * streak * cloud)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02), uSeat * fade * 0.8 * clamp(speck, 0.0, 1.0));
+      diffuseColor.rgb *= 1.0 - uSeat * 0.62 * (1.0 - smoothstep(0.3, 1.15, near_)); // the driver, the halo and the sides of the cockpit take the light from what is close by
+    } }`);
   if (lit) put('emissivemap_fragment', SHIFT.test(name)
     ? `if (uSeat > 0.0) { float at_ = clamp((vSeat.z + 0.075) / 0.15, 0.0, 0.999), on_ = step(at_, uRev); vec3 lamp = at_ < 0.34 ? vec3(0.01, 0.8, 0.06) : at_ < 0.67 ? vec3(1.0, 0.045, 0.02) : vec3(0.12, 0.22, 1.0); totalEmissiveRadiance += uSeat * uGlow * 1.5 * on_ * lamp; }`
     : `if (uSeat > 0.0) { float hi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), lo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)), pure = (hi - lo) / max(hi, 1e-3); /* the rings and buttons are lit from inside: whatever is brightly coloured glows */

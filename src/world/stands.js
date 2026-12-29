@@ -23,18 +23,27 @@ export function tier(K, F, people, { s, o, h, rows, deep = 1, rise = 0.53, gap =
 export function rail(K, F, s, o, h, glass = true) { K.pipe('steel', F.at(s[0], o, h + 1.08), F.at(s[1], o, h + 1.08), 0.035); for (let a = s[0]; a <= s[1] + 0.01; a += 2.4) K.pipe('steel', F.at(a, o, h), F.at(a, o, h + 1.08), 0.03, 5); if (glass) K.face('pane', [F.at(s[1], o, h + 0.08), F.at(s[0], o, h + 0.08), F.at(s[0], o, h + 1), F.at(s[1], o, h + 1)]); }
 export const lamps = (K, F, pts) => { for (const [s, o, h, w = 0.35] of pts) K.box('lamp', F, [s - w, s + w], [o - w, o + w], [h - 0.06, h]); };
 
+const STEP_DOWN = 0.9; // m of slope under one level stand
 const PRINT_ROWS = 8; // on the sheet of banner prints
 export function banner(cloths, at, s0, s1, lo, hi, row, flip = false) { // a printed sheet tied at its corners: it sags along the top, bellies out and no two hang the same
   const N = 8, sag = 0.05 + 0.14 * r(), belly = 0.08 + 0.25 * r(), slip = r() < 0.12 ? 0.4 + 0.5 * r() : 0, u0 = r() * 0.4, fade = 0.62 + 0.38 * r(), b = cloths.p.length / 3; // slip: one corner has come loose
   for (let q = 0; q <= 3; q++) for (let k = 0; k <= N; k++) { const f = k / N, v = q / 3, arch = 4 * f * (1 - f), w = at(s0 + (s1 - s0) * f, belly * arch * (1 - 0.6 * v) + 0.03 * Math.sin(f * 21 + q), lo + (hi - lo) * v - sag * arch * v - slip * f ** 6 * v); cloths.p.push(w.x, w.y, w.z); cloths.u.push(u0 + ((s1 - s0) / 16) * (flip ? 1 - f : f), 1 - (row + 1 - v * 0.98 - 0.01) / PRINT_ROWS); cloths.c.push(fade, fade, fade); if (k && q) { const d = b + q * (N + 1) + k, a = d - N - 1; cloths.i.push(a - 1, d - 1, a, a, d - 1, d); } }
 }
+/** The front of a stand, moved back as a whole if the map has it on or too near the barrier. */
+const CLEAR = 1.8;
+export function clearFront(C, front) {
+  const T = C.track, o = {}; let need = 0, n = [0, 0]; for (let i = 0; i + 3 < front.length; i += 2) { const dx = front[i + 2] - front[i], dy = front[i + 3] - front[i + 1], l = Math.hypot(dx, dy) || 1, m = Math.ceil(l / 4); for (let q = 0; q <= m; q++) { const x = front[i] + (dx * q) / m, y = front[i + 1] + (dy * q) / m, s = T.nearest(x, y); if (Math.hypot(x - T.x[s], y - T.y[s]) > 60) continue; T.wall(x, y, o); need = Math.max(need, CLEAR + o.d); } n = [n[0] + dy, n[1] - dx]; }
+  const l = Math.hypot(...n); if (need <= 0 || !l) return front; const by = Math.min(need, 9) / l; return front.map((v, k) => v + n[k % 2] * by);
+}
 /** A temporary stand of steel tubes, from a style such as those in STANDS (cota.js). */
 export function bleachers(C, K, st, style, blocks, cloths, flags) {
-  const P = seatLine(st.front, st.depth + 5), ROW = 0.82, L = P[P.length - 1].s, z0 = Math.max(...P.map((p) => C.groundZ(p.x, p.y))) - 0.05; for (const p of P) p.z0 = z0;
+  const P = seatLine(clearFront(C, st.front), st.depth + 5), ROW = 0.82, L = P[P.length - 1].s; let z0 = 0;
   const put = (s, o, h) => { const p = along(P, Math.max(0, Math.min(L, s))); return V(p.x + p.nx * o, z0 + h, -(p.y + p.ny * o)); }, low = (s, o) => { const p = along(P, Math.max(0, Math.min(L, s))); return C.groundZ(p.x + p.nx * o, p.y + p.ny * o) - z0; }, faceOf = (s) => { const p = along(P, s); return Math.atan2(-p.nx, p.ny); };
   const steel = () => { const v = 0.72 + 0.4 * r(); return r() < 0.09 ? [v * 0.95, v * 0.7, v * 0.52] : [v, v, v * 1.01]; }, tube = (a, b, w) => { const [x, y, z] = steel(); K.pipe('steel', a, b, w, 4, new THREE.Color(x, y, z)); }, base = new THREE.Color(style.tint), worn = (k = 0.16) => base.clone().multiplyScalar(1 - k + 1.6 * k * r()).lerp(new THREE.Color('#9b978c'), 0.22 * r()); // rust here and there, sun-bleached paint
-  let from = 0; style.blocks.forEach(([share, want, back, full], n) => {
-    const s0 = from + (n ? 1.1 : 0), s1 = (from += share * L) - (n < style.blocks.length - 1 ? 1.1 : 0), rows = Math.max(3, Math.min(want, Math.floor((st.depth - back - (style.name === 'Lawn' ? 0 : 1)) / ROW))), D = rows * ROW, at = (s, o, h) => put(s, o + back, h), B = style.base, top = B + rows * style.rise, folk = Array.from({ length: Math.max(1, Math.round((s1 - s0) / 22)) }, () => []), parts = Math.max(1, Math.round((s1 - s0) / 7.3)), w = (s1 - s0) / parts;
+  // on a slope the builders split a stand into shorter ones, each level in itself and a step lower than the last, so that none stands on stilts
+  const height = (s) => { const p = along(P, Math.max(0, Math.min(L, s))); return C.groundZ(p.x, p.y); }, pieces = []; { let a = 0; for (const [share, ...rest] of style.blocks) { const l = share * L; let lo = 1e9, hi = -1e9; for (let s = a; s <= a + l; s += 4) { const z = height(s); lo = Math.min(lo, z); hi = Math.max(hi, z); } const m = Math.max(1, Math.min(Math.floor(l / 12), Math.ceil((hi - lo) / STEP_DOWN))); for (let q = 0; q < m; q++) pieces.push([share / m, ...rest, q ? 0.25 : 1.1, q < m - 1 ? 0.25 : 1.1]); a += l; } }
+  let from = 0; pieces.forEach(([share, want, back, full, before, after], n) => {
+    const s0 = from + (n ? before : 0), s1 = (from += share * L) - (n < pieces.length - 1 ? after : 0); z0 = -1e9; for (let s = s0; s <= s1 + 1; s += 3) z0 = Math.max(z0, height(Math.min(s, s1))); z0 -= 0.05; const rows = Math.max(3, Math.min(want, Math.floor((st.depth - back - (style.name === 'Lawn' ? 0 : 1)) / ROW))), D = rows * ROW, at = (s, o, h) => put(s, o + back, h), B = style.base, top = B + rows * style.rise, folk = Array.from({ length: Math.max(1, Math.round((s1 - s0) / 22)) }, () => []), parts = Math.max(1, Math.round((s1 - s0) / 7.3)), w = (s1 - s0) / parts;
     for (let q = 0; q < parts; q++) {
       const a = s0 + q * w + 0.6, b = s0 + (q + 1) * w - 0.6, F = { at: (t, o, h) => at(a + (b - a) * t, o, h) }, W = { at: (t, o, h) => at(a - 0.6 + w * t, o, h) }, busy = full * (0.66 + 0.4 * r()), hole = r() < 0.35 ? [r() * rows, a + r() * (b - a), 1.5 + 2.5 * r()] : null; // some sections sold badly, and here and there a group hasn't come back from lunch
       for (let k = 0; k < rows; k++) {
@@ -66,7 +75,15 @@ export function bleachers(C, K, st, style, blocks, cloths, flags) {
 }
 
 /** The front of a mapped stand as a straight wall. The map walks it with the track on its left, so outward is away from the track. */
-export const straight = (C, front) => { const n = front.length, a = [front[0], front[1]], b = [front[n - 2], front[n - 1]], F = frame(a, b, 0); let z = -1e9, low = 1e9; for (let s = 0; s <= F.l; s += 6) { const h = C.groundZ(...F.ground(s, 0)); z = Math.max(z, h); low = Math.min(low, h, C.groundZ(...F.ground(s, 26))); } return { F: frame(a, b, z), low: low - z - 1 }; };
+export const straight = (C, line) => { const front = clearFront(C, line), n = front.length, a = [front[0], front[1]], b = [front[n - 2], front[n - 1]], F = frame(a, b, 0); let z = -1e9, low = 1e9; for (let s = 0; s <= F.l; s += 6) { const h = C.groundZ(...F.ground(s, 0)); z = Math.max(z, h); low = Math.min(low, h, C.groundZ(...F.ground(s, 26))); } return { F: frame(a, b, z), low: low - z - 1 }; };
+
+// The end of a stand, outside its last seats so that no step pokes through: concrete up to the seats, a windbreak of light metal sheets on posts above them, a rail along the slope and a door at the bottom.
+function endWall(C, K, F, q, last, { D, top, H, low, base }) {
+  const P = (o, h) => F.at(q, o, h), out = last ? 1 : -1, on = (o, h, by) => F.at(q + out * by, o, h), turned = (list) => (last ? list : list.reverse()), slope = (o) => base + 0.35 + ((top - 0.25 - base) * Math.max(0, o - 0.6)) / (D - 0.6), lid = (o) => (o < D * 0.55 ? slope(o) + 0.3 + ((top - 0.2 - slope(D * 0.55) - 0.3) * (o - 0.6)) / (D * 0.55 - 0.6) : top - 0.2 + ((H - 1.2 - top) * (o - D * 0.55)) / (D * 0.45 + 2.5));
+  K.face('concrete', turned([P(0, low), P(D + 2.5, low), P(D + 2.5, top + 0.1), P(D, top + 0.1), P(0.6, base + 0.35), P(0, base + 0.35)])); K.face('ribbed', turned([P(0.6, base + 0.35), P(D, top + 0.1), P(D + 2.5, top + 0.1), P(D + 2.5, H - 1.4), P(D * 0.55, top - 0.2), P(0.6, base + 0.65)]), '#c3c8ca');
+  const n = Math.max(3, Math.round(D / 2.6)); for (let k = 1; k <= n; k++) { const o = 0.6 + ((D - 0.6) * k) / n; K.pipe('paint', on(o, slope(o) - 0.3, 0.05), on(o, lid(o), 0.05), 0.045, 5, '#d5d9da'); } K.pipe('paint', on(0.6, base + 0.35, 0.06), on(D, top + 0.1, 0.06), 0.05, 5, '#d5d9da'); K.pipe('paint', on(0.6, base + 0.65, 0.05), on(D * 0.55, top - 0.2, 0.05), 0.05, 5, '#d5d9da');
+  const o = D * 0.72, z = Math.max(low, C.groundZ(...F.ground(q, o + 0.6))); if (slope(o) - z > 2.7) { K.face('paint', turned([on(o, z, 0.03), on(o + 1.2, z, 0.03), on(o + 1.2, z + 2.15, 0.03), on(o, z + 2.15, 0.03)]), '#4b5a63'); K.pipe('lamp', on(o + 0.3, z + 2.4, 0.08), on(o + 0.9, z + 2.4, 0.08), 0.04, 4); }
+}
 
 /** A permanent stand under a roof on steel trusses. */
 export function covered(C, site, st, o) {
@@ -74,7 +91,7 @@ export function covered(C, site, st, o) {
   for (let s = 0; s < l - 1; s += l / Math.round(l / 20)) { const folk = []; tier(K, F, folk, { s: [s + 0.05, s + l / Math.round(l / 20)], o: 0.6, h: o.base, rows: o.rows, deep, rise: o.rise, gap: w, full: o.full, seat: o.seat }); site.blocks.push(folk); }
   K.box('concrete', F, [0, l], [-0.05, 0.6], [low, o.base + 0.1]); rail(K, F, [0, l], 0.1, o.base + 0.1, false); K.box('concrete', F, [0, l], [D, D + 2.4], [top - 0.3, top]);
   for (let s = 0.6, k = o.print; s < l - 4; s += w * 2, k += 5) banner(site.cloths, (u, q, h) => F.at(u, -0.12 - q * 0.3, h), s, Math.min(l - 0.4, s + w * 2 - 0.5), o.base - 1.5, o.base - 0.05, k % 8, true);
-  K.box('ribbed', F, [0, l], [D + 2.4, D + 2.6], [low, H - 1.2], (o.clad || '#767e86'), 'tb'); for (const s of [0, l]) { const q = s ? s - 0.12 : 0.12; K.face('ribbed', [F.at(q, 0, low), F.at(q, D + 2.5, low), F.at(q, D + 2.5, H - 1.4), F.at(q, D * 0.55, top - 0.2), F.at(q, 0, o.base + 0.4)], '#6f757a'); }
+  K.box('ribbed', F, [0, l], [D + 2.4, D + 2.6], [low, H - 1.2], (o.clad || '#767e86'), 'tb'); for (const s of [0, l]) endWall(C, K, F, s ? s + 0.07 : -0.07, s > 0, { D, top, H, low, base: o.base });
   if (o.boxes) { // glass boxes along the back, under the roof
     K.box('concrete', F, [0, l], [D - 0.6, D + 2.4], [top + 2.7, top + 3.05]); K.box('glass', F, [0.4, l - 0.4], [D - 0.2, D - 0.05], [top + 3.05, H - 1.3]); K.box('glass', F, [0.4, l - 0.4], [D + 0.9, D + 1], [top, top + 2.7]); for (let s = 0; s <= l; s += w / 3) K.pipe('paint', F.at(s, D - 0.24, top), F.at(s, D - 0.24, H - 1.2), 0.06, 4, '#d9dcde'); }
   // steel: a column and a cantilevered truss at every bay, the roof laid on top, falling towards the back

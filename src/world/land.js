@@ -16,6 +16,21 @@ export function nearLand({ terrain: t, farZ }, h, far) {
     return ((h[k] * (1 - p) + h[k + 1] * p) * (1 - q) + (h[k + t.w] * (1 - p) + h[k + t.w + 1] * p) * q) * unit;
   };
 }
+// Between the road and its barriers the ground is graded: it leaves the road's edge at no more than GRADE and carries none of the lumps a height map 4 m apart leaves there. Beyond the barriers that fades out.
+const GRADE = 0.1, BEYOND = 14;
+export function gradeVerges(T, t, h) {
+  const unit = heightUnit(t), R = 44, road = new Map(), o = {}, q = {};
+  for (let i = 0; i < T.n; i++) { const s = i * T.step; if (T.onDeck(s) || T.inTunnel(s, 12)) continue; for (let b = Math.ceil((T.y[i] - R - t.y0) / t.g); b <= (T.y[i] + R - t.y0) / t.g; b++) for (let a = Math.ceil((T.x[i] - R - t.x0) / t.g); a <= (T.x[i] + R - t.x0) / t.g; a++) { if (a < 1 || b < 1 || a >= t.w - 1 || b >= t.h - 1) continue; const k = b * t.w + a, r = Math.hypot(t.x0 + a * t.g - T.x[i], t.y0 + b * t.g - T.y[i]), low = r < Math.max(T.wl[i], T.wr[i]) + 1.5 * t.g ? T.z[i] : 1e9; let m = road.get(k); if (!m) road.set(k, (m = { r, i, low })); else if (r < m.r) { m.r = r; m.i = i; } m.low = Math.min(m.low, low); } }
+  const cells = []; for (const [k, m] of road) {
+    const x = t.x0 + (k % t.w) * t.g, y = t.y0 + Math.floor(k / t.w) * t.g; T.locate(x, y, m.i, q); const out = Math.max(q.d - q.wl, -q.d - q.wr); T.wall(x, y, o); if (o.d < -BEYOND) continue;
+    if (m.low < T.z[q.i] - 2.5) { const z = h[k] * unit; cells.push({ k, out: 0, wall: 0, was: z, z: Math.min(z, m.low - 0.1) }); continue; } // a second road close by and much lower, as below Monaco's hairpin: the wall between them holds the height, not a slope that would poke through it
+    if (out < 1.5) { const top = T.heightAt(q.i, Math.max(-q.wr, Math.min(q.wl, q.d))) - 0.1, z = h[k] * unit; if (z > top) cells.push({ k, out, wall: o.d, was: z, z: top }); continue; } // under the road and at its edge the ground only has to stay below it
+    const edge = T.heightAt(q.i, q.d > 0 ? q.wl : -q.wr), z = h[k] * unit; cells.push({ k, out, wall: o.d, was: z, z: Math.max(edge - 0.1 - GRADE * out, Math.min(edge + 0.02 + GRADE * out, z)) });
+  }
+  const now = new Map(cells.map((c) => [c.k, c])), at = (k) => now.get(k)?.z ?? h[k] * unit;
+  for (let pass = 0; pass < 6; pass++) { const next = cells.map((c) => (c.wall > -5 && c.out > 3 ? 0.4 * c.z + 0.15 * (at(c.k - 1) + at(c.k + 1) + at(c.k - t.w) + at(c.k + t.w)) : c.z)); cells.forEach((c, i) => { c.z = next[i]; }); }
+  for (const c of cells) { const f = Math.min(1, Math.max(0, (c.wall + BEYOND) / (BEYOND - 3))); h[c.k] = Math.round((c.was + (c.z - c.was) * f) / unit); }
+}
 // A pit lane is never as steep as the ground on the map can be (scripts/track/9_pit.mjs), so where the two differ the ground is brought to the lane, fading out over 8 m beside it.
 export function levelLane(C, t) {
   const L = C.lane, h = C.heights, unit = heightUnit(t), FADE = 8, move = new Map();

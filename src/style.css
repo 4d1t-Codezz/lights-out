@@ -37,6 +37,7 @@ html:not(.glass) [data-glass] { background: var(--solid); }
 #tower li { display: grid; grid-template-columns: 4px 42px 1fr 16px; gap: 8px; padding: 0 9px 0 6px; border-radius: 10.5px; }
 #tower i { border-radius: 2px; margin: 4.5px 0; } #tower b { font-weight: 600; } #tower span { text-align: right; color: var(--dim); } #tower em { font-style: normal; font-weight: 700; text-align: center; } #tower em, #compound { filter: brightness(1.45); }
 #tower .me { background: var(--pick); } #tower .me span { color: #fff; } #tower .me em { margin: 2px 0; line-height: 17px; border-radius: 5px; background: rgba(0, 0, 0, .6); }
+#tower mark { margin-right: 6px; padding: 1px 4px; border-radius: 5px; background: var(--red); color: #fff; font-weight: 600; font-size: 11px; }
 #tower .out { opacity: .4; } #tower .drop:not(.me) b { color: #ff8a8c; } #tower .cut { box-shadow: 0 -1px 0 var(--red); }
 
 #map { right: 24px; top: 22px; width: 164px; height: 238px; padding: 18px; border-radius: 30px; }
