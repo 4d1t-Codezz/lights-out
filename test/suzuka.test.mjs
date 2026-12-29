@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
-import { BANKS, MAIN, TENTS, WHEEL } from '../src/world/suzuka.js';
+import { BANKS, LAKE, MAIN, TENTS, WHEEL } from '../src/world/suzuka.js';
 import { inside } from '../src/world/stands.js';
 import { seatLine } from '../src/world/seating.js';
 
@@ -32,4 +32,9 @@ test('no tree grows through a building or a stand, or in the pit lane', () => {
 });
 test('woods line a good part of the lap', () => {
   let beside = 0, n = 0; for (let i = 0; i < T.n; i += 50, n++) if (trees.some(([x, y]) => Math.hypot(x - T.x[i], y - T.y[i]) < 70)) beside++; assert.ok(beside / n > 0.5, `trees within 70 m along ${((100 * beside) / n).toFixed(0)} % of the lap`);
+});
+
+test('the lake by Spoon is water: no road and no tree in it', () => {
+  for (const [x, y] of trees) assert.ok(!inside(LAKE, x, y), `a tree at ${x}, ${y} stands in the lake`);
+  for (let i = 0; i < T.n; i += 4) assert.ok(!inside(LAKE, T.x[i], T.y[i]), `the road runs through the lake at ${T.x[i]}, ${T.y[i]}`);
 });

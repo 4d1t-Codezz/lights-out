@@ -43,3 +43,11 @@ test('buildings added to the map and the stands do not stand inside one another'
   const plain = added.filter((a) => !a.over); for (const st of STANDS) for (const [x, y] of ground(st)) for (const a of added) assert.ok(!inside(a.P, x, y), `${st.style.name} stands in ${a.name}`);
   for (const a of plain) for (const b of rings) if (b.k !== 'roof' && b.k !== 'carport') for (const [x, y] of walls(b.P)) assert.ok(!inside(a.P, x, y), `${a.name} runs into ${b.name || 'a building'} at ${x.toFixed(0)}, ${y.toFixed(0)}`);
 });
+
+test('the planted bank inside the hairpin stops a car from both roads, and leaves the racing line free', () => {
+  const T = loadTrack('monaco'), o = {}, beside = (s, d) => { const c = T.posAt(s); T.wall(c.x - Math.sin(c.hd) * d(c.i), c.y + Math.cos(c.hd) * d(c.i), o); return o.d; };
+  for (let s = 1268; s <= 1338; s += 5) assert.ok(beside(s, (i) => T.wl[i] + 1.5) < 0, `open ground beside the lower road at ${s} m`);
+  for (let s = 1180; s <= 1240; s += 5) assert.ok(beside(s, (i) => T.wl[i] + 2.5) < 0, `open ground beside the upper road at ${s} m`);
+  for (let s = 1340; s <= 1352; s += 2) assert.ok(beside(s, (i) => T.wl[i] + 4) < 0, `a way round the end of the bank at ${s} m`);
+  for (let s = 1160; s <= 1360; s += 2) assert.ok(beside(s, (i) => T.line[i]) > 1.2, `the racing line is ${o.d.toFixed(2)} m from a barrier at ${s} m`);
+});

@@ -35,13 +35,12 @@ FOREST = {'spa': dict(dark=0.275, farDark=0.20, reach=2900), 'monza': dict(dark=
 OWN = f'scripts/track/areas/{id_}.json'
 if os.path.exists(OWN) and 'forest' in json.load(open(OWN)): FOREST[id_] = json.load(open(OWN))['forest']  # each circuit's own settings
 def built(o):
-    """Where a tree cannot stand though the photo is dark there (shade beside a wall looks like a wood): 1 m cells of buildings, grandstands, the pit lane and old roads (rings: x, y, radius, half width) and water (clear: outlines)."""
+    """Where a tree cannot stand though the photo is dark there (shade beside a wall looks like a wood): 1 m cells of buildings, grandstands, the pit lane and old roads (rings: x, y, radius, half width)."""
     m = np.zeros((int(high), int(wide)), np.uint8); at = lambda p: np.int32(np.round(np.asarray(p, float).reshape(-1, 2) - [g['x0'], g['y0']])); L = json.load(open(d + 'pit.json'))
     for b in s['buildings']: cv2.fillPoly(m, [at(b['p'])], 1)
     for st in s['stands']:
         f = np.asarray(st['front']).reshape(-1, 2); u = f[-1] - f[0]; u /= np.hypot(*u); cv2.fillPoly(m, [at(np.concatenate([f, f[::-1] + np.array([u[1], -u[0]]) * (st['depth'] + 2)]))], 1)
     m = cv2.dilate(m, np.ones((7, 7), np.uint8)); cv2.polylines(m, [at(np.stack([L['x'], L['y']], 1))], False, 1, 16)
-    for shore in o.get('clear', []): cv2.fillPoly(m, [at(shore)], 1)
     for x, y, r, half in o.get('rings', []): cv2.circle(m, tuple(int(v) for v in at([x, y])[0]), r, 1, 2 * half)
     return m
 def closed(o):
@@ -64,6 +63,7 @@ def closed(o):
     n = grow(mask(d + 'sat.jpg', int(wide), int(high), o['dark'], 0.035), g['x0'], g['y0'], wide, high, 11, 5.5, byTrack); r = 2 * far['r']; m = grow(mask(d + 'far.jpg', 1536, 1536, o['farDark'], 0.0), far['x'] - far['r'], far['y'] - far['r'], r, r, 19, 13, beyond); return n, m
 if id_ in FOREST:
     near, away = closed(FOREST[id_]); out = np.concatenate([near, away])
+    for shore in FOREST[id_].get('clear', []): out = out[[cv2.pointPolygonTest(np.float32(shore), (float(x), float(y)), True) < -1 for x, y in out[:, :2]]]  # lakes: taken out last, so every other tree keeps its place
 else:
     near = plant(d + 'sat.jpg', g['x0'], g['y0'], wide, high, 3, 5.5, 0.47, 0.17, nearOk)
     away = plant(d + 'far.jpg', far['x'] - far['r'], far['y'] - far['r'], 2 * far['r'], 2 * far['r'], 9.2, 14, 0.36, 0.06, farOk)
