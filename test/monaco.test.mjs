@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { inside } from '../src/world/stands.js';
-import { CLUB, EXTRA, REPLACED, STANDS, VIADUCT } from '../src/world/monaco.js';
+import { CLUB, DEVOTE, EXTRA, REPLACED, STANDS, VIADUCT, paved } from '../src/world/monaco.js';
 import { standFront } from '../src/world/vegas.js';
 
 const T = loadTrack('monaco'), L = loadPit('monaco', T), scenery = JSON.parse(fs.readFileSync(new URL('../public/tracks/monaco/scenery.json', import.meta.url)));
@@ -50,4 +50,14 @@ test('the planted bank inside the hairpin stops a car from both roads, and leave
   for (let s = 1180; s <= 1240; s += 5) assert.ok(beside(s, (i) => T.wl[i] + 2.5) < 0, `open ground beside the upper road at ${s} m`);
   for (let s = 1340; s <= 1352; s += 2) assert.ok(beside(s, (i) => T.wl[i] + 4) < 0, `a way round the end of the bank at ${s} m`);
   for (let s = 1160; s <= 1360; s += 2) assert.ok(beside(s, (i) => T.line[i]) > 1.2, `the racing line is ${o.d.toFixed(2)} m from a barrier at ${s} m`);
+});
+test('the paving at Sainte-Dévote stays off the pit lane', () => {
+  const at = [], site = { kitAt: () => ({ face: (_, P) => at.push(...P) }) }, { terrain } = JSON.parse(fs.readFileSync(new URL('../public/tracks/monaco/track.json', import.meta.url)));
+  paved({ json: { terrain }, groundZ: () => 0, track: T }, site, DEVOTE, '#b9b2a4'); assert.ok(at.length > 100, 'the square is still paved');
+  for (const { x, z } of at) for (let i = 0; i < L.leave; i++) assert.ok(Math.hypot(L.x[i] - x, L.y[i] + z) > 3, `paving in the pit lane at ${x.toFixed(0)}, ${(-z).toFixed(0)}`);
+});
+test('a barrier stands on the harbour side of the pit exit until it joins the road', () => {
+  const { walls } = JSON.parse(fs.readFileSync(new URL('../public/tracks/monaco/track.json', import.meta.url))), lines = walls.map((w) => w.p ?? w);
+  const reach = (x, y) => { let best = Infinity; for (const p of lines) for (let k = 0; k + 3 < p.length; k += 2) { const [a, b, c, d] = p.slice(k, k + 4), l = (c - a) ** 2 + (d - b) ** 2 || 1, f = Math.max(0, Math.min(1, ((x - a) * (c - a) + (y - b) * (d - b)) / l)); best = Math.min(best, Math.hypot(a + (c - a) * f - x, b + (d - b) * f - y)); } return best; };
+  for (let i = 699; i < L.leave; i++) { const d = L.wr[i] + 0.3, gap = reach(L.x[i] + L.ty[i] * d, L.y[i] - L.tx[i] * d); assert.ok(gap < 0.5, `no barrier within ${gap.toFixed(1)} m of the lane's edge at ${i} m along it`); }
 });
