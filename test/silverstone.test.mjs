@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
-import { BLADES, PROW, STANDS, TENTS, TRACED, moved } from '../src/world/silverstone.js';
+import { BLADES, PROW, SCREENS, STANDS, TENTS, TRACED, moved } from '../src/world/silverstone.js';
 import { inside } from '../src/world/stands.js';
 
 const read = (f) => fs.readFileSync(new URL(`../public/tracks/silverstone/${f}`, import.meta.url)), T = loadTrack('silverstone'), L = loadPit('silverstone', T), scenery = JSON.parse(read('scenery.json')), bin = read('woods.bin'), woods = new Int16Array(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length));
@@ -20,6 +20,7 @@ test('the stands and tents are outside the barriers and clear of the pit lane', 
     T.wall(x, y, o); assert.ok(o.d < -0.8, `${name} at ${x.toFixed(0)}, ${y.toFixed(0)} is ${o.d.toFixed(1)} m from the barrier's outside`);
     for (let i = L.enter; i < L.leave; i += 2) assert.ok(Math.hypot(x - L.x[i], y - L.y[i]) > 5, `${name} stands in the pit lane`); }
 });
+test('the big screens stand outside the barriers', () => { const o = {}; for (const [x, y, tx, ty] of SCREENS) { const l = Math.hypot(tx - x, ty - y); for (const k of [-6, 0, 6]) { T.wall(x - (k * (ty - y)) / l, y + (k * (tx - x)) / l, o); assert.ok(o.d < -1, `screen at ${x}, ${y}: ${o.d}`); } } });
 test('nothing stands inside anything else', () => {
   const big = [23, 24, 11, 12, 206, 41, 33, 51].map((k) => ({ name: scenery.buildings[k].name || `building ${k}`, P: pairs(scenery.buildings[k]) })), all = [...stands, ...tents.map((P, k) => ({ name: `tent ${k}`, P })), ...big];
   for (const a of all) for (const b of all) if (a !== b) for (const [x, y] of fill(a.P)) assert.ok(!inside(b.P, x, y), `${a.name} reaches into ${b.name} at ${x.toFixed(0)}, ${y.toFixed(0)}`);

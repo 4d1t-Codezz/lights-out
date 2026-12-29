@@ -15,7 +15,7 @@ function facade(flood) {
   const m = new THREE.MeshStandardMaterial({ color: 0x6d8794, roughness: 0.1, metalness: 0.82, emissive: 0xffdcae, emissiveIntensity: 0, side: THREE.DoubleSide, vertexColors: true });
   patch(m, 'sky glass', { vertHead: 'varying vec2 vPane;', vert: { begin_vertex: '@\nvPane = uv;' }, fragHead: `varying vec2 vPane; ${NOISE}`, frag: {
     color_fragment: '@\n{ vec2 c = floor(vPane / vec2(1.4, 2.35)); diffuseColor.rgb *= 0.62 + 0.38 * nHash(c); vec2 g = abs(fract(vPane / vec2(1.4, 2.35)) - 0.5), f = fwidth(vPane / vec2(1.4, 2.35)) + 0.004; float line = max(smoothstep(0.48 - f.x, 0.485 + f.x, g.x) * min(1.0, 0.05 / f.x), smoothstep(0.47 - f.y, 0.48 + f.y, g.y) * min(1.0, 0.08 / f.y)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42), 0.8 * line); }',
-    emissivemap_fragment: 'totalEmissiveRadiance *= step(0.38, nHash(floor(vPane / vec2(5.6, 2.35)) + 3.7)) * (0.35 + 0.65 * nHash(floor(vPane / vec2(1.4, 2.35)))) * (0.5 + 0.5 * fract(vPane.y / 2.35));' } });
+    emissivemap_fragment: 'totalEmissiveRadiance *= (0.18 + 0.5 * nHash(floor(vPane / vec2(2.8, 2.35)) + 3.7)) * (0.7 + 0.3 * nHash(floor(vPane / vec2(1.4, 2.35)))) * (0.3 + 0.7 * fract(vPane.y / 2.35));' } });
   return flooded(m, flood, 0.35);
 }
 
@@ -192,7 +192,25 @@ function factories(C, site) {
 /** Lodges with terraces that look over the fence at Maggotts (Escapade). Their outlines are on the map; their look is a guess. */
 function lodge(C, site, k, { F, l, w, lo }) {
   const K = site.kitAt(...F.ground(l / 2, w / 2)), wood = ['#8a6a4b', '#5b5148', '#a08262', '#77706a'][k % 4], H = 6.1; K.box('wood', F, [0, l], [0, w], [lo, 3], wood, 'tb'); K.box('white', F, [0.6, l], [0.8, w - 0.8], [3, H], k % 3 ? '#e9e6de' : '#5a5f63', 'tb'); K.box('concrete', F, [0, l], [0, w], [2.85, 3.1], '#cfcbc0'); K.box('ribbed', F, [-0.5, l + 0.6], [-0.3, w + 0.3], [H, H + 0.35], '#4a4f54');
-  for (const o of [-0.05, w]) K.box('glass', F, [1, l - 1.2], [o, o + 0.05], [0.2, 2.6]); for (const o of [0.72, w - 0.8]) K.box('glass', F, [1.4, l - 1], [o, o + 0.06], [3.3, 5.6]); for (const s of [-0.05, l]) K.box('glass', F, [s, s + 0.05], [1.4, w - 1.4], [0.4, 5.5]); for (const o of [0.06, w - 0.06]) rail(K, F, [0, l], o, 3.1);
+  for (const o of [-0.05, w]) K.box('sky', F, [1, l - 1.2], [o, o + 0.05], [0.2, 2.6]); for (const o of [0.72, w - 0.8]) K.box('sky', F, [1.4, l - 1], [o, o + 0.06], [3.3, 5.6]); for (const s of [-0.05, l]) K.box('sky', F, [s, s + 0.05], [1.4, w - 1.4], [0.4, 5.5]); for (const o of [0.06, w - 0.06]) rail(K, F, [0, l], o, 3.1);
+}
+
+/** Big screens for the grandstands, on steel legs: x, y, and the point they face. Real ones stand somewhere else every year. */
+export const SCREENS = [[330, -250, 420, -190], [-575, -690, -690, -720], [-213, -1026, -215, -1160], [225, 520, 330, 580]];
+function screens(C, site) {
+  const mat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.35, emissive: 0xffffff, emissiveIntensity: 0.55, emissiveMap: canvasTexture(1024, 576, (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#5f7f9c'); g.addColorStop(0.42, '#a9b6bd'); g.addColorStop(0.43, '#4b6a35'); g.addColorStop(0.6, '#57753c'); g.addColorStop(0.61, '#55565a'); g.addColorStop(1, '#38393c'); c.fillStyle = g; c.fillRect(0, 0, w, h); // a wide shot of the track, and the running order down its side
+    c.fillStyle = '#d9d9d4'; c.beginPath(); c.moveTo(0, h * 0.72); c.lineTo(w, h * 0.63); c.lineTo(w, h * 0.645); c.lineTo(0, h * 0.75); c.fill(); for (const [x, y, k, q] of [[600, 420, 1, '#b4121c'], [770, 392, 0.7, '#e06a12'], [880, 378, 0.5, '#27b8a4']]) { c.fillStyle = '#111'; c.fillRect(x - 70 * k, y + 14 * k, 150 * k, 16 * k); c.fillStyle = q; c.fillRect(x - 60 * k, y, 130 * k, 20 * k); } c.fillStyle = 'rgba(12,14,20,.88)'; c.fillRect(24, 24, 210, 500); c.font = '700 30px "Titillium Web", system-ui'; c.textBaseline = 'middle';
+    ['HAM', 'NOR', 'RUS', 'VER', 'PIA', 'LEC', 'ANT', 'ALB', 'SAI', 'ALO', 'GAS', 'HAD'].forEach((n, k) => { c.fillStyle = '#e8e8e4'; c.fillText(`${k + 1}`, 40, 56 + k * 39); c.fillText(n, 104, 56 + k * 39); }); }, { wrap: false }) });
+  for (const [x, y, tx, ty] of SCREENS) { const l = Math.hypot(tx - x, ty - y), u = [-(ty - y) / l, (tx - x) / l], z = C.groundZ(x, y), F = frame([x + u[0] * 5.5, y + u[1] * 5.5], [x - u[0] * 5.5, y - u[1] * 5.5], z), K = site.kitAt(x, y); K.box('dark', F, [-0.2, 11.2], [-0.5, 0], [3.8, 10.4]); for (const s of [0.6, 5.5, 10.4]) { K.pipe('steel', F.at(s, -0.7, -0.3), F.at(s, -0.7, 10.4), 0.13, 5); K.pipe('steel', F.at(s, -4, -0.3), F.at(s, -0.7, 8), 0.09, 4); } K.box('concrete', F, [0, 11], [-4.4, 0], [-0.4, 0.5]);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(10.8, 6.08), mat); m.position.copy(F.at(5.5, 0.06, 7.1)); m.rotation.y = Math.atan2(tx - x, -(ty - y)); m.name = 'screen'; site.group.add(m); }
+}
+
+/** Small tents of the campsites, in loose rows on the striped fields behind Club and Vale and north of Woodcote. The fields are real, each tent is made up. */
+const CAMPS = [[-757, -1035, -640, -960, -43], [-750, -950, -600, -870, -43], [-690, -1160, -560, -1090, 8], [-700, 640, -600, 715, 28]];
+function campsites(C, site) {
+  const spots = [], wall = {}; for (const [x0, y0, x1, y1, deg] of CAMPS) { const a = (deg * Math.PI) / 180, c = Math.cos(a), n = Math.sin(a), mx = (x0 + x1) / 2, my = (y0 + y1) / 2; for (let u = -110; u < 110; u += 5.2) for (let v = -90; v < 90; v += 7.5) { if (r() < 0.45) continue; const p = u + 2 * r(), q = v + 2.5 * r(), x = mx + p * c - q * n, y = my + p * n + q * c; if (x < x0 || x > x1 || y < y0 || y > y1) continue; C.track.wall(x, y, wall); if (wall.d < -8) spots.push([x, y, a]); } }
+  const g = new THREE.SphereGeometry(1, 7, 4, 0, Math.PI * 2, 0, Math.PI / 2), m = new THREE.InstancedMesh(g, flooded(new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }), site.flood, 0.2), spots.length), M = new THREE.Matrix4(), e = new THREE.Color(), COL = ['#2f5a3a', '#4f7a4a', '#1f3f77', '#8b9298', '#c06a1c', '#7a1f28', '#c9c2ae', '#3a5f7a', '#55603a', '#23272c'];
+  spots.forEach(([x, y, a], i) => { m.setMatrixAt(i, M.makeRotationY(a + (r() - 0.5) * 0.8).scale(V(1.5 + 0.9 * r(), 1.1 + 0.6 * r(), 1.1 + 0.5 * r())).setPosition(x, C.groundZ(x, y) - 0.05, -y)); m.setColorAt(i, e.set(COL[Math.floor(r() * COL.length)]).multiplyScalar(0.8 + 0.4 * r())); }); m.computeBoundingSphere(); m.castShadow = true; m.receiveShadow = true; m.name = 'camp'; site.group.add(m);
 }
 
 // ---------- British flags, which the shared sheet in flags.js doesn't have
@@ -207,18 +225,18 @@ function britishFlags(list, time, flood) {
 }
 
 /** White event tents: middle, long side, short side, bearing of the long side in degrees. The first four are on the satellite picture (the long one stands on the old runway); the rest are made up, on paved ground. */
-export const TENTS = [[231.5, 281, 229, 21, 91], [-425.5, -762, 102, 12.5, 126.5], [-380.5, -21, 52, 13.5, 97.5], [-352, -73, 44, 13, -33.4], [-300, 690, 24, 14, 5], [-90, 690, 22, 12, 0], [-590, -860, 18, 14, -40], [330, 706, 20, 12, 0], [-340, -455, 26, 14, 55], [-300, -400, 26, 14, 55]];
+export const TENTS = [[231.5, 281, 229, 21, 91], [-425.5, -762, 102, 12.5, 126.5], [-380.5, -21, 52, 13.5, 97.5], [-352, -73, 44, 13, -33.4], [-300, 690, 24, 14, 5], [-90, 690, 22, 12, 0], [-607, -868.5, 14, 13, -40], [-590, -844, 33, 8.5, -41], [330, 706, 20, 12, 0], [-340, -455, 26, 14, 55], [-300, -400, 26, 14, 55]];
 /** Mapped buildings with a design of their own here. 25 is the Vale stand, 320 the fence round Aston Martin's whole site, 134 and 73 to 75 car parks and gardens in the picture. */
-const TAKEN = new Set([11, 12, 13, 20, 23, 24, 25, 26, 30, 33, 41, 51, 73, 75, 82, 206, 320, 980, 981, ...Array.from({ length: 25 }, (_, k) => 88 + k)]);
+const TAKEN = new Set([11, 12, 13, 20, 23, 24, 25, 26, 30, 33, 39, 41, 51, 73, 75, 82, 206, 320, 980, 981, ...Array.from({ length: 25 }, (_, k) => 88 + k)]);
 
 export function build(C, flood, time) {
   const site = new Site(C, flood, PRINTS); site.jacks = []; site.M.sky = facade(flood); site.M.skin = site.M.paint; site.M.ribbed.metalness = 0.1; site.M.ribbed.color.multiplyScalar(1.3); // skin: paint on faces the sun only grazes, which would throw a pattern of shadow on themselves
  
   C.scenery.stands.forEach((st, k) => grandstand(C, site, st, STANDS[k])); for (const { front, depth, style } of TRACED) grandstand(C, site, { front, depth }, style);
-  const { z } = wing(C, site); motorhomes(C, site); hotel(C, site); bridges(C, site, z); nationalPits(C, site); ringHouse(C, site); factories(C, site);
+  const { z } = wing(C, site); motorhomes(C, site); hotel(C, site); bridges(C, site, z); nationalPits(C, site); ringHouse(C, site); factories(C, site); screens(C, site); campsites(C, site);
   TENTS.forEach(([x, y, l, w, deg], k) => { const a = (deg * Math.PI) / 180, u = [Math.cos(a), Math.sin(a)], c = [x - (u[0] * l) / 2 - (u[1] * w) / 2, y - (u[1] * l) / 2 + (u[0] * w) / 2]; marquee(site.town, frame(c, [c[0] + u[0] * l, c[1] + u[1] * l], C.groundZ(x, y)), l, w, -1.5, site.tents, k * 3 + 1); });
   small(C, site, { taken: TAKEN, special: (k, q) => { const e = k === 85 || (k >= 135 && k <= 202 && C.scenery.buildings[k].p[0] > 330); if (e) lodge(C, site, k, q); return e; } });
   for (const f of site.jacks) if (f.pole) site.kitAt(f.at.x, -f.at.z).pipe('steel', V(f.at.x, f.at.y - 4.6, f.at.z), V(f.at.x, f.at.y + 0.1, f.at.z), 0.05, 5);
-  const chunks = site.finish(time); site.group.traverse((o) => { if (o.name === 'skin') o.castShadow = false; }); const jacks = britishFlags(site.jacks, time, flood); site.group.add(jacks);
-  return { group: site.group, chunks, update: (night) => { site.update(night); site.M.sky.emissiveIntensity = 0.55 * night; }, draws: (b) => (b.k === 'tower' ? null : 'all') };
+  const chunks = site.finish(time); site.group.traverse((o) => { if (o.name === 'skin' || o.name === 'sky') o.castShadow = false; if (o.name === 'skin') o.receiveShadow = false; }); const jacks = britishFlags(site.jacks, time, flood); site.group.add(jacks);
+  return { group: site.group, chunks, update: (night) => { site.update(night); site.M.sky.emissiveIntensity = 0.42 * night; }, draws: (b) => (b.k === 'tower' ? null : 'all') };
 }
