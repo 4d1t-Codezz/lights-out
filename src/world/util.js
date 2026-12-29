@@ -68,12 +68,19 @@ export const sunThrough = (mat, share, tint = [1.09, 1.06, 0.82]) => patch(mat, 
 
 // After dark only the circuit is lit: a mask (bright near the track, pools under the lights, dark further out)
 // scales the light reaching every material that asks for it.
+/** How much lamplight reaches the ground, on a square grid: [x0, z0, side] in metres and `n` cells along a side. 1 is the usual level on the road. It rises under each lamp, sinks between two, and dies away beyond the fences. */
+export function floodField(track, poles, [x0, z0, side], n) {
+  const cell = side / n, reach = new Float32Array(n * n), pool = new Float32Array(n * n);
+  const around = (x, z, r, put) => { const X = (x - x0) / cell - 0.5, Z = (z - z0) / cell - 0.5, R = r / cell; for (let b = Math.max(0, Math.ceil(Z - R)); b <= Math.min(n - 1, Z + R); b++) for (let a = Math.max(0, Math.ceil(X - R)); a <= Math.min(n - 1, X + R); a++) { const d = Math.hypot(a - X, b - Z) * cell; if (d < r) put(b * n + a, d); } };
+  const NEAR = 24, FAR = 118, every = Math.max(1, Math.round(12 / track.step)); // the stands stay lit, the fields behind them do not
+  for (let i = 0; i < track.n; i += every) around(track.x[i], -track.y[i], FAR, (k, d) => { const t = Math.min(1, Math.max(0, (FAR - d) / (FAR - NEAR))); reach[k] = Math.max(reach[k], t * t); });
+  for (const p of poles) around(p.x + Math.sin(p.yaw) * 11, p.z + Math.cos(p.yaw) * 11, 42, (k, d) => { pool[k] += Math.exp(-d * d / 300); }); // a lamp points at the road, not at its own foot
+  return reach.map((v, k) => v * (poles.length ? 0.61 + 0.62 * (1 - Math.exp(-1.4 * pool[k])) : 1));
+}
+const FLOOD_TOP = 1.25; // the brightest the mask can say
 export function makeFloodMask(track, poles) {
-  const pad = 420, x0 = Math.min(...track.x) - pad, z0 = -Math.max(...track.y) - pad, size = Math.max(Math.max(...track.x) - x0, -Math.min(...track.y) - z0) + pad, S = 2048, k = S / size;
-  const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, S, S); g.globalCompositeOperation = 'lighter';
-  const blob = (x, z, r, a) => { const X = (x - x0) * k, Z = (z - z0) * k, gr = g.createRadialGradient(X, Z, 0, X, Z, r * k); gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(0.5, `rgba(255,255,255,${a * 0.6})`); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(X - r * k, Z - r * k, 2 * r * k, 2 * r * k); };
-  for (let i = 0; i < track.n; i += 6) blob(track.x[i], -track.y[i], 65, 0.1); for (const p of poles) blob(p.x, p.z, 34, 0.16);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.NoColorSpace; tex.flipY = false;
+  const pad = 420, x0 = Math.min(...track.x) - pad, z0 = -Math.max(...track.y) - pad, size = Math.max(Math.max(...track.x) - x0, -Math.min(...track.y) - z0) + pad, n = 768;
+  const tex = new THREE.DataTexture(Uint8Array.from(floodField(track, poles, [x0, z0, size], n), (v) => Math.min(255, (v / FLOOD_TOP) * 255)), n, n, THREE.RedFormat); tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.unpackAlignment = 1; tex.needsUpdate = true;
   return { uFloodMask: { value: tex }, uFloodBox: { value: new THREE.Vector3(x0, z0, size) }, uNight: { value: 0 } };
 }
 export const flooded = (mat, flood, floor = 0.05) => patch(mat, 'flood' + floor, {
@@ -85,7 +92,7 @@ export const flooded = (mat, flood, floor = 0.05) => patch(mat, 'flood' + floor,
     #endif
     vFloodXZ = (modelMatrix * floodW).xz;` },
   fragHead: 'varying vec2 vFloodXZ; uniform sampler2D uFloodMask; uniform vec3 uFloodBox; uniform float uNight;',
-  frag: { opaque_fragment: `outgoingLight *= mix(1.0, clamp(texture2D(uFloodMask, (vFloodXZ - uFloodBox.xy) / uFloodBox.z).r * 1.35, ${floor.toFixed(3)}, 1.0), uNight);\n@` },
+  frag: { opaque_fragment: `outgoingLight *= mix(1.0, clamp(texture2D(uFloodMask, (vFloodXZ - uFloodBox.xy) / uFloodBox.z).r * ${FLOOD_TOP}, ${floor.toFixed(3)}, ${FLOOD_TOP}), uNight);\n@` },
 });
 
 // How far from the middle of the road the barrier stands beside station i. own: the road's own walls where the circuit crosses itself, instead of the ground's.
