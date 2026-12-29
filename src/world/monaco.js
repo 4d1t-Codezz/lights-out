@@ -12,12 +12,12 @@ const PRINTS = [['#b3141f', '#f4f2ec', 'GRAND PRIX DE MONACO'], ['#f1eee6', '#b3
 // The stands. No map shows them, because they are taken down after the race. Those round the port, the pool, Sainte-Dévote, the casino and Rascasse stand where stands are put up in reality; exact ends, rows and colours are judged. The one on the straight, the one at the new chicane and the one below Beau Rivage are added because there is room.
 const LEFT = 1, RIGHT = -1, open = (name, tint, blocks, more) => ({ name, base: 1.5, rise: 0.4, seat: 'bucket', tint, blocks, skirt: [0, 1], front: 'cloth', flags: 3, ...more });
 export const STANDS = [
-  { from: 74, to: 104, side: LEFT, depth: 9, style: open('Boulevard Albert 1er', '#7d868c', [[1, 8, 0, 0.8]], { base: 2.2, seat: 'bench', skirt: [2, 0], flags: 2 }) },
+  { from: 74, to: 104, side: LEFT, depth: 6, style: open('Boulevard Albert 1er', '#7d868c', [[1, 6, 0, 0.8]], { base: 2.2, seat: 'bench', skirt: [2, 0], flags: 2 }) },
   { from: 180, to: 201, side: LEFT, depth: 10, style: open('Sainte-Dévote A1', '#a92a30', [[0.62, 10, 0, 0.97], [0.38, 7, 1.6, 0.9]], { skirt: [0, 3], flags: 4 }) },
-  { from: 216, to: 236, side: LEFT, depth: 11, style: open('Sainte-Dévote A4', '#d8d5cc', [[1, 11, 0, 0.95]], { base: 2.6, rise: 0.46, skirt: [1, 6], front: 'open', roof: 'sail', flags: 0 }) },
+  { from: 216, to: 236, side: LEFT, depth: 9.5, style: open('Sainte-Dévote A4', '#d8d5cc', [[1, 10, 0, 0.95]], { base: 2.6, rise: 0.46, skirt: [1, 6], front: 'open', roof: 'sail', flags: 0 }) },
   { from: 2252, to: 2292, side: RIGHT, depth: 9, style: open('Beau Rivage', '#8f8674', [[0.45, 7, 0, 0.85], [0.55, 9, 0, 0.75]], { seat: 'plank', base: 0.7, rise: 0.34, skirt: [6], front: 'open', flags: 2 }) },
-  { from: 2110, to: 2140, side: RIGHT, depth: 11, style: open('Nouvelle Chicane', '#2f6a86', [[0.3, 6, 0, 0.9], [0.7, 11, 0, 0.93]], { rise: 0.36, skirt: [5, 1, 0], flags: 3 }) },
-  { from: 2392, to: 2412, side: RIGHT, depth: 14, style: open('Tabac K1', '#b8332f', [[1, 14, 0, 0.98]], { base: 2.0, rise: 0.47, skirt: [0, 4], flags: 5 }) },
+  { from: 2040, to: 2074, side: LEFT, depth: 7.4, style: open('Nouvelle Chicane', '#2f6a86', [[0.3, 6, 0, 0.9], [0.7, 8, 0, 0.93]], { rise: 0.36, skirt: [5, 1, 0], flags: 3 }) },
+  { from: 2398, to: 2413, side: RIGHT, depth: 14, style: open('Tabac K1', '#b8332f', [[1, 14, 0, 0.98]], { base: 2.0, rise: 0.47, skirt: [0, 4], flags: 5 }) },
   { from: 2417, to: 2453, side: RIGHT, depth: 15, style: open('Port K3', '#c8c6bf', [[0.5, 15, 0, 0.96], [0.5, 12, 1.2, 0.93]], { base: 1.2, rise: 0.44, skirt: [3, 1, 6], front: 'panel', flags: 4 }) },
   { from: 2458, to: 2488, side: RIGHT, depth: 16, style: open('Port K5', '#2c4a78', [[1, 12, 0, 0.94]], { base: 2.4, rise: 0.42, skirt: [2], roof: 'deck', flags: 0 }) },
   { from: 2493, to: 2524, side: RIGHT, depth: 14, style: open('Port K6', '#b03a34', [[0.35, 9, 0, 0.9], [0.3, 13, 0, 0.97], [0.35, 10, 0, 0.88]], { rise: 0.41, seat: 'bench', skirt: [0, 2, 1], flags: 3 }) },
@@ -70,5 +70,6 @@ export function build(C, flood, time) {
   for (const b of C.scenery.buildings) if (b.k === 'pit') drawn.set(b, 'all');
   pits(C, site);
   for (const st of STANDS) { const front = standFront(st, C.track); bleachers(C, site.kitAt(front[0], front[1]), { front, depth: st.depth }, st.style, site.blocks, site.cloths, site.flags); }
+  for (const f of site.flags) if (f.kind === undefined || f.kind < 4) f.kind = 4 + Math.floor(r() * 8); // the first four flags on the shared sheet are another country's
   return { group: site.group, chunks: site.finish(time), draws: (b) => drawn.get(b), update(night) { site.update(night); } };
 }
