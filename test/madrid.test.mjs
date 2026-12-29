@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
-import { CRANES, FLAG, HALLS, LOT, OUTDOORS, SHELLS, SITE, SOUTH, STANDS, TENTS, YARD, corners, pairs, sortTrees, standAt } from '../src/world/madrid.js';
+import { CRANES, FLAG, HALLS, LOT, OUTDOORS, SHELLS, SITE, SOUTH, STANDS, TENTS, YARD, corners, extraTrees, pairs, sortTrees, standAt } from '../src/world/madrid.js';
 import { frame } from '../src/world/build.js';
 import { inside } from '../src/world/stands.js';
 
@@ -31,7 +31,8 @@ test('nothing added stands in a mapped building, in a stand, or in something els
   for (const s of stands) for (const b of rings) assert.ok(!s.out.some((p) => inside(b.P, ...p)), `${s.name} stands in ${b.name}`);
 });
 test('no tree grows in a hall, a stand, a tent or the car park, and none is lost elsewhere', () => {
-  const { broad, pines } = sortTrees(scenery.trees, scenery), all = pairs([...broad, ...pines]), halls = [...Object.keys(HALLS), ...Object.keys(SHELLS)].map((k) => ({ name: B[k].name, P: pairs(B[k].p) }));
+  const { broad, pines } = sortTrees([...scenery.trees, ...extraTrees()], scenery), all = pairs([...broad, ...pines]), halls = [...Object.keys(HALLS), ...Object.keys(SHELLS)].map((k) => ({ name: B[k].name, P: pairs(B[k].p) }));
   for (const t of all) for (const a of [...added, ...halls]) if (a.name !== 'yard' && !a.name.startsWith('crane') && a.name !== 'flag') assert.ok(!inside(a.P, ...t), `a tree at ${t} stands in ${a.name}`);
+  const o = {}, roads = pairs(extraTrees()); for (const [x, y] of roads) { T.wall(x, y, o); assert.ok(o.d < -3, `a street tree at ${x.toFixed(0)}, ${y.toFixed(0)} stands on the track`); }
   for (const s of stands) for (const p of s.out) assert.ok(!all.some(([x, y]) => Math.hypot(x - p[0], y - p[1]) < 1.5), `a tree stands in ${s.name}`); assert.ok(all.length > 0.93 * (scenery.trees.length / 2), `${all.length} of ${scenery.trees.length / 2} trees left`); assert.ok(pines.length > 200);
 });
