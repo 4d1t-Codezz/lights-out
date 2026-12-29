@@ -1,4 +1,4 @@
-// Grandstands, banners, event tents and plain buildings, for the circuits that draw their own (cota.js, spa.js).
+// Grandstands, banners, event tents and plain buildings, for the circuits that draw their own (cota.js, spa.js, monza.js).
 import * as THREE from 'three';
 import { canvasTexture, flooded, geometry, rng, sunThrough } from './util.js';
 import { Kit, SCALE, along, frame, materials } from './build.js';
@@ -65,10 +65,32 @@ export function bleachers(C, K, st, style, blocks, cloths, flags) {
   });
 }
 
+/** The front of a mapped stand as a straight wall. The map walks it with the track on its left, so outward is away from the track. */
+export const straight = (C, front) => { const n = front.length, a = [front[0], front[1]], b = [front[n - 2], front[n - 1]], F = frame(a, b, 0); let z = -1e9, low = 1e9; for (let s = 0; s <= F.l; s += 6) { const h = C.groundZ(...F.ground(s, 0)); z = Math.max(z, h); low = Math.min(low, h, C.groundZ(...F.ground(s, 26))); } return { F: frame(a, b, z), low: low - z - 1 }; };
+
+/** A permanent stand under a roof on steel trusses. */
+export function covered(C, site, st, o) {
+  const K = site.kitAt(st.front[0], st.front[1]), { F, low } = straight(C, st.front), l = F.l, deep = Math.min(0.92, (st.depth - 1.6) / o.rows), D = 0.6 + o.rows * deep, top = o.base + o.rows * o.rise, bays = Math.round(l / 9.7), w = l / bays, H = top + (o.boxes ? 7.6 : 5.6);
+  for (let s = 0; s < l - 1; s += l / Math.round(l / 20)) { const folk = []; tier(K, F, folk, { s: [s + 0.05, s + l / Math.round(l / 20)], o: 0.6, h: o.base, rows: o.rows, deep, rise: o.rise, gap: w, full: o.full, seat: o.seat }); site.blocks.push(folk); }
+  K.box('concrete', F, [0, l], [-0.05, 0.6], [low, o.base + 0.1]); rail(K, F, [0, l], 0.1, o.base + 0.1, false); K.box('concrete', F, [0, l], [D, D + 2.4], [top - 0.3, top]);
+  for (let s = 0.6, k = o.print; s < l - 4; s += w * 2, k += 5) banner(site.cloths, (u, q, h) => F.at(u, -0.12 - q * 0.3, h), s, Math.min(l - 0.4, s + w * 2 - 0.5), o.base - 1.5, o.base - 0.05, k % 8, true);
+  K.box('ribbed', F, [0, l], [D + 2.4, D + 2.6], [low, H - 1.2], (o.clad || '#767e86'), 'tb'); for (const s of [0, l]) { const q = s ? s - 0.12 : 0.12; K.face('ribbed', [F.at(q, 0, low), F.at(q, D + 2.5, low), F.at(q, D + 2.5, H - 1.4), F.at(q, D * 0.55, top - 0.2), F.at(q, 0, o.base + 0.4)], '#6f757a'); }
+  if (o.boxes) { // glass boxes along the back, under the roof
+    K.box('concrete', F, [0, l], [D - 0.6, D + 2.4], [top + 2.7, top + 3.05]); K.box('glass', F, [0.4, l - 0.4], [D - 0.2, D - 0.05], [top + 3.05, H - 1.3]); K.box('glass', F, [0.4, l - 0.4], [D + 0.9, D + 1], [top, top + 2.7]); for (let s = 0; s <= l; s += w / 3) K.pipe('paint', F.at(s, D - 0.24, top), F.at(s, D - 0.24, H - 1.2), 0.06, 4, '#d9dcde'); }
+  // steel: a column and a cantilevered truss at every bay, the roof laid on top, falling towards the back
+  const back = D + 2.2, tip = -2.4, edge = (q) => H + (o.fall ?? 1.9) * (1 - (q - tip) / (back + 1.4 - tip)); for (let i = 0; i <= bays; i++) {
+    const s = Math.min(l - 0.2, Math.max(0.2, i * w)), P = (q, h) => F.at(s, q, h), under = (q) => edge(q) - 0.25 - 1.7 * Math.max(0, (q - tip) / (back - tip)); K.pipe('paint', P(back, low), P(back, edge(back)), 0.24, 6, PIPE); K.pipe('paint', P(D * 0.62, o.base + 0.62 * o.rows * o.rise), P(D * 0.62, under(D * 0.62)), 0.17, 6, PIPE);
+    K.pipe('paint', P(tip, edge(tip) - 0.2), P(back, edge(back) - 0.2), 0.12, 5, PIPE); K.pipe('paint', P(tip, under(tip)), P(back, under(back)), 0.1, 5, PIPE); for (let k = 0; k < 7; k++) { const a = tip + ((back - tip) * k) / 7, b = tip + ((back - tip) * (k + 1)) / 7; K.pipe('paint', P(a, edge(a) - 0.2), P(b, under(b)), 0.055, 4, PIPE); K.pipe('paint', P(b, under(b)), P(b, edge(b) - 0.2), 0.055, 4, PIPE); }
+    K.face('ribbed', [P(tip, edge(tip) + 0.55), P(back + 1.4, edge(back + 1.4) + 0.55), P(back + 1.4, edge(back + 1.4)), P(tip, edge(tip))], o.rib);
+    if (i < bays) { const e = i * w + w; for (const [h, m, c] of [[0.1, 'ribbed', o.roof], [-0.02, 'ribbed', '#7e8286']]) K.face(m, [F.at(i * w, tip, edge(tip) + h), F.at(e, tip, edge(tip) + h), F.at(e, back + 1.4, edge(back + 1.4) + h), F.at(i * w, back + 1.4, edge(back + 1.4) + h)], c); lamps(K, F, [[i * w + w / 2, D * 0.3, edge(D * 0.3) - 0.1, 0.4]]); } }
+  K.box('paint', F, [-0.2, l + 0.2], [tip - 0.15, tip], [edge(tip) - 0.4, edge(tip) + 0.6], o.rib);
+}
+
+
 /** Everything smaller, by its footprint: white event tents on the grass, metal sheds, and houses with pitched roofs further out. */
-export function small(C, K, { taken = new Set(), special = () => false, tall = 20 }) { // special(k, ...) draws a building of its own and says so
+export function small(C, site, { taken = new Set(), special = () => false, tall = 20 }) { // special(k, ...) draws a building of its own and says so
   C.scenery.buildings.forEach((b, k) => {
-    if (taken.has(k) || b.h >= tall) return; const P = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i], b.p[i + 1]]); let best = null; // the tightest rectangle round the footprint
+    if (taken.has(k) || b.h >= tall) return; const K = site.townAt(b.p[0], b.p[1]), P = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i], b.p[i + 1]]); let best = null; // the tightest rectangle round the footprint
     P.forEach((p, i) => { const q = P[(i + 1) % P.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < 1) return; const u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (const [x, y] of P) { const a = x * u[0] + y * u[1], c = -x * u[1] + y * u[0]; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, c); b1 = Math.max(b1, c); } const area = (a1 - a0) * (b1 - b0); if (!best || area < best.area) best = { area, u, a0, a1, b0, b1 }; }); if (!best) return;
     let { u, a0, a1, b0, b1 } = best; if (b1 - b0 > a1 - a0) { u = [-u[1], u[0]]; [a0, a1, b0, b1] = [b0, b1, -a1, -a0]; } const at = (a, c) => [u[0] * a - u[1] * c, u[1] * a + u[0] * c], l = a1 - a0, w = b1 - b0, near = Math.hypot(at((a0 + a1) / 2, 0)[0] - 150, 0) < 1500; if (l < 2.5 || w < 2) return;
     const zs = P.map(([x, y]) => C.groundZ(x, y)), low = Math.min(...zs), z = Math.min(Math.max(...zs), low + 9), /* on a step in the height data a house would stand on a tower */ lo = low - z - 0.6, F = frame(at(a0, b1), at(a1, b1), z), n = Math.abs(Math.round(P[0][0] * 7 + P[0][1] * 3)), area = l * w; // frame runs along the long side, outward is across
@@ -88,16 +110,18 @@ export function marquee(K, F, l, w, lo, tents, n) { // white event tents: a fram
 /** Everything a circuit builds for itself, gathered by material: `near` for buildings, `lattice` for open steelwork, `town` for whatever stands further out. */
 export class Site {
   constructor(C, flood, prints) {
-    const two = { side: THREE.DoubleSide }; Object.assign(this, { C, flood, prints, group: new THREE.Group(), near: new Kit(SCALE), lattice: new Kit(SCALE), town: new Kit(SCALE), cells: new Map(), blocks: [], cloths: { p: [], u: [], c: [], i: [] }, flags: [], tents: { p: [], u: [], i: [] } });
+    const two = { side: THREE.DoubleSide }; Object.assign(this, { C, flood, prints, group: new THREE.Group(), near: new Kit(SCALE), lattice: new Kit(SCALE), town: new Kit(SCALE), cells: new Map(), streets: new Map(), blocks: [], cloths: { p: [], u: [], c: [], i: [] }, flags: [], tents: { p: [], u: [], i: [] } });
     this.M = Object.assign(materials(flood), { cloth: flooded(sunThrough(new THREE.MeshStandardMaterial({ color: 0xece8dc, roughness: 0.8, vertexColors: true, ...two }), 0.5, [1, 0.97, 0.9]), flood, 0.35), veil: new THREE.MeshStandardMaterial({ color: 0xa8121a, roughness: 0.45, emissive: 0xff1a12, emissiveIntensity: 0, vertexColors: true }) });
     this.canvas = flooded(sunThrough(new THREE.MeshStandardMaterial({ color: 0xf2f0ea, roughness: 0.7, ...two, emissive: 0xffe7c6, emissiveIntensity: 0 }), 0.35, [1, 0.98, 0.93]), flood, 0.3);
   }
   /** A kit of its own for every 300 m of land, so that stands out of view are not drawn. */
   kitAt(x, y) { const k = `${Math.floor(x / 300)},${Math.floor(y / 300)}`; if (!this.cells.has(k)) this.cells.set(k, new Kit(SCALE)); return this.cells.get(k); }
+  /** The same for the houses all round: small cells near the circuit, wide ones further out, where a few cover the whole view. */
+  townAt(x, y) { const size = Math.max(Math.abs(x), Math.abs(y)) < 1500 ? 500 : 2500, k = `${size},${Math.floor(x / size)},${Math.floor(y / size)}`; if (!this.streets.has(k)) this.streets.set(k, new Kit(SCALE)); return this.streets.get(k); }
   mesh(geo, mat, cast = true) { const o = new THREE.Mesh(geo, mat); o.castShadow = cast; o.receiveShadow = true; this.group.add(o); return o; }
   /** Turns what was gathered into meshes, crowds and flags. */
   finish(time) {
-    const { M, group: g, cloths, tents, prints, flood } = this; this.near.meshes(M, g, (m) => m !== 'pane' && m !== 'lamp'); for (const kit of [this.lattice, ...this.cells.values()]) kit.meshes(M, g, (m) => m !== 'pane'); this.town.meshes(M, g, (m) => m !== 'pane'); if (tents.p.length) this.mesh(geometry(tents.p, tents.i, { uv: [tents.u, 2] }), this.canvas);
+    const { M, group: g, cloths, tents, prints, flood } = this; this.near.meshes(M, g, (m) => m !== 'pane' && m !== 'lamp'); for (const kit of [this.lattice, ...this.cells.values(), ...this.streets.values()]) kit.meshes(M, g, (m) => m !== 'pane'); this.town.meshes(M, g, (m) => m !== 'pane'); if (tents.p.length) this.mesh(geometry(tents.p, tents.i, { uv: [tents.u, 2] }), this.canvas);
     const print = flooded(sunThrough(new THREE.MeshStandardMaterial({ roughness: 0.8, vertexColors: true, side: THREE.DoubleSide, map: canvasTexture(2048, 1024, (c, w, h) => { const H = h / PRINT_ROWS; c.textAlign = 'center'; c.textBaseline = 'middle'; prints.forEach(([bg, fg, words], k) => { c.fillStyle = bg; c.fillRect(0, k * H, w, H); c.fillStyle = fg; c.font = `700 ${H * 0.6}px ${FONT}`; for (let q = 0; q < 2; q++) c.fillText(words, ((q + 0.5) * w) / 2, (k + 0.54) * H, w / 2 - 60); }); for (let k = 0; k < 900; k++) { c.fillStyle = `rgba(${r() < 0.5 ? '30,26,20' : '235,230,220'},${0.02 + 0.05 * r()})`; c.beginPath(); c.ellipse(r() * w, r() * h, 6 + 60 * r(), 3 + 16 * r(), r() * 3, 0, 7); c.fill(); } }) }), 0.25, [1, 1, 1]), flood, 0.3);
     if (cloths.p.length) this.mesh(geometry(cloths.p, cloths.i, { uv: [cloths.u, 2], color: [cloths.c, 3] }), print); g.add(makeFlags(this.flags, time, flood));
     const chunks = []; for (const b of this.blocks) if (b.length) { const c = makeCrowd(b, time); g.add(c.group); chunks.push(c); } return chunks;

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { pitBuilding } from './util.js';
 import { frame } from './build.js';
-import { PIPE, Site, banner, bleachers, facing, lamps, marquee, r, rail, small, tier } from './stands.js';
+import { Site, banner, bleachers, covered, facing, hash, lamps, marquee, r, rail, small, straight } from './stands.js';
 
 const BLUE = '#2a4db0', DARK = '#767e86', PRINTS = [['#111214', '#f2c71b', 'SPA-FRANCORCHAMPS'], ['#b3121c', '#f0eee8', 'FORMULA 1'], ['#e7e5de', '#17181b', 'BELGIAN GRAND PRIX'], ['#f2c71b', '#17181b', 'EAU ROUGE  RAIDILLON'], ['#1c4d34', '#e9e9e6', 'ARDENNES'], ['#17181b', '#e9e9e6', 'CIRCUIT DE SPA-FRANCORCHAMPS'], ['#e2661a', '#f4f2ec', 'ORANJE'], ['#dedcd4', '#a3202a', 'FRANCORCHAMPS 1921']];
 
@@ -24,26 +24,6 @@ export const TRACED = [
 /** The big tents of the paddock: middle, long side, short side, bearing of the long side in degrees. */
 const TENTS = [[-225, 709, 17, 12, -48], [-214.5, 698.6, 17, 12, -48], [-204, 685.5, 16, 12, -48], [-222.4, 680.2, 15, 11, -48], [-180.5, 664.5, 18, 12, -48], [-170, 656.6, 16, 12, -48], [-151.7, 641, 16, 13, -48], [-201.5, 662, 14, 11, -48], [-196.2, 612, 18, 13, -48], [-180.5, 604.3, 16, 12, -48], [-141.2, 483.6, 22, 13, -62], [-122.8, 449.6, 22, 16, -62], [-175.3, 460, 18, 14, -20], [-151.7, 460, 20, 14, -62], [-193.6, 473.2, 17, 14, -20], [-20, 497, 21, 18, -30]];
 
-/** The front of a mapped stand as a straight wall. The map walks it with the track on its left, so outward is away from the track. */
-const straight = (C, front) => { const n = front.length, a = [front[0], front[1]], b = [front[n - 2], front[n - 1]], F = frame(a, b, 0); let z = -1e9, low = 1e9; for (let s = 0; s <= F.l; s += 6) { const h = C.groundZ(...F.ground(s, 0)); z = Math.max(z, h); low = Math.min(low, h, C.groundZ(...F.ground(s, 26))); } return { F: frame(a, b, z), low: low - z - 1 }; };
-
-function covered(C, site, st, o) {
-  const K = site.kitAt(st.front[0], st.front[1]), { F, low } = straight(C, st.front), l = F.l, deep = Math.min(0.92, (st.depth - 1.6) / o.rows), D = 0.6 + o.rows * deep, top = o.base + o.rows * o.rise, bays = Math.round(l / 9.7), w = l / bays, H = top + (o.boxes ? 7.6 : 5.6);
-  for (let s = 0; s < l - 1; s += l / Math.round(l / 20)) { const folk = []; tier(K, F, folk, { s: [s + 0.05, s + l / Math.round(l / 20)], o: 0.6, h: o.base, rows: o.rows, deep, rise: o.rise, gap: w, full: o.full, seat: o.seat }); site.blocks.push(folk); }
-  K.box('concrete', F, [0, l], [-0.05, 0.6], [low, o.base + 0.1]); rail(K, F, [0, l], 0.1, o.base + 0.1, false); K.box('concrete', F, [0, l], [D, D + 2.4], [top - 0.3, top]);
-  for (let s = 0.6, k = o.print; s < l - 4; s += w * 2, k += 5) banner(site.cloths, (u, q, h) => F.at(u, -0.12 - q * 0.3, h), s, Math.min(l - 0.4, s + w * 2 - 0.5), o.base - 1.5, o.base - 0.05, k % 8, true);
-  K.box('ribbed', F, [0, l], [D + 2.4, D + 2.6], [low, H - 1.2], DARK, 'tb'); for (const s of [0, l]) { const q = s ? s - 0.12 : 0.12; K.face('ribbed', [F.at(q, 0, low), F.at(q, D + 2.5, low), F.at(q, D + 2.5, H - 1.4), F.at(q, D * 0.55, top - 0.2), F.at(q, 0, o.base + 0.4)], '#6f757a'); }
-  if (o.boxes) { // glass boxes along the back, under the roof
-    K.box('concrete', F, [0, l], [D - 0.6, D + 2.4], [top + 2.7, top + 3.05]); K.box('glass', F, [0.4, l - 0.4], [D - 0.2, D - 0.05], [top + 3.05, H - 1.3]); K.box('glass', F, [0.4, l - 0.4], [D + 0.9, D + 1], [top, top + 2.7]); for (let s = 0; s <= l; s += w / 3) K.pipe('paint', F.at(s, D - 0.24, top), F.at(s, D - 0.24, H - 1.2), 0.06, 4, '#d9dcde'); }
-  // steel: a column and a cantilevered truss at every bay, the roof laid on top, falling towards the back
-  const back = D + 2.2, tip = -2.4, edge = (q) => H + 1.9 * (1 - (q - tip) / (back + 1.4 - tip)); for (let i = 0; i <= bays; i++) {
-    const s = Math.min(l - 0.2, Math.max(0.2, i * w)), P = (q, h) => F.at(s, q, h), under = (q) => edge(q) - 0.25 - 1.7 * Math.max(0, (q - tip) / (back - tip)); K.pipe('paint', P(back, low), P(back, edge(back)), 0.24, 6, PIPE); K.pipe('paint', P(D * 0.62, o.base + 0.62 * o.rows * o.rise), P(D * 0.62, under(D * 0.62)), 0.17, 6, PIPE);
-    K.pipe('paint', P(tip, edge(tip) - 0.2), P(back, edge(back) - 0.2), 0.12, 5, PIPE); K.pipe('paint', P(tip, under(tip)), P(back, under(back)), 0.1, 5, PIPE); for (let k = 0; k < 7; k++) { const a = tip + ((back - tip) * k) / 7, b = tip + ((back - tip) * (k + 1)) / 7; K.pipe('paint', P(a, edge(a) - 0.2), P(b, under(b)), 0.055, 4, PIPE); K.pipe('paint', P(b, under(b)), P(b, edge(b) - 0.2), 0.055, 4, PIPE); }
-    K.face('ribbed', [P(tip, edge(tip) + 0.55), P(back + 1.4, edge(back + 1.4) + 0.55), P(back + 1.4, edge(back + 1.4)), P(tip, edge(tip))], o.rib);
-    if (i < bays) { const e = i * w + w; for (const [h, m, c] of [[0.1, 'ribbed', o.roof], [-0.02, 'ribbed', '#7e8286']]) K.face(m, [F.at(i * w, tip, edge(tip) + h), F.at(e, tip, edge(tip) + h), F.at(e, back + 1.4, edge(back + 1.4) + h), F.at(i * w, back + 1.4, edge(back + 1.4) + h)], c); lamps(K, F, [[i * w + w / 2, D * 0.3, edge(D * 0.3) - 0.1, 0.4]]); } }
-  K.box('paint', F, [-0.2, l + 0.2], [tip - 0.15, tip], [edge(tip) - 0.4, edge(tip) + 0.6], o.rib);
-}
-
 function f1Pits(C, site) {
   const K = site.near, B = pitBuilding(C), L = C.lane, z = Math.max(C.groundZ(...B.ring[0]), ...[...L.boxes].map((s) => L.z[Math.round(s)] - 0.02)), F = L.right > 0 ? frame(B.a, B.b, z) : frame(B.b, B.a, z), l = F.l, D = Math.min(26, B.depth), T1 = 5.7, T2 = 9.5, TOP = 13.2;
   K.box('ribbed', F, [0, l], [9.4, D], [-3, TOP], DARK, 'tb'); for (const s of [0, l - 0.3]) K.box('ribbed', F, [s, s + 0.3], [0, D], [-3, TOP], '#8a9299', 'tb');
@@ -53,6 +33,7 @@ function f1Pits(C, site) {
     const folk = []; for (let s = 2; s < l - 2; s += 0.8) if (r() < (h === T1 ? 0.5 : 0.35) * (0.4 + Math.abs(Math.sin(s / 17)))) folk.push(new THREE.Matrix4().makeRotationY(facing(F) + (r() - 0.5) * 1.2).setPosition(F.at(s, o + 0.7 + 1.5 * r(), h + 0.87))); site.blocks.push(folk);
   }
   for (let s = 3; s < l; s += 11.6) { K.pipe('paint', F.at(s, -3.2, T1 + 0.4), F.at(s, -3.2, TOP), 0.13, 6, '#c9cdd0'); K.pipe('paint', F.at(s, -3.2, TOP - 1.6), F.at(s, -5.4, TOP), 0.08, 5, '#c9cdd0'); }
+  for (const [s0, d] of [[0, -1], [l, 1]]) { const E = { at: (t, o, h) => F.at(s0 + d * o, d > 0 ? t : D - t, h) }; for (const h of [1.2, 5.9, 9.7]) for (let t = 2; t < D - 3; t += 3.4) if (hash(t, h) > 0.2) { K.box('glass', E, [t, t + 2.3], [0, 0.05], [h, h + 1.7]); K.box('paint', E, [t - 0.08, t + 2.38], [0, 0.12], [h - 0.12, h], '#25292d'); } K.box('paint', E, [0, D], [0, 0.1], [4.2, 4.5], '#e4e6e6'); banner(site.cloths, (t, o, h) => E.at(t, 0.15 + o * 0.2, h), 3, D - 3, 7.85, 9.45, 5, d < 0); }
   // the white roof, in lengths with a dark gap at each stair tower, which looks out over the paddock behind
   const parts = 6, w = l / parts; for (let k = 0; k < parts; k++) { const a = k * w + (k ? 1.6 : -1), b = (k + 1) * w - (k < parts - 1 ? 1.6 : -1); K.box('paint', F, [a, b], [-6, D + 0.8], [TOP, TOP + 0.35], '#d3d6d8'); K.box('paint', F, [a, b], [-6.1, -6], [TOP - 0.1, TOP + 0.55], '#eceeee'); for (let s = a + 3; s < b; s += 5.8) K.box('ribbed', F, [s, s + 0.25], [-5.8, D], [TOP + 0.35, TOP + 0.6], '#ffffff', 'b'); if (k) { K.box('ribbed', F, [k * w - 1.6, k * w + 1.6], [6, D + 5], [-3, TOP + 1.9], '#8a9299'); K.box('glass', F, [k * w - 1.1, k * w + 1.1], [D + 5, D + 5.08], [1, TOP + 1]); } }
   // the lane climbs 5 m along the building while its floors are level: grey panels close the wedge above the garages, and the wall past the last one at each end, where pit.js leaves plain white
@@ -101,6 +82,6 @@ export function spa(C, flood, time) {
     if (k === lounges) { lounge(C, town, P); return true; } const [x, y] = F.ground(l / 2, w / 2); if (Math.hypot(x + 125, y - 565) > 65) return false; const floors = l * w > 400 ? 3 : 2, eave = floors * 3.1; gable('shingle', 'white', eave, Math.min(5, w * 0.24), 0.6, '#6f757c', '#f4f1ea');
     for (let q = 0; q < floors; q++) for (const o of [[-0.05, 0.02], [w - 0.02, w + 0.05]]) for (let s = 1.4; s < l - 1.6; s += 3.1) windowAt(town, F, s, o, 0.9 + q * 3.1); return true;
   };
-  small(C, town, { taken: new Set([pits, old]), special });
+  small(C, site, { taken: new Set([pits, old]), special });
   const chunks = site.finish(time); return { group: site.group, chunks, update: (night) => site.update(night) };
 }

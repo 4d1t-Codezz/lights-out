@@ -31,7 +31,16 @@ def nearOk(p):
 def farOk(p):
     inside = (p[:, 0] > g['x0']) & (p[:, 0] < g['x0'] + wide) & (p[:, 1] > g['y0']) & (p[:, 1] < g['y0'] + high)
     return ~inside & (np.hypot(p[:, 0] - far['x'], p[:, 1] - far['y']) < REACH)
-FOREST = {'spa': dict(dark=0.275, farDark=0.20, reach=2900)}  # closed forest, right up to the fences
+FOREST = {'spa': dict(dark=0.275, farDark=0.20, reach=2900), 'monza': dict(dark=0.30, farDark=0.24, reach=2300, firs=0, rings=[(-75, 350, 332, 9)])}  # closed forest, right up to the fences
+def built(o):
+    """Where a tree cannot stand though the photo is dark there (shade beside a wall looks like a wood): 1 m cells of buildings, grandstands, the pit lane and old roads (rings: x, y, radius, half width)."""
+    m = np.zeros((int(high), int(wide)), np.uint8); at = lambda p: np.int32(np.round(np.asarray(p, float).reshape(-1, 2) - [g['x0'], g['y0']])); L = json.load(open(d + 'pit.json'))
+    for b in s['buildings']: cv2.fillPoly(m, [at(b['p'])], 1)
+    for st in s['stands']:
+        f = np.asarray(st['front']).reshape(-1, 2); u = f[-1] - f[0]; u /= np.hypot(*u); cv2.fillPoly(m, [at(np.concatenate([f, f[::-1] + np.array([u[1], -u[0]]) * (st['depth'] + 2)]))], 1)
+    m = cv2.dilate(m, np.ones((7, 7), np.uint8)); cv2.polylines(m, [at(np.stack([L['x'], L['y']], 1))], False, 1, 16)
+    for x, y, r, half in o.get('rings', []): cv2.circle(m, tuple(int(v) for v in at([x, y])[0]), r, 1, 2 * half)
+    return m
 def closed(o):
     """Every tree of a closed forest: tight along its edges and beside the track, where it is seen, thinner and taller inside. Spruce stands are the darker, bluer ones."""
     def mask(path, w, h, dark, gate):
@@ -42,11 +51,12 @@ def closed(o):
         wood, depth, hue = M; pick = lambda a, p: a[np.clip(((p[:, 1] - y0) / h * a.shape[0]).astype(int), 0, a.shape[0] - 1), np.clip(((p[:, 0] - x0) / w * a.shape[1]).astype(int), 0, a.shape[1] - 1)]
         xs, ys = np.meshgrid(np.arange(x0, x0 + w, fine), np.arange(y0, y0 + h, fine)); p = np.stack([xs.ravel(), ys.ravel()], 1); p += rng.uniform(-0.45, 0.45, p.shape) * fine; p = p[pick(wood, p)]; gap = keep(p); p, gap = p[gap > 0], gap[gap > 0]
         edge = pick(depth, p) < 0.8; tight = edge | (gap < 45); keepIt = tight | (rng.uniform(size=len(p)) < (fine / step) ** 2); p, edge, tight, gap = p[keepIt], edge[keepIt], tight[keepIt], gap[keepIt]
-        patches = np.sin(p[:, 0] / 61 + 2 * np.sin(p[:, 1] / 83)) * np.sin(p[:, 1] / 47 + 1.3); fir = pick(hue, p) + 0.03 * patches + rng.normal(0, 0.015, len(p)) < np.quantile(pick(hue, p), 0.74); u = rng.uniform(size=len(p)); front = edge & (u < 0.6)
+        patches = np.sin(p[:, 0] / 61 + 2 * np.sin(p[:, 1] / 83)) * np.sin(p[:, 1] / 47 + 1.3); fir = pick(hue, p) + 0.03 * patches + rng.normal(0, 0.015, len(p)) < (np.quantile(pick(hue, p), 0.74) if o.get('firs', 1) else -9); u = rng.uniform(size=len(p)); front = edge & (u < 0.6)
         kind = np.where(fir, np.where(front, 3, 1), np.where(front, 7, 5)) + (rng.uniform(size=len(p)) < 0.5); tall = np.where(fir, np.where(front, rng.uniform(9, 17, len(p)), rng.uniform(19, 29, len(p))), np.where(front, rng.uniform(9, 16, len(p)), rng.uniform(15, 23, len(p))))
         return np.column_stack([p, 1000 * kind + np.round(tall * 10)])
+    block = built(o)
     def byTrack(p):  # metres to the road, 0 where no tree may stand
-        a = np.clip(((p[:, 0] - g['x0']) / g['g']).astype(int), 0, g['w'] - 1); b = np.clip(((p[:, 1] - g['y0']) / g['g']).astype(int), 0, g['h'] - 1); gap = np.concatenate([np.sqrt(((q[:, None] - track[None]) ** 2).sum(2)).min(1) for q in np.array_split(p, 200)]); return np.where((gap > 13) & ~water[b, a], gap, 0)
+        a = np.clip(((p[:, 0] - g['x0']) / g['g']).astype(int), 0, g['w'] - 1); b = np.clip(((p[:, 1] - g['y0']) / g['g']).astype(int), 0, g['h'] - 1); gap = np.concatenate([np.sqrt(((q[:, None] - track[None]) ** 2).sum(2)).min(1) for q in np.array_split(p, 200)]); free = block[np.clip((p[:, 1] - g['y0']).astype(int), 0, block.shape[0] - 1), np.clip((p[:, 0] - g['x0']).astype(int), 0, block.shape[1] - 1)] == 0; return np.where((gap > 13) & ~water[b, a] & free, gap, 0)
     def beyond(p): inside = (p[:, 0] > g['x0']) & (p[:, 0] < g['x0'] + wide) & (p[:, 1] > g['y0']) & (p[:, 1] < g['y0'] + high); return np.where(~inside & (np.hypot(p[:, 0] - far['x'], p[:, 1] - far['y']) < o['reach']), 999.0, 0)
     n = grow(mask(d + 'sat.jpg', int(wide), int(high), o['dark'], 0.035), g['x0'], g['y0'], wide, high, 11, 5.5, byTrack); r = 2 * far['r']; m = grow(mask(d + 'far.jpg', 1536, 1536, o['farDark'], 0.0), far['x'] - far['r'], far['y'] - far['r'], r, r, 19, 13, beyond); return n, m
 if id_ in FOREST:

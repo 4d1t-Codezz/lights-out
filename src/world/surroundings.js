@@ -12,6 +12,7 @@ import { stadium } from './stadium.js';
 import { sweep, along } from './build.js';
 import { cota } from './cota.js';
 import { spa } from './spa.js';
+import { monza } from './monza.js';
 
 const rand = rng(7), between = (a, b) => a + rand() * (b - a);
 const ROW = 0.9, RISE = 0.48, SEAT = 0.55, BASE = 2.4, BAY = 18;
@@ -213,7 +214,7 @@ function hotel(C) {
 
 function bridges(C, flood) {
   const g = new THREE.Group(), T = C.track, deck = flooded(new THREE.MeshStandardMaterial({ color: 0xa9a9a5, roughness: 0.85, side: THREE.DoubleSide }), flood, 0.35), glass = new THREE.MeshStandardMaterial({ color: 0x9fb4bd, roughness: 0.2, metalness: 0.2, transparent: true, opacity: 0.45, side: THREE.DoubleSide, emissive: 0xffb45c, emissiveIntensity: 0 }); g.userData.glass = glass; /* lit from inside at night */ const painted = (c) => { const m = deck.clone(); m.color.set(c); return flooded(m, flood, 0.35); };
-  for (const b of C.scenery.bridges) {
+  for (const b of PLACE.arched ? [] : C.scenery.bridges) { // arched: the circuit's own file draws them
     if (crossings(C).some((q) => { const o = T.posAt(q.over), n = b.p.length, x = b.p[n - 2] - b.p[0], y = b.p[n - 1] - b.p[1], l = Math.hypot(x, y); return Math.hypot((b.p[0] + b.p[n - 2]) / 2 - o.x, (b.p[1] + b.p[n - 1]) / 2 - o.y) < 20 && Math.abs(x * Math.cos(o.hd) + y * Math.sin(o.hd)) > 0.9 * l; })) continue; // the map lists the circuit's own bridge too, and structures.js draws that one
     const P = polyline(b.p), h = T.z[Math.round(b.s / T.step) % T.n] + (b.w > 5 ? 7.2 : 6.4), w = b.w / 2, o = {}; for (const p of P) p.z0 = h;
     const m = new THREE.Mesh(sweep(P, [[-w, 1.1], [-w, -1.2], [w, -1.2], [w, 1.1], [w - 0.25, 1.1], [w - 0.25, 0], [-w + 0.25, 0], [-w + 0.25, 1.1], [-w, 1.1]], 0.2), b.c ? painted(b.c) : deck); m.castShadow = m.receiveShadow = true; g.add(m);
@@ -274,7 +275,7 @@ function marina(C) {
 
 const OWN_TIME = { value: 0 }; // the clock of the crowds a circuit's own buildings bring
 export function buildSurroundings(C, flood) {
-  const g = new THREE.Group(), own = PLACE.own ? { cota, spa }[PLACE.own](C, flood, OWN_TIME) : null, st = grandstands(C, flood, !!own), bl = buildings(C, flood, !!own), ho = hotel(C), sp = sphere(C), arena = stadium(C, flood), ma = marina(C), woods = PLACE.trees === 'oak' ? oaks(C, flood) : palms(C, flood), br = bridges(C, flood); g.add(st.group, bl.group, br, woods); if (PLACE.sea) g.add(ma.group); if (ho) g.add(ho.group); if (sp) g.add(sp.mesh); if (arena) g.add(arena); if (own) { g.add(own.group); st.chunks.push(...own.chunks); } if (st.chunks[0]) flooded(st.chunks[0].material, flood, 0.3);
+  const g = new THREE.Group(), own = PLACE.own ? { cota, spa, monza }[PLACE.own](C, flood, OWN_TIME) : null, st = grandstands(C, flood, !!own), bl = buildings(C, flood, !!own), ho = hotel(C), sp = sphere(C), arena = stadium(C, flood), ma = marina(C), woods = PLACE.trees === 'oak' ? oaks(C, flood) : palms(C, flood), br = bridges(C, flood); g.add(st.group, bl.group, br, woods); if (PLACE.sea) g.add(ma.group); if (ho) g.add(ho.group); if (sp) g.add(sp.mesh); if (arena) g.add(arena); if (own) { g.add(own.group); st.chunks.push(...own.chunks); } if (st.chunks[0]) flooded(st.chunks[0].material, flood, 0.3);
   return { group: g, update(time, night, cam, car, zoom = 1) { // zoom: a long lens brings things nearer, 1 for a normal one
     st.time.value = OWN_TIME.value = time; own?.update(night); ma.time.value = time; if (st.chunks[0]) st.chunks[0].material.userData.uniforms.uFocus.value.copy(car);
     swapShapes(cam, zoom);

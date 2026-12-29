@@ -2,12 +2,15 @@
 // pictures that turn to the camera and are lit as if they were round. Each gets their own clothes, posture and moment to cheer.
 import * as THREE from 'three';
 import { loadTexture, patch } from './util.js';
+import { PLACE } from './places.js';
 
 const COLS = 42, ROWS = 16, POSES = 5, VIEWS = 8, PEOPLE = 16, LAP = 0, CLAP = 1, PHONE = 3, STAND = 4; // the sheet's layout, as bake.mjs writes it
 const FEET = 0.47; // m from the bottom of a picture up to the seat
 const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 // What race fans wear: mostly dark, white and grey, with the teams' colours in between.
 const CLOTHES = ['#d8d8d4', '#d8d8d4', '#e6e4dc', '#191b20', '#191b20', '#24262b', '#53575d', '#8b8f94', '#14204a', '#14204a', '#1b3157', '#4a6484', '#b3121c', '#b3121c', '#a81a20', '#e0660c', '#e0660c', '#0b7f78', '#6d1f28', '#2c4a34', '#b8a27c', '#c9b14a'];
+
+if (PLACE.fans === 'red') CLOTHES.push(...Array(16).fill('#b3121c'), ...Array(8).fill('#c4161f'), ...Array(5).fill('#8f0f17'), '#e8c21c', '#e8c21c'); // the tifosi
 
 let MAT = null;
 function crowdMaterial(time) {
