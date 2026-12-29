@@ -5,10 +5,10 @@
 // The satellite picture is older than the race: it shows foundations where the pit building stands and bare ground under the stands. So those follow the map and the published facts, not the picture.
 // Guessed: every wall not seen from above, heights of the halls (12 to 21 m), all colours of seats, steel and banners, rows and how full each stand is, the look of the pit building, tents, cars, size of the flag.
 import * as THREE from 'three';
-import { flooded, loadTexture, patch, pitBuilding, rng, sunThrough } from './util.js';
+import { GRAIN, NOISE, flooded, geometry, loadTexture, noiseMap, patch, pitBuilding, rng, sunThrough } from './util.js';
 import { frame } from './build.js';
 import { Fronts, Names, frontMaterial } from './neon.js';
-import { PIPE, Site, bleachers, facing, hash, inside, marquee, rail, small } from './stands.js';
+import { PIPE, Site, banner, bleachers, facing, hash, inside, marquee, rail, small } from './stands.js';
 
 const r = rng(2026), V = (x, y, z) => new THREE.Vector3(x, y, z), RED = '#b3161f', GOLD = '#e3a91c', NAVY = '#173a6b';
 const PRINTS = [['#b3161f', '#f4f2ec', 'MADRING'], ['#e7e5de', '#17181b', 'FORMULA 1'], ['#17181b', '#e9e9e6', 'GRAN PREMIO DE ESPAÑA'], ['#e3a91c', '#7d1016', 'ESPAÑA'], ['#173a6b', '#f0eee8', 'IFEMA MADRID'], ['#dedcd4', '#a3202a', 'LA MONUMENTAL'], ['#7d1016', '#f0c53a', 'VAMOS'], ['#2b3038', '#f4f2ec', 'MADRID']];
@@ -27,13 +27,18 @@ export const STANDS = {
   20: open('E20 E22', [[0.34, 18, 0, 0.94], [0.33, 18, 0.5, 0.89], [0.33, 17, 1, 0.8]], { tint: '#b0b3b0', base: 2, flags: 8, skirt: [2, 3, 1] }), 21: open('E23', [[1, 13, 0.8, 0.9]], { tint: '#9c8f73', seat: 'plank', skirt: [4, 1] }), 22: open('E24', [[1, 18, 0, 0.91]], { tint: '#6f7f8d', skirt: [3, 7] }),
   23: open('F1', [[1, 14, 0, 0.78]], { tint: '#b9b4a4', skirt: [4, 2] }), 24: open('F2', [[1, 7, 0, 0.93]], { base: 1, tint: '#b02a2c', flags: 2, skirt: [4] }), 25: open('F3 F4', [[0.5, 18, 0, 0.9], [0.5, 17, 0.8, 0.95]], { base: 2, tint: '#a9aeb0', skirt: [4, 0, 3] }) };
 
+/** The ground a mapped stand really gets. F2 is squeezed between the road and the north convention centre: the map lets it reach into the building, so it is shorter and shallower here. */
+export const standAt = (st, k) => (k === 24 ? { ...st, front: st.front.slice(0, 42), depth: 5 } : st);
+
 /** The halls by their number in scenery.json. teeth: rows of sawtooth rooflights; dots: small square ones; no: the number on the wall. */
 export const HALLS = {
-  0: { no: 1, h: 12, roof: '#5c605e', wall: '#b9bab4', dots: [21, 13] }, 13: { no: 2, h: 12, roof: '#5f6361', wall: '#b9bab4', dots: [23, 14] }, 6: { no: 3, h: 15, roof: '#a3a49c', wall: '#c6c5bd', teeth: 1 }, 4: { no: 4, h: 15, roof: '#a6a79f', wall: '#c9c7be', teeth: 1 }, 11: { no: 5, h: 15, roof: '#a0a29b', wall: '#c1c1ba', teeth: 1 },
-  9: { no: 6, h: 16, roof: '#6a6f69', wall: '#aeb1ad' }, 10: { no: 7, h: 15, roof: '#a3a49c', wall: '#c6c5bd', teeth: 1 }, 12: { no: 8, h: 15, roof: '#a5a69e', wall: '#c4c3bb', teeth: 1 }, 7: { no: 9, h: 17, roof: '#7b7e76', wall: '#b5b8b4', dots: [12, 13] }, 5: { no: 10, h: 17, roof: '#7d8078', wall: '#b5b8b4', dots: [12, 13] }, 93: { h: 13, roof: '#d9d7cf', wall: '#d2d0c8' }, 87: { h: 15, roof: '#c9cac6', wall: '#cfd1cf' } };
+  0: { no: 1, h: 12, roof: '#4a4e4e', wall: '#b9bab4', dots: [21, 13] }, 13: { no: 2, h: 12, roof: '#4c5050', wall: '#b9bab4', dots: [23, 14] }, 6: { no: 3, h: 15, roof: '#8b8d87', wall: '#c6c5bd', teeth: 1 }, 4: { no: 4, h: 15, roof: '#8e9089', wall: '#c9c7be', teeth: 1 }, 11: { no: 5, h: 15, roof: '#898b86', wall: '#c1c1ba', teeth: 1 },
+  9: { no: 6, h: 16, roof: '#565b57', wall: '#aeb1ad' }, 10: { no: 7, h: 15, roof: '#8b8d87', wall: '#c6c5bd', teeth: 1 }, 12: { no: 8, h: 15, roof: '#8d8f88', wall: '#c4c3bb', teeth: 1 }, 7: { no: 9, h: 17, roof: '#696c67', wall: '#b5b8b4', dots: [12, 13] }, 5: { no: 10, h: 17, roof: '#6b6e69', wall: '#b5b8b4', dots: [12, 13] }, 93: { h: 13, roof: '#d9d7cf', wall: '#d2d0c8' }, 87: { h: 15, roof: '#c9cac6', wall: '#cfd1cf' } };
 /** The two great smooth roofs of halls 12 and 14: their corners, measured on the picture. */
 export const SHELLS = { 1: { no: 14, roof: [[382.2, -476.7], [499.5, -450.8], [519, -571.3], [402.3, -594]] }, 14: { no: 12, roof: [[407.8, -622.6], [525.2, -604.3], [542.8, -720.8], [426.2, -741.6]] } };
 const NORTH = 8, LONG = 81, ROUND = 80;
+/** On the map, but open ground on the picture: an outdoor event space, where a mapped stand reaches over its edge. */
+export const OUTDOORS = 94;
 /** The south convention centre is missing from the map: front corners (east, west) and depth, from the picture. */
 export const SOUTH = { a: [211.7, -780.8], b: [136.1, -795.3], deep: 80, drum: [169.1, -747.6], r: 22 };
 export const pairs = (p) => { const P = []; for (let i = 0; i < p.length; i += 2) P.push([p[i], p[i + 1]]); return P; };
@@ -51,7 +56,7 @@ const footing = (C, P) => { const zs = P.map((p) => C.groundZ(...p)), z = Math.m
 function tooth(K, a, b, w, d, z, up = 2.2) { const p = (s, t, h) => { const [x, y] = back(a + s, b + t); return V(x, z + h, -y); }; K.face('white', [p(0, 0, 0.15), p(w, 0, 0.15), p(w, d, up), p(0, d, up)], '#b9ab9e'); K.face('glass', [p(w, d, 0), p(0, d, 0), p(0, d, up), p(w, d, up)]); for (const s of [0, w]) K.face('ribbed', [p(s, 0, 0), p(s, d, 0), p(s, d, up)], '#8c8d88'); }
 
 function hall(C, site, k, o, names) {
-  const P = ringOf(C.scenery.buildings[k]), K = site.kitAt(...P[0]), { z, low } = footing(C, P), h = o.h; block(K, P, z, low, h, { tint: o.wall, roof: 'ribbed', cover: o.roof }); let signs = 0;
+  const P = ringOf(C.scenery.buildings[k]), K = site.kitAt(...P[0]), { z, low } = footing(C, P), h = o.h; block(K, P, z, low, h, { wall: 'sheet', tint: o.wall, roof: 'skin', cover: o.roof }); let signs = 0;
   P.map((a, i) => ({ a, b: P[(i + 1) % P.length] })).map((e) => ({ ...e, l: Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]) })).sort((p, q) => q.l - p.l).forEach(({ a, b, l }) => {
     if (l < 9) return; const F = frame(a, b, z); K.box('concrete', F, [0, l], [0, 0.18], [low, 3.4], '#aaa79d', 'b'); K.box('paint', F, [0, l], [0, 0.35], [h + 0.35, h + 0.85], '#8e9290', 'b'); K.box('glass', F, [1.2, l - 1.2], [0, 0.1], [h - 3.4, h - 1.7], null, 'tb'); // a strip of windows under the roof
     const n = Math.max(1, Math.round(l / 9.2)); for (let i = 0; i <= n; i++) { const s = 0.3 + ((l - 0.6) * i) / n; K.box('paint', F, [s - 0.22, s + 0.22], [0, 0.5], [low, h + 0.4], '#9b9f9c', 'b'); if (i < n && l > 24) { const m = s + (l - 0.6) / n / 2; if (i % 3 === 1) { K.box('dark', F, [m - 2.4, m + 2.4], [0.1, 0.24], [-0.3, 4.8], null, 'b'); K.box('paint', F, [m - 2.7, m + 2.7], [0.1, 1.5], [4.9, 5.1], '#d5d6d2'); } else if (i % 3 === 0) K.box('glass', F, [m - 2.8, m + 2.8], [0.1, 0.22], [0.1, 2.9], null, 'b'); } }
@@ -64,9 +69,9 @@ function hall(C, site, k, o, names) {
 }
 /** Halls 12 and 14: a stone-coloured lower floor on the mapped outline and, set back above it, a great smooth roof that swells a little. */
 function shell(C, site, k, o, names) {
-  const P = ringOf(C.scenery.buildings[k]), K = site.kitAt(...P[0]), { z, low } = footing(C, P), LOW = 8.4, EAVE = 16.4; block(K, P, z, low, LOW, { wall: 'concrete', tint: '#cbbfae', cover: '#b7a999', lip: 1 }); const R = o.roof, N = 14, mix = (s, t) => [0, 1].map((q) => (R[0][q] * (1 - s) + R[1][q] * s) * (1 - t) + (R[3][q] * (1 - s) + R[2][q] * s) * t), top = (s, t) => { const [x, y] = mix(s, t); return V(x, z + EAVE + 4.4 * (1 - (2 * s - 1) ** 4) * (1 - (2 * t - 1) ** 2), -y); };
+  const P = ringOf(C.scenery.buildings[k]), K = site.kitAt(...P[0]), { z, low } = footing(C, P), LOW = 8.4, EAVE = 16.4; block(K, P, z, low, LOW, { wall: 'sheet', tint: '#bdb5a9', roof: 'skin', cover: '#a39789', lip: 1 }); const R = o.roof, N = 14, mix = (s, t) => [0, 1].map((q) => (R[0][q] * (1 - s) + R[1][q] * s) * (1 - t) + (R[3][q] * (1 - s) + R[2][q] * s) * t), top = (s, t) => { const [x, y] = mix(s, t); return V(x, z + EAVE + 4.4 * (1 - (2 * s - 1) ** 4) * (1 - (2 * t - 1) ** 2), -y); };
   P.forEach((a, i) => { const b = P[(i + 1) % P.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 14) return; const F = frame(a, b, z); K.box('glass', F, [1, l - 1], [0.02, 0.12], [0.3, 3.4], null, 'tb'); for (let s = 1; s < l; s += 5.5) K.box('white', F, [s - 0.25, s + 0.25], [0, 0.45], [low, LOW + 1], '#c6bbab', 'b'); });
-  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) K.face('skin', [top(i / N, j / N), top(i / N, (j + 1) / N), top((i + 1) / N, (j + 1) / N), top((i + 1) / N, j / N)], new THREE.Color('#a8a9a4').multiplyScalar(0.97 + 0.05 * r()));
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) K.face('skin', [top(i / N, j / N), top(i / N, (j + 1) / N), top((i + 1) / N, (j + 1) / N), top((i + 1) / N, j / N)], '#8f918d');
   R.forEach((a, i) => { const b = R[(i + 1) % 4], F = frame(b, a, z), l = F.l; K.box('paint', F, [-0.3, l + 0.3], [-0.6, 0.1], [EAVE - 1.3, EAVE + 0.1], '#c4c5c1'); K.box('ribbed', F, [2, l - 2], [-2.6, -2.4], [LOW, EAVE - 3.6], '#b4b3ab', 'tb'); K.box('glass', F, [2, l - 2], [-2.6, -2.42], [EAVE - 3.6, EAVE - 1], null, 'tb'); for (let s = 2; s <= l - 2; s += (l - 4) / 12) K.pipe('paint', F.at(s, -0.5, EAVE - 1), F.at(s, -2.2, LOW), 0.2, 5, PIPE); K.box('paint', F, [l * 0.12, l * 0.12 + 8], [-2.4, -2.1], [LOW + 0.2, LOW + 6.2], NAVY); names.add(`${o.no}`, F, l * 0.12 + 4, -2, LOW + 0.4, 5.6); });
 }
 
@@ -76,7 +81,7 @@ function pits(C, site) {
   const parts = [[0, end, true], [along(SOUTH.b) + 2.5, l, false]];
   for (const [s0, s1, garages] of parts) {
     const n = Math.round((s1 - s0) / 6.4), w = (s1 - s0) / n; K.box('white', F, [s0, s1], [9.3, D], [-2, T3], '#c9c8c2', 'tb'); K.box('concrete', F, [s0, s1], [-1.2, D], [T3 - 0.1, T3 + 0.35], '#b9b8b2');
-    if (!garages) { K.box('white', F, [s0, s1], [0, 0.3], [-1, T1], '#c4c4bf', 'tb'); for (let s = s0 + 1.2; s < s1 - 6; s += 8.4) { K.box('ribbed', F, [s, s + 6], [-0.08, 0], [0, 4], '#8b9093', 'b'); K.box('paint', F, [s - 0.25, s + 6.25], [-0.14, 0], [4, 4.3], RED, 'b'); } } // doors of the three spare garages and the stores, shut
+    if (!garages) { K.box('white', F, [s0, s1], [-0.08, 0.5], [-1, T1], '#c4c4bf', 'tb'); for (let s = s0 + 1.2; s < s1 - 6; s += 8.4) { K.box('ribbed', F, [s, s + 6], [-0.16, -0.08], [0, 4], '#8b9093', 'b'); K.box('paint', F, [s - 0.25, s + 6.25], [-0.22, -0.08], [4, 4.3], RED, 'b'); } } // doors of the three spare garages and the stores, shut
     for (const [h, e, g] of [[T1, -3.1, 1.3], [T2, -2.1, 1.9]]) { // slabs with a white edge, glass rooms behind the terrace
       K.box('concrete', F, [s0, s1], [e, 9.4], [h - 0.05, h + 0.35], '#b4b4af'); K.box('paint', F, [s0 - 0.1, s1 + 0.1], [e - 0.16, e], [h - 0.4, h + 0.55], '#dcdedd'); K.box('paint', F, [s0 - 0.1, s1 + 0.1], [e - 0.19, e - 0.16], [h - 0.4, h - 0.28], RED); K.box('glass', F, [s0 + 0.2, s1 - 0.2], [g, g + 0.12], [h + 0.35, h + 4.2], null, 'tb'); rail(K, F, [s0, s1], e + 0.15, h + 0.35);
       for (let s = s0 + 0.8; s < s1 - 0.8; s += 0.72) if (r() < 0.62 * (0.35 + Math.abs(Math.sin(s / 11 + h)))) folk.push(new THREE.Matrix4().makeRotationY(facing(F) + (r() - 0.5) * 1.1).setPosition(F.at(s, e + 0.7 + 1.9 * r() ** 2, h + 0.82))); }
@@ -85,6 +90,9 @@ function pits(C, site) {
     rail(K, F, [s0, s1], -1, T3 + 0.35); K.box('glass', F, [s0 + 8, s1 - 8], [5, 5.1], [T3 + 0.35, TOP], null, 'tb'); for (const s of [s0, s1 - 0.25]) { K.box('white', F, [s, s + 0.25], [garages ? 0 : 0, D], [-2, T3 + 0.2], '#c4c4be'); K.box('glass', F, [s - 0.05, s + 0.3], [2, 8], [T1 + 0.8, T3 - 0.9], null, 'tb'); }
     for (let s = s0 + 2; s < s1 - 2; s += 0.85) if (r() < 0.4) folk.push(new THREE.Matrix4().makeRotationY(facing(F) + (r() - 0.5) * 1.6).setPosition(F.at(s, -0.4 + 2 * r(), T3 + 0.82)));
   }
+  { // between the two parts a wall closes the pit lane off from the entrance: glass doors and printed boards along it, a flat canopy above
+    const s0 = end + 0.6, s1 = parts[1][0] - 0.6, n = Math.round((s1 - s0) / 8), w = (s1 - s0) / n; K.box('white', F, [s0, s1], [-0.08, 0.55], [-1, T1], '#c4c4bf', 'b'); /* just in front of the plain wall pit.js puts there */ for (let k = 0; k < n; k++) { const a = s0 + k * w; if (k % 3 === 1) { K.box('glass', F, [a + 0.6, a + w - 0.6], [-0.16, -0.08], [0.05, 3.4], null, 'b'); K.box('paint', F, [a + 0.4, a + w - 0.4], [-0.6, -0.08], [3.4, 3.7], '#dfe0dd'); } else banner(site.cloths, (u, q, h) => F.at(u, -0.16 - q * 0.2, h), a + 0.3, a + w - 0.3, 0.9, 4.6, [0, 2, 4, 7, 3][k % 5], true); }
+    K.box('paint', F, [s0, s1], [-1.6, 1.2], [T1, T1 + 0.3], '#d5d7d5'); }
   for (let k = 0; k < folk.length; k += 260) site.blocks.push(folk.slice(k, k + 260));
 }
 
@@ -93,22 +101,22 @@ function southCentre(C, site, names) {
   const { a, b, deep, drum: [x, y], r: R } = SOUTH, K = site.near, z = C.groundZ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), F = frame(a, b, z), l = F.l, H = 20.5, P = [F.ground(0, 0), F.ground(0, deep), F.ground(l, deep), F.ground(l, 0)], N = 40, at = (k, q, h) => { const t = (k * 2 * Math.PI) / N; return V(x + Math.cos(t) * q, z + h, -(y + Math.sin(t) * q)); };
   P.forEach((p, i) => { const q = P[(i + 1) % 4], G = frame(p, q, z), n = Math.round(G.l / 5.4), w = G.l / n; K.box('glass', G, [0, G.l], [-0.6, -0.5], [-1, H - 1.4], null, 'tb'); for (let k = 0; k <= n; k++) K.box('white', G, [k * w - 0.3, k * w + 0.3], [-0.5, 0], [-1.5, H], '#c2c3be', 'tb'); for (const h of [4.9, 9.6, 14.3]) K.box('paint', G, [0, G.l], [-0.5, -0.1], [h, h + 0.7], '#b4b7b6'); K.box('white', G, [-0.5, G.l + 0.5], [-1.4, 0.5], [H - 1.5, H + 1], '#c9c9c4'); });
   { // roof with a round hole: quads from the ring out to the square
-    const c = F.ground(0, 0), s = (p) => [(p[0] - c[0]) * F.ux + (p[1] - c[1]) * F.uy, (p[0] - c[0]) * F.uy - (p[1] - c[1]) * F.ux], [cs, co] = s([x, y]), edge = (t) => { const dx = Math.cos(t), dy = Math.sin(t), k = Math.min(dx > 0 ? (l - 1 - cs) / dx : dx < 0 ? (1 - cs) / dx : 1e9, dy > 0 ? (deep - 1 - co) / dy : dy < 0 ? (1 - co) / dy : 1e9); return F.at(cs + dx * k, co + dy * k, H); }, rim = (t) => F.at(cs + Math.cos(t) * R, co + Math.sin(t) * R, H), M = 64; for (let k = 0; k < M; k++) { const t = (k * 2 * Math.PI) / M, u = ((k + 1) * 2 * Math.PI) / M; K.face('concrete', [rim(t), edge(t), edge(u), rim(u)], '#b3a999'); }
+    const c = F.ground(0, 0), s = (p) => [(p[0] - c[0]) * F.ux + (p[1] - c[1]) * F.uy, (p[0] - c[0]) * F.uy - (p[1] - c[1]) * F.ux], [cs, co] = s([x, y]), edge = (t) => { const dx = Math.cos(t), dy = Math.sin(t), k = Math.min(dx > 0 ? (l - 1 - cs) / dx : dx < 0 ? (1 - cs) / dx : 1e9, dy > 0 ? (deep - 1 - co) / dy : dy < 0 ? (1 - co) / dy : 1e9); return F.at(cs + dx * k, co + dy * k, H); }, rim = (t) => F.at(cs + Math.cos(t) * R, co + Math.sin(t) * R, H), M = 64; for (let k = 0; k < M; k++) { const t = (k * 2 * Math.PI) / M, u = ((k + 1) * 2 * Math.PI) / M; K.face('skin', [rim(t), edge(t), edge(u), rim(u)], '#968e82'); }
     for (const [p, q, d, e] of [[8, 18, 22, 44], [62, 72, 12, 30]]) K.box('white', F, [p, q], [d, e], [H, H + 3.2], '#d6d5d0', 'b'); for (const [p, q, d, e] of [[26, 50, 4, 15], [28, 52, 64, 74]]) for (let k = p; k < q; k += 4) K.box('dark', F, [k, k + 3.6], [d, e], [H + 0.4, H + 0.6], '#cfd6e6'); }
   for (let k = 0; k < N; k++) { K.face('paint', [at(k, R, H - 6), at(k + 1, R, H - 6), at(k + 1, R, H + 2.6), at(k, R, H + 2.6)], '#59636d'); K.face('paint', [at(k, R, H + 2.6), at(k + 1, R, H + 2.6), at(k + 1, R - 1, H + 2.6), at(k, R - 1, H + 2.6)], '#c4c6c4'); K.face('paint', [at(k, R - 1, H - 6), at(k + 1, R - 1, H - 6), at(k + 1, R - 1, H + 2.6), at(k, R - 1, H + 2.6)], '#4a535c'); K.face('glass', [at(k, R - 1, H - 6), at(k + 1, R - 1, H - 6), at(k + 1, 0.1, H - 0.6), at(k, 0.1, H - 0.6)]); }
-  names.add('IFEMA MADRID', frame(F.ground(l, 0), F.ground(0, 0), z), l / 2, 0.75, H - 1.75, 3.2);
+  const G = frame(F.ground(l, 0), F.ground(0, 0), z); K.box('paint', G, [l / 2 - 19, l / 2 + 19], [0.05, 0.5], [H - 6.6, H - 1.8], NAVY); names.add('IFEMA MADRID', G, l / 2, 0.6, H - 6.7, 4.6, 36);
 }
 /** The north convention centre: glass towards the motorway under a flat roof with a blue rooflight along its front. */
 function northCentre(C, site) {
-  const P = ringOf(C.scenery.buildings[NORTH]), K = site.kitAt(...P[0]), { z, low } = footing(C, P), H = 17; block(K, P, z, low, H, { wall: 'white', tint: '#bdbcb5', cover: '#74787a', lip: 1.1 });
+  const P = ringOf(C.scenery.buildings[NORTH]), K = site.kitAt(...P[0]), { z, low } = footing(C, P), H = 17; block(K, P, z, low, H, { wall: 'white', tint: '#bdbcb5', roof: 'skin', cover: '#5e6264', lip: 1.1 });
   P.forEach((a, i) => { const b = P[(i + 1) % P.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 12) return; const F = frame(a, b, z), n = Math.round(l / 4.2); K.box('glass', F, [1, l - 1], [0.05, 0.16], [0.4, H - 2.4], null, 'tb'); for (let k = 0; k <= n; k++) K.box('paint', F, [1 + ((l - 2) * k) / n - 0.14, 1 + ((l - 2) * k) / n + 0.14], [0.1, 0.7], [low, H - 1.6], '#b9bdbd', 'b'); K.box('white', F, [0, l], [0, 1.6], [H - 2, H - 1.3], '#c6c6c1'); });
   const Q = P.map(turned), a0 = Math.min(...Q.map((q) => q[0])), a1 = Math.max(...Q.map((q) => q[0])), b1 = Math.max(...Q.map((q) => q[1])); for (let a = a0 + 14; a < a1 - 8; a += 6) for (const d of [12, 19]) if ([[0, 0], [5.4, 0], [0, 6], [5.4, 6]].every(([p, q]) => inside(Q, a + p, b1 - d + q))) tooth(K, a, b1 - d, 5.4, 5.6, z + H, 1.3);
 }
 /** The long low building beside the third straight: a pale spine with rows of dark rooflights on both sides, and a round wing at its south end. */
 function longBuilding(C, site) {
-  const P = ringOf(C.scenery.buildings[LONG]), Q = ringOf(C.scenery.buildings[ROUND]), K = site.kitAt(...P[0]), { z, low } = footing(C, [...P, ...Q]), H = 9.5; block(K, P, z, low, H, { wall: 'white', tint: '#a9a79f', cover: '#6d6e69' }); block(K, Q, z, low, H + 1.4, { wall: 'stone', tint: '#a56850', roof: 'ribbed', cover: '#b9b2a4' });
+  const P = ringOf(C.scenery.buildings[LONG]), Q = ringOf(C.scenery.buildings[ROUND]), K = site.kitAt(...P[0]), { z, low } = footing(C, [...P, ...Q]), H = 9.5; block(K, P, z, low, H, { wall: 'white', tint: '#a9a79f', roof: 'skin', cover: '#565854' }); block(K, Q, z, low, H + 1.4, { wall: 'sheet', tint: '#8c776b', roof: 'skin', cover: '#a59f93' });
   const F = frame([-240.4, -557.4], [-204.8, -749], z + H); K.box('membrane', F, [0, F.l], [-3.6, 3.6], [0, 1.7], '#c3baab', 'b'); for (let s = 24; s < F.l - 4; s += 10) for (const [o0, o1] of [[-26, -7], [7, 15]]) { if (![[s, o0], [s + 5, o0], [s, o1], [s + 5, o1]].every((q) => inside(P, ...F.ground(...q)))) continue; K.face('ribbed', [F.at(s + 5, o0, 0.1), F.at(s + 5, o1, 0.1), F.at(s, o1, 2), F.at(s, o0, 2)], '#80817b'); K.face('glass', [F.at(s, o0, 0), F.at(s, o1, 0), F.at(s, o1, 2), F.at(s, o0, 2)]); }
-  for (const R of [P, Q]) R.forEach((a, i) => { const b = R[(i + 1) % R.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 4) return; const G = frame(a, b, z); for (const h of [1, 4.8]) for (let s = 1; s < l - 2.6; s += 4.2) K.box('glass', G, [s, s + 2.6], [0.02, 0.08], [h, h + 2.2], null, 'b'); });
+  for (const R of [P, Q]) R.forEach((a, i) => { const b = R[(i + 1) % R.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 4) return; const G = frame(a, b, z); if (R === Q) { for (const h of [1.2, 5.2]) K.box('glass', G, [0, l], [0.03, 0.1], [h, h + 2], null, 'tb'); K.box('paint', G, [0, l], [0, 0.5], [H + 1.5, H + 2.4], '#b9b3a8', 'b'); return; } for (const h of [1, 4.8]) for (let s = 1; s < l - 2.6; s += 4.2) K.box('glass', G, [s, s + 2.6], [0.02, 0.08], [h, h + 2.2], null, 'b'); });
 }
 
 /** Where the big things without a place on the map stand. Everything here is tried against the road, the pit lane and the stands in test/madrid.test.mjs. */
@@ -162,6 +170,22 @@ function carPark(C, site) {
   const M = new THREE.InstancedMesh(g, flooded(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.2 }), site.flood, 0.12), at.length), q = new THREE.Quaternion(), e = new THREE.Euler(), k = new THREE.Color(); at.forEach(([s, o], i) => { const [x, y] = F.ground(s + (r() - 0.5) * 0.2, o + (r() - 0.5) * 0.4); M.setMatrixAt(i, new THREE.Matrix4().compose(V(x, C.groundZ(x, y), -y), q.setFromEuler(e.set(0, yaw + (r() < 0.4 ? Math.PI : 0) + (r() - 0.5) * 0.04, 0)), V(1, 0.95 + 0.25 * r(), 1))); M.setColorAt(i, k.set(PAINT[Math.floor(r() * PAINT.length)])); }); M.computeBoundingSphere(); M.castShadow = M.receiveShadow = true; site.group.add(M);
 }
 
+/** The bare ground of Valdebebas between these lines, as the picture shows it: x from, x to, y from, y to. */
+const EARTH = [-566, -4, 56, 962];
+/** A thin skin of tan earth over the ground there. The shared ground paints everything that is neither grass nor gravel as grey concrete; here it is dry clay with wheel tracks. It lies on the same grid of heights, and fades out at the barriers. */
+function earth(C, site) {
+  const t = C.json.terrain, box = C.json.ground, [x0, x1, y0, y1] = EARTH, i0 = Math.ceil((x0 - t.x0) / t.g), i1 = Math.floor((x1 - t.x0) / t.g), j0 = Math.ceil((y0 - t.y0) / t.g), j1 = Math.floor((y1 - t.y0) / t.g), w = i1 - i0 + 1, pos = [], fade = [], idx = [], o = {};
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = t.x0 + i * t.g, y = t.y0 + j * t.g; C.track.wall(x, y, o); pos.push(x, C.groundZ(x, y) + 0.03, -y); fade.push(Math.min(1, Math.max(-1, (-o.d - 0.4) / 2.5), (x - x0) / 12, (x1 - x) / 12, (y - y0) / 12, (y1 - y) / 12)); const k = pos.length / 3 - 1; if (i > i0 && j > j0 && Math.max(fade[k], fade[k - 1], fade[k - w], fade[k - w - 1]) > 0) { const a = k - w - 1; idx.push(a, a + 1, a + w + 1, a, a + w + 1, a + w); } }
+  const m = patch(new THREE.MeshStandardMaterial({ roughness: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), 'madridearth', { uniforms: { uGrain: { value: noiseMap() }, uSat: { value: loadTexture(`${C.dir}sat.jpg`, { srgb: true, wrap: false, preview: `${C.dir}sat_s.jpg` }) }, uBox: { value: new THREE.Vector4(box.x0, box.y0, box.w * box.g, box.h * box.g) } }, vertHead: 'attribute float aFade; varying float vFade; varying vec2 vG;', vert: { begin_vertex: '@\nvFade = aFade; vG = vec2(position.x, -position.z);' }, fragHead: `varying float vFade; varying vec2 vG; uniform sampler2D uSat; uniform vec4 uBox; ${GRAIN}`,
+    frag: { color_fragment: `@
+      { vec2 u = (vG - uBox.xy) / uBox.zw; float close_ = 1.0 - smoothstep(15.0, 90.0, length(vViewPosition)); vec3 photo = mix(texture2D(uSat, u).rgb, texture2D(uSat, u, 3.5).rgb, 0.7 * close_); float l = dot(photo, vec3(0.333)), warm = smoothstep(1.15, 1.5, photo.r / max(photo.b, 0.004));
+        vec4 a = tNoise(vG * 0.21), b = tNoise(vG * 1.7), c = tNoise(vG * 9.0); vec3 soil = vec3(0.30, 0.212, 0.125) * clamp(0.45 + 1.35 * l, 0.5, 1.15); soil *= 0.82 + 0.2 * a.r + 0.14 * b.g + close_ * 0.24 * (c.b - 0.5); soil = mix(soil, soil * vec3(0.8, 0.84, 0.74), smoothstep(0.62, 0.8, a.g) * 0.6); // damp hollows and thin weeds
+        diffuseColor.rgb = soil; diffuseColor.a = smoothstep(0.0, 1.0, vFade) * (0.35 + 0.65 * warm); }` } }); const e = new THREE.Mesh(geometry(pos, idx, { aFade: [fade, 1] }), flooded(m, site.flood, 0.05)); e.receiveShadow = true; e.renderOrder = 3; site.group.add(e);
+}
+/** The builders' yard on the east edge of the earth: containers in stacks and site huts, where the picture shows them. */
+export const YARD = { x: -52, y: 250, rows: 3, n: 15 };
+function yard(C, site) { const K = site.kitAt(YARD.x, YARD.y + 100), PAINT = ['#8d2f26', '#2f5277', '#9b7a2c', '#7c8184', '#c9cac6', '#3f5d49']; for (let k = 0; k < YARD.n; k++) for (let q = 0; q < YARD.rows; q++) { if (r() < 0.25) continue; const x = YARD.x + q * 9, y = YARD.y + k * 14.5, F = frame([x, y + 6], [x + 2.4, y + 6], C.groundZ(x, y)); for (let h = 0; h < (r() < 0.35 ? 2 : 1); h++) K.box('ribbed', F, [0, 2.4], [0, 12.2], [h * 2.6 - (h ? 0 : 0.3), h * 2.6 + 2.55], PAINT[Math.floor(r() * 6)], 'b'); } }
+
 /** Offices south and west of the fairground, white new flats at Valdebebas, and the old houses of Hortaleza under tiles. */
 function town(C, site, drawn) {
   const B = C.scenery.buildings, near = new Fronts(), houses = new Set(); B.forEach((b, k) => {
@@ -177,13 +201,15 @@ const K_ = (site, F) => site.townAt(...F.ground(0, 0));
 
 export function build(C, flood, time) {
   const site = new Site(C, flood, PRINTS), { group: g, M, blocks, cloths, flags, tents } = site, B = C.scenery.buildings, drawn = new Map(), names = new Names([['IFEMA MADRID', '#f4f4f1'], ...[...Object.values(HALLS), ...Object.values(SHELLS)].filter((h) => h.no).map((h) => [`${h.no}`, '#f4f4f1'])]);
-  M.skin = flooded(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.15, side: THREE.DoubleSide }), flood, 0.2);
+  // roofs in long sheets with standing seams, walls in upright panels; the lines fade out before they are too fine to draw
+  const sheets = (key, line, more) => flooded(patch(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, ...more }), key, { vertHead: 'varying vec3 vSheet; varying float vUp;', vert: { begin_vertex: '@\nvSheet = position; vUp = abs(normal.y);' }, fragHead: `varying vec3 vSheet; varying float vUp; ${NOISE}`, frag: { color_fragment: `@\n{ vec2 q = mat2(${UX.toFixed(4)}, ${(-UY).toFixed(4)}, ${UY.toFixed(4)}, ${UX.toFixed(4)}) * vec2(vSheet.x, -vSheet.z); ${line} diffuseColor.rgb *= 0.86 + 0.12 * nNoise(q * 0.06 + vSheet.y * 0.11) + 0.1 * nNoise(vec2((q.x + q.y) * 0.7, vSheet.y * 0.12 + q.y * 0.04)); }` } }), flood, 0.2);
+  M.skin = sheets('madridroof', 'float w = fwidth(q.x) / 1.5, e = abs(fract(q.x / 1.5) - 0.5); diffuseColor.rgb *= 1.0 - 0.3 * (1.0 - smoothstep(0.12, 0.5, w)) * smoothstep(0.46 - w, 0.48, e);', { roughness: 0.65, metalness: 0.1 }); M.sheet = sheets('madridwall', 'float u = q.x + q.y, w = fwidth(u) / 1.2, e = abs(fract(u / 1.2) - 0.5), v = abs(fract(vSheet.y / 3.6) - 0.5), t = fwidth(vSheet.y) / 3.6; diffuseColor.rgb *= 1.0 - 0.22 * (1.0 - smoothstep(0.12, 0.5, w)) * smoothstep(0.45 - w, 0.48, e) - 0.25 * (1.0 - smoothstep(0.1, 0.4, t)) * smoothstep(0.485 - t, 0.495, v);', { roughness: 0.55, metalness: 0.15 });
   const sorted = sortTrees(C.scenery.trees, C.scenery); C.scenery.trees = sorted.broad; // the shared trees are planted after this file has run, so what is a pine or in the way leaves their list here
-  for (const [k, o] of Object.entries(HALLS)) { hall(C, site, k, o, names); drawn.set(B[k], 'all'); } for (const [k, o] of Object.entries(SHELLS)) { shell(C, site, k, o, names); drawn.set(B[k], 'all'); } for (const k of [NORTH, LONG, ROUND]) drawn.set(B[k], 'all');
+  for (const [k, o] of Object.entries(HALLS)) { hall(C, site, k, o, names); drawn.set(B[k], 'all'); } for (const [k, o] of Object.entries(SHELLS)) { shell(C, site, k, o, names); drawn.set(B[k], 'all'); } for (const k of [NORTH, LONG, ROUND, OUTDOORS]) drawn.set(B[k], 'all');
   pits(C, site); southCentre(C, site, names); northCentre(C, site); longBuilding(C, site);
-  C.scenery.stands.forEach((st, k) => bleachers(C, site.kitAt(st.front[0], st.front[1]), st, STANDS[k], blocks, cloths, flags));
+  C.scenery.stands.forEach((st, k) => bleachers(C, site.kitAt(st.front[0], st.front[1]), standAt(st, k), STANDS[k], blocks, cloths, flags));
   TENTS.forEach((t, k) => { const P = corners(t), F = frame(P[3], P[2], Math.max(...P.map((p) => C.groundZ(...p)))); marquee(site.town, F, t[2], t[3], -1.5, tents, k * 5 + 2); });
-  CRANES.forEach((c) => crane(C, site, c)); SITE.forEach((s, k) => skeleton(C, site, s, 5 - k)); skyline(C, site); flag(C, site, time); pines(C, site, sorted.pines); carPark(C, site);
+  CRANES.forEach((c) => crane(C, site, c)); SITE.forEach((s, k) => skeleton(C, site, s, 5 - k)); skyline(C, site); flag(C, site, time); pines(C, site, sorted.pines); carPark(C, site); earth(C, site); yard(C, site);
   const near = town(C, site, drawn), front = frontMaterial(flood); g.add(near.mesh(front));
   const chunks = site.finish(time); g.add(names.mesh());
   return { group: g, chunks, draws: (b) => drawn.get(b), update(night) { site.update(night); front.emissiveIntensity = 0.7 * night; names.mat.color.setScalar(0.62 + 0.3 * night); } };
