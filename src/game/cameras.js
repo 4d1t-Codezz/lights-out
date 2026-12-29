@@ -13,13 +13,15 @@ function trackside(T, lane, bridges = []) {
     const inside = T.onDeck(s) || T.inTunnel(s, 6), p = T.posAt(s, side * Math.max(d - 1.1, (side > 0 ? T.wl : T.wr)[i] + 0.4)); out.push({ s, p: new THREE.Vector3(p.x, p.z + (inside || low(s) ? 3 : 4.6 + ((out.length * 7) % 5)), -p.y) });
   } return out;
 }
+// How far from (x, y) one can go along (dx, dy) and still stand 0.7 m clear of the walls: at most `most`, and never closer than 3.5 m.
+export function clearance(T, x, y, dx, dy, most) { const o = {}; for (let d = 3.5; d < most; d += 0.1) { T.wall(x + dx * d, y + dy * d, o); if (o.d < 0.7) return Math.max(3.5, d - 0.1); } return most; }
 export class Cameras {
-  constructor(camera, T, lane, bridges) { this.spots = trackside(T, lane, bridges); this.spot = null; this.angle = 0; this.zoom = 30; this.behind = false; this.aim = new THREE.Vector3(); this.cam = camera; this.mode = 'chase'; this.yaw = null; this.g = 0; this.lat = 0; this.t = 0; this.look = new THREE.Vector3(); this.stop = 0; this.side = 1; }
+  constructor(camera, T, lane, bridges) { this.T = T; this.spots = trackside(T, lane, bridges); this.spot = null; this.angle = 0; this.zoom = 30; this.behind = false; this.aim = new THREE.Vector3(); this.cam = camera; this.mode = 'chase'; this.yaw = null; this.g = 0; this.lat = 0; this.t = 0; this.look = new THREE.Vector3(); this.stop = 0; this.side = 1; }
   set(mode) { this.mode = mode; this.yaw = null; }
   next() { const i = (CAMERAS.findIndex(([k]) => k === this.mode) + 1) % CAMERAS.length; this.set(CAMERAS[i][0]); return CAMERAS[i][1]; }
   // round the car, for the menus. wide: how far back; side: moves the car to the right of the menu
   orbit(dt, model, { wide = 6.4, high = 1.5, side = 0, spin = 0.12, drop = 0 } = {}) { // drop: moves the car up the screen
-    const c = this.cam, p = model.position; this.angle += dt * spin; this.yaw = null; this.spot = null; const a = this.angle; c.position.set(p.x + Math.cos(a) * wide, p.y + high, p.z + Math.sin(a) * wide); c.up.set(0, 1, 0); c.near = 0.15; c.fov = 38;
+    const c = this.cam, p = model.position; this.angle += dt * spin; this.yaw = null; this.spot = null; const a = this.angle, far = clearance(this.T, p.x, -p.z, Math.cos(a), -Math.sin(a), wide); c.position.set(p.x + Math.cos(a) * far, p.y + high, p.z + Math.sin(a) * far); c.up.set(0, 1, 0); c.near = 0.15; c.fov = Math.min(64, Math.atan((Math.tan(0.3316) * wide) / far) * 2 * 57.2958); // where a wall is in the way: nearer, with a wider lens
     const rx = Math.sin(a), rz = -Math.cos(a); this.look.set(p.x - rx * side, p.y + 0.5 - drop, p.z - rz * side); c.lookAt(this.look); c.updateProjectionMatrix();
   }
   tv(dt, car, model) { // the nearest camera follows the car and zooms; it hands over once the car is past
