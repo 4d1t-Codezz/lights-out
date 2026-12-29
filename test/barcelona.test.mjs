@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
-import { MAIN, PINES, RAILWAY, TEMPORARY, TERRACES, VIP, footprints } from '../src/world/barcelona.js';
+import { MAIN, PINES, RAILWAY, SCOREBOARD, TEMPORARY, TERRACES, VIP, footprints } from '../src/world/barcelona.js';
 import { inside } from '../src/world/stands.js';
 
 const read = (f) => fs.readFileSync(new URL(`../public/tracks/barcelona/${f}`, import.meta.url)), T = loadTrack('barcelona'), L = loadPit('barcelona', T), scenery = JSON.parse(read('scenery.json')), bin = read('woods.bin'), woods = new Int16Array(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length));
@@ -30,4 +30,12 @@ test('no tree grows through a stand, a building, the pit lane or the railway', (
 });
 test('the railway passes no building and no stand', () => {
   for (let k = 1; k < RAILWAY.length; k++) { const [a, b] = [RAILWAY[k - 1], RAILWAY[k]], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])); for (let q = 0; q <= n; q++) { const x = a[0] + ((b[0] - a[0]) * q) / n, y = a[1] + ((b[1] - a[1]) * q) / n; for (const h of [...built, ...houses]) for (const [u, v] of [[0, 0], [4, -2], [-4, 2]]) assert.ok(!inside(h.P, x + u, y + v), `${h.name || 'building ' + h.k} on the railway at ${x.toFixed(0)}, ${y.toFixed(0)}`); } }
+});
+test('the scoreboard stands behind the barrier at the pit exit, clear of the lane, the buildings and the trees', () => {
+  const o = {}, [x, y] = SCOREBOARD; T.wall(x, y, o); assert.ok(o.d < -4, 'at the barrier'); for (let i = 0; i < L.n; i++) assert.ok(Math.hypot(x - L.x[i], y - L.y[i]) > 8, 'in the pit lane');
+  for (const b of [...built, ...houses]) for (const [u, v] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]]) assert.ok(!inside(b.P, x + u, y + v), `in ${b.name || 'building ' + b.k}`); for (const [a, b] of [...trees, ...pines]) assert.ok(Math.hypot(a - x, b - y) > 5, `a tree at ${a}, ${b}`);
+});
+test('no leafy tree stands inside a pine', () => {
+  const cells = new Map(); for (const [x, y] of trees) { const k = `${Math.floor(x / 10)},${Math.floor(y / 10)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push([x, y]); }
+  for (const [x, y] of pines) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [a, b] of cells.get(`${Math.floor(x / 10) + i},${Math.floor(y / 10) + j}`) || []) assert.ok(Math.hypot(a - x, b - y) > 3, `a tree at ${a}, ${b} in the pine at ${x}, ${y}`);
 });
