@@ -15,7 +15,13 @@ const box = ([x, y, l, w, deg]) => { const a = (deg * Math.PI) / 180, c = Math.c
 const plans = [...STANDS.map((s) => ({ name: s.name, P: stationed(T, s).outline })), ...TENTS.map((t, k) => ({ name: `tent ${k}`, P: box(t) })), ...SCREENS.map(([x, y, deg], k) => ({ name: `screen ${k}`, P: box([x, y, 3, 11, deg]) }))];
 
 test('every grandstand at Melbourne has a design of its own', () => {
-  assert.equal(new Set(STANDS.map((s) => s.name)).size, STANDS.length); assert.equal(new Set(STANDS.map(({ name, side, from, to, ...look }) => JSON.stringify(look))).size, STANDS.length); assert.equal(new Set(STANDS.map((s) => `${s.rows} ${s.seat} ${s.roof} ${s.back}`)).size, STANDS.length);
+  const whole = STANDS.filter((s, k) => STANDS.findIndex((q) => (q.of ?? q.name) === (s.of ?? s.name)) === k); // parts of one stand share its look
+  assert.equal(new Set(STANDS.map((s) => s.name)).size, STANDS.length); assert.equal(new Set(STANDS.map(({ name, of, side, from, to, ...look }) => JSON.stringify(look))).size, STANDS.length); assert.equal(new Set(whole.map((s) => `${s.rows} ${s.seat} ${s.roof} ${s.back}`)).size, whole.length);
+});
+test('the grandstands of 2026 stand in the order and on the side the seating guides give', () => {
+  const by = (n) => STANDS.filter((s) => (s.of ?? s.name) === n), left = ['Moss', 'Jones', 'Hill', 'Turn 4', 'Stewart', 'Button', 'Clark', 'Waite', 'Vettel', 'Lauda', 'Schumacher', 'Prost', 'Senna', 'Fangio', 'Piastri'], first = left.map((n) => by(n)[0].from);
+  assert.deepEqual(first, [...first].sort((a, b) => a - b), 'round the lap'); for (const n of left) for (const s of by(n)) assert.equal(s.side, 1, n); for (const n of ['Brabham', 'Ricciardo', 'Webber']) for (const s of by(n)) assert.equal(s.side, -1, n);
+  const P = by('Piastri')[0]; assert.ok(P.from < T.length && P.to > T.length, 'Piastri stands across the start line'); assert.deepEqual([...new Set(STANDS.filter((s) => s.roof).map((s) => s.of ?? s.name))].sort(), ['Button', 'Clark', 'Fangio', 'Piastri', 'Prost', 'Ricciardo', 'Schumacher', 'Senna']);
 });
 test('stands, tents and screens keep clear of the road, the barriers, the pit lane, the water, the houses and each other', () => {
   const o = {}; plans.forEach(({ name, P }, k) => { for (const [x, y] of grid(P)) {
