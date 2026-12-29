@@ -1,0 +1,30 @@
+// Most stands of Singapore are on no map, since they only stand for a few weeks. So make sure they are where they can be, and that nothing stands inside anything else.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { loadPit, loadTrack } from '../scripts/load-track.mjs';
+import { inside } from '../src/world/stands.js';
+import { STANDS, railOf } from '../src/world/singapore.js';
+
+const T = loadTrack('singapore'), L = loadPit('singapore', T), scenery = JSON.parse(fs.readFileSync(new URL('../public/tracks/singapore/scenery.json', import.meta.url)));
+const rings = scenery.buildings.map((b) => { const P = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i], b.p[i + 1]]); return { name: b.name || b.k, k: b.k, base: b.b || 0, P }; }).filter(({ P: [[x, y]] }) => Math.abs(x) < 1100 && Math.abs(y) < 1000);
+/** Points all over the ground a stand covers. */
+const ground = (st) => { const f = railOf(st, T, scenery), out = [], n = f.length / 2; for (let k = 0; k + 1 < n; k++) { const [x, y, u, v] = f.slice(k * 2, k * 2 + 4), l = Math.hypot(u - x, v - y), nx = (v - y) / l, ny = -(u - x) / l; for (const q of [0, 0.5, 1]) for (let d = 0; d <= st.depth; d += st.depth / 4) out.push([x + (u - x) * q + nx * d, y + (v - y) * q + ny * d]); } return out; };
+
+test('every stand is behind the barriers, off the pit lane, and in nobody\'s building', () => {
+  const o = {}, bad = []; for (const st of STANDS) for (const [x, y] of ground(st)) {
+    const at = `${st.style.name} at ${x.toFixed(0)}, ${y.toFixed(0)}`; T.wall(x, y, o); if (o.d >= 0) bad.push(`${at}: ${o.d.toFixed(1)} m on the track side`);
+    for (let i = 0; i < L.n; i += 4) if (Math.hypot(L.x[i] - x, L.y[i] - y) <= 5) bad.push(`${at}: in the pit lane`);
+    for (const b of rings) if (b.k !== 'roof' && b.base < 9 && inside(b.P, x, y)) bad.push(`${at}: in ${b.name || 'a building'}`);
+  }
+  assert.deepEqual([...new Set(bad)], []);
+});
+test('every stand faces the track', () => {
+  const road = (x, y) => Math.min(...T.x.map((q, i) => Math.hypot(q - x, T.y[i] - y)));
+  for (const st of STANDS) { const f = railOf(st, T, scenery), k = 2 * Math.floor(f.length / 4), [x, y, u, v] = f.slice(k - 2, k + 2), l = Math.hypot(u - x, v - y); assert.ok(road(x, y) < road(x + ((v - y) / l) * 12, y - ((u - x) / l) * 12), st.style.name); }
+});
+test('no two stands are alike, and no two overlap', () => {
+  const look = STANDS.map(({ style: { name, ...s } }) => JSON.stringify(s)); assert.equal(new Set(look).size, STANDS.length);
+  for (const { style } of STANDS) assert.ok(Math.abs(style.blocks.reduce((a, b) => a + b[0], 0) - 1) < 1e-9, `${style.name}: its blocks fill its whole length`);
+  const all = STANDS.map(ground); all.forEach((a, i) => all.forEach((b, j) => { if (i < j) assert.ok(!a.some(([x, y]) => b.some(([u, v]) => Math.hypot(x - u, y - v) < 1.5)), `${STANDS[i].style.name} and ${STANDS[j].style.name}`); }));
+});
