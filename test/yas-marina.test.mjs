@@ -6,7 +6,7 @@ import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { along } from '../src/world/build.js';
 import { seatLine } from '../src/world/seating.js';
 import { inside } from '../src/world/stands.js';
-import { BASIN, DISHES, DRY, FINGERS, HALLS, STAIRS, STANDS, TOWER, VILLAS, berths, reach } from '../src/world/yas-marina.js';
+import { BASIN, DISHES, DRY, FINGERS, HALLS, STAIRS, STALLS, STANDS, TOWER, TREES, VILLAS, berths, parked, reach } from '../src/world/yas-marina.js';
 
 const T = loadTrack('yas-marina'), L = loadPit('yas-marina', T), scenery = JSON.parse(fs.readFileSync(new URL('../public/tracks/yas-marina/scenery.json', import.meta.url)));
 const ring = (b) => { const P = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i], b.p[i + 1]]); return P; };
@@ -49,4 +49,9 @@ test('boats float in the harbour, none through another', () => {
 });
 test('villas and halls are buildings on the map, each in one list only', () => {
   const all = [...VILLAS, ...HALLS]; assert.equal(new Set(all).size, all.length); for (const k of all) { assert.ok(scenery.buildings[k], `building ${k}`); for (const [x, y] of buildings[k].P) assert.ok(wall(x, y) < 0, `building ${k} reaches the track`); }
+});
+test('cars, small trees and stalls keep clear of the road, the stands, the masts and every building', () => {
+  const cars = parked(), stalls = STALLS.flatMap(([x, y, l, w]) => [[0, 0], [l, 0], [l, w], [0, w], [l / 2, w / 2]].map(([a, b]) => [x + a * 0.993 + b * 0.12, y + a * 0.12 - b * 0.993])), all = [...cars, ...TREES, ...stalls]; assert.ok(cars.length > 400, `${cars.length} cars`);
+  for (const [x, y] of all) { const where = `${x.toFixed(0)}, ${y.toFixed(0)}`; assert.ok(wall(x, y) < -2, `${where} is on the road`); for (const b of solid) assert.ok(!inside(b.P, x, y), `${where} is in building ${b.k}`); for (const [u, v] of ground.flat()) assert.ok(Math.hypot(u - x, v - y) > 3, `${where} is in a stand`); }
+  for (const [x, y] of [...TREES, ...stalls]) { for (const [u, v] of cars) assert.ok(Math.hypot(u - x, v - y) > 1.8, `a car at ${u.toFixed(0)}, ${v.toFixed(0)}`); for (const [u, v] of DISHES) assert.ok(Math.hypot(u - x, v - y) > 1.2, `a mast at ${u}, ${v}`); }
 });
