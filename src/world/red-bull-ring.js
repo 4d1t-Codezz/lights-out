@@ -3,7 +3,7 @@
 // Guessed: every other height, the fronts of the buildings, the church tower, how full each stand is, and where on the banks people sit.
 import * as THREE from 'three';
 import { pitBuilding } from './util.js';
-import { along, frame } from './build.js';
+import { Kit, SCALE, along, frame } from './build.js';
 import { polyline, seatLine } from './seating.js';
 import { makeCrowd } from './crowd.js';
 import { makeLake } from './lake.js';
@@ -14,8 +14,8 @@ const PRINTS = [['#14203f', '#e9e9e6', 'RED BULL RING'], ['#b3121c', '#f0eee8', 
 
 /** The big stands. front: walked with the track on the left, in metres; tiers from the front up; seats alternate silver and blue from block to block as they do from the air. */
 export const STANDS = {
-  start: { name: 'Start/Ziel, west', front: [43, -376, 154, -344.2], depth: 17, base: 3.2, tiers: [{ rows: 13, deep: 0.92, rise: 0.5 }], full: 1.2, seats: [SILVER, BLUE], roof: { clear: 4, over: 1.4, fall: 1.7, colour: ROOF, fins: 2 }, wall: '#c9ccd0', print: 0 },
-  finish: { name: 'Start/Ziel, east', front: [251, -316.6, 446, -266.8], depth: 17, base: 3.2, tiers: [{ rows: 13, deep: 0.92, rise: 0.5 }], full: 1.12, seats: [BLUE, SILVER, SILVER], roof: { clear: 4, over: 1.4, fall: 1.7, colour: '#858d9d', fins: 2 }, wall: '#c9ccd0', print: 2 },
+  start: { name: 'Start/Ziel, west', front: [43, -376, 154, -344.2], depth: 17, base: 3.2, tiers: [{ rows: 13, deep: 0.92, rise: 0.5 }], full: 1.2, seats: [SILVER, BLUE], roof: { clear: 4, over: 1.4, fall: 1.7, colour: ROOF, fins: 2 }, wall: '#adb3bb', print: 0 },
+  finish: { name: 'Start/Ziel, east', front: [251, -316.6, 446, -266.8], depth: 17, base: 3.2, tiers: [{ rows: 13, deep: 0.92, rise: 0.5 }], full: 1.12, seats: [BLUE, SILVER, SILVER], roof: { clear: 4, over: 1.4, fall: 1.7, colour: '#858d9d', fins: 2 }, wall: '#adb3bb', print: 2 },
   nord: { name: 'Nord', of: 3, depth: 26, curved: true, base: 2.4, tiers: [{ rows: 21, deep: 0.96, rise: 0.52 }], full: 1.16, seats: ['#7d838c', '#7d838c', BLUE], roof: { clear: 4.4, over: 2.2, fall: 2.6, colour: '#8a92a2', fins: 1 }, wall: '#8d949c', print: 5 },
   lower: { back: ['#8e959d', '#8e959d', '#2b3c66'], name: 'Red Bull, lower', of: 0, depth: 35, base: 1.8, tiers: [{ rows: 16, deep: 1, rise: 0.4 }, { rows: 14, deep: 1, rise: 0.47, gap: 2.6, lift: 0.9 }], full: 1.2, seats: [BLUE, SILVER], white: true, print: 4, flags: 9 },
   upper: { back: ['#9aa0a6'], name: 'Red Bull, upper', of: 4, depth: 19, base: 2.2, tiers: [{ rows: 17, deep: 1.03, rise: 0.45 }], full: 1.15, seats: ['#4a5c8c', '#5a6a94', '#4a5c8c', '#9aa1ab'], print: 1, flags: 7 },
@@ -49,20 +49,20 @@ function arena(C, site, st) {
       const rows = T.rows + (T.more && i >= N / 2 ? T.more : 0), seat = st.white && j ? '#c6c9cd' : st.seats[(i + j) % st.seats.length]; tier(K, F, folk, { s: [0, w], o, h, rows, deep: T.deep, rise: T.rise, gap: w, full: st.full * (j ? 0.94 : 1), seat }); o += rows * T.deep; h += rows * T.rise;
     }); side.push([o, h]); const D = o, top = h;
     K.box('concrete', F, [0, w], [0, 0.6], [low, st.base + 0.05]); K.box('paint', F, [0, w], [-0.05, 0], [low, st.base + 0.05], i % 2 ? '#7d8590' : '#868e99', 'tb'); rail(K, F, [0, w], 0.1, st.base + 0.05, false); K.box('concrete', F, [0, w], [D, D + (st.roof ? 2.4 : 0.9)], [top - 0.3, top]); if (!st.roof || i % 2 === 0) banner(site.cloths, (u, q, up) => F.at(u, -0.14 - q * 0.3, up), 0.4, w - 0.3, st.base - (st.roof ? 1.45 : 1.65), st.base - 0.1, (st.print + i * 3) % 8, true);
-    if (st.roof) cover(K, F, st, { w, D, top, low, end, i, side }); else scaffold(K, F, st, { cloths: site.cloths, w, D, top, low, end, i, side });
+    if (st.roof) cover(K, F, st, { roofs: site.roofs, w, D, top, low, end, i, side }); else scaffold(K, F, st, { cloths: site.cloths, w, D, top, low, end, i, side });
     if (i % 2 || i === N - 1) { site.blocks.push(folk); folk = []; }
     for (let q = 0; !st.roof && q < st.flags / N; q++) if (r() < st.flags / N) { K.pipe('steel', F.at(w / 2, D + 0.7, top), F.at(w / 2, D + 0.7, top + 5), 0.05, 5); site.flags.push({ at: F.at(w / 2, D + 0.7, top + 4.9), yaw: 0.6 + 0.3 * r(), w: 2.3, h: 1.45, kind: i % 3 === 0 ? 0 : i % 3 === 1 ? 1 : undefined }); }
     if (i % 2) site.flags.push({ at: F.at(w * (0.2 + 0.5 * r()), -0.02, st.base + 1.1), yaw: facing(F), w: 1.2 + 0.6 * r(), h: 0.8 + 0.3 * r(), hang: true });
   }
 }
 /** A thin metal roof on raked steel beams, bowed slightly and falling to the back, with short upright fins on top. */
-function cover(K, F, st, { w, D, top, low, end, i, side }) {
+function cover(K, F, st, { roofs, w, D, top, low, end, i, side }) {
   const R = st.roof, back = D + 2.4, tip = -R.over, H = top + R.clear, edge = (q) => { const f = (q - tip) / (back + 1 - tip); return H + R.fall * (1 - f) + 0.7 * Math.sin(Math.PI * f); }, S = [0, 1, 2, 3, 4].map((k) => tip + ((back + 1 - tip) * k) / 4);
-  for (let k = 0; k < 4; k++) for (const [d, m, c] of [[0.12, 'paint', R.colour], [-0.04, 'ribbed', '#9da2a8']]) K.face(m, [F.at(0, S[k], edge(S[k]) + d), F.at(w, S[k], edge(S[k]) + d), F.at(w, S[k + 1], edge(S[k + 1]) + d), F.at(0, S[k + 1], edge(S[k + 1]) + d)], c);
+  for (let k = 0; k < 4; k++) for (const [d, m, c, kit] of [[0.12, 'paint', R.colour, roofs], [-0.04, 'ribbed', '#9da2a8', K]]) kit.face(m, [F.at(0, S[k], edge(S[k]) + d), F.at(w, S[k], edge(S[k]) + d), F.at(w, S[k + 1], edge(S[k + 1]) + d), F.at(0, S[k + 1], edge(S[k + 1]) + d)], c);
   K.box('paint', F, [0, w], [tip - 0.12, tip], [edge(tip) - 0.32, edge(tip) + 0.2], '#c3c8cf'); for (let k = 0; k < R.fins; k++) { const s = (w * (k + 0.5)) / R.fins, a = tip + (back - tip) * 0.35, b = tip + (back - tip) * 0.72, A = F.at(s, a, edge(a) + 0.1), B = F.at(s, b, edge(b) + 0.1); K.face('paint', [A, B, F.at(s, b, edge(b) + 1)], '#626a78'); }
   for (const s of end === null || end === 0 ? [0.15] : [0.15, w - 0.15]) { const P = (q, h) => F.at(s, q, h), under = (q) => edge(q) - 0.15 - 1.3 * Math.max(0, (q - tip) / (back - tip)); K.pipe('paint', P(back, low), P(back, edge(back)), 0.22, 6, PIPE); for (let k = 0; k < 4; k++) { const a = S[k], b = Math.min(back, S[k + 1]); K.pipe('paint', P(a, edge(a) - 0.12), P(b, edge(b) - 0.12), 0.1, 5, PIPE); K.pipe('paint', P(a, under(a)), P(b, under(b)), 0.08, 5, PIPE); K.pipe('paint', P(b, under(b)), P(b, edge(b) - 0.12), 0.05, 4, PIPE); K.pipe('paint', P(a, edge(a) - 0.12), P(b, under(b)), 0.05, 4, PIPE); } K.pipe('paint', P(D * 0.7, top * 0.75), P(D * 0.7, under(D * 0.7)), 0.13, 6, PIPE); }
-  K.box('ribbed', F, [0, w], [back, back + 0.2], [low, H - 1.4], st.wall, 'tb'); K.box('glass', F, [0.3, w - 0.3], [back - 0.02, back + 0.24], [H - 1.4, H - 0.4]); K.box('dark', F, [w / 2 - 1.4, w / 2 + 1.4], [back + 0.18, back + 0.26], [low, 2.6]); lamps(K, F, [[w / 2, D * 0.35, edge(D * 0.35) - 0.1, 0.35]]);
-  if (end !== null) { const q = end ? end - 0.1 : 0.1; K.face('ribbed', [F.at(q, 0, low), F.at(q, back, low), F.at(q, back, top + 0.4), ...[...side].reverse().map(([a, b]) => F.at(q, a, b + 0.4))], st.wall); }
+  K.box('paint', F, [0, w], [back, back + 0.2], [low, H - 1.4], i % 2 ? st.wall : new THREE.Color(st.wall).multiplyScalar(0.93), 'tb'); for (let s = 0; s < w; s += w / 6) K.box('paint', F, [s, s + 0.07], [back + 0.2, back + 0.28], [low, H - 1.4], '#8d949d', 'tb'); K.box('glass', F, [0.3, w - 0.3], [back - 0.02, back + 0.24], [H - 1.4, H - 0.4]); K.box('dark', F, [w / 2 - 1.4, w / 2 + 1.4], [back + 0.18, back + 0.26], [low, 2.6]); lamps(K, F, [[w / 2, D * 0.35, edge(D * 0.35) - 0.1, 0.35]]);
+  if (end !== null) { const q = end ? end - 0.1 : 0.1; K.face('paint', [F.at(q, 0, low), F.at(q, back, low), F.at(q, back, top + 0.4), ...[...side].reverse().map(([a, b]) => F.at(q, a, b + 0.4))], st.wall); }
 }
 /** The frame of a temporary stand: posts, braces and rails, white mesh on the sides, stairs up the back. */
 function scaffold(K, F, st, { cloths, w, D, top, low, end, i, side }) {
@@ -106,7 +106,7 @@ function wing(C, site) {
   const parts = 9, w = l / parts; for (let i = 0; i < parts; i++) { const folk = []; tier(K, F, folk, { s: [i * w, (i + 1) * w], o: 0.6, h: base, rows, deep: 0.92, rise: 0.5, gap: w, full: 1.2, seat: i % 2 ? SILVER : BLUE }); site.blocks.push(folk); if (i % 2 === 0) banner(site.cloths, (u, q, h) => F.at(u, -0.14 - q * 0.3, h), i * w + 0.4, (i + 1) * w - 0.3, base - 1.45, base - 0.1, [0, 2, 0, 5, 0][i / 2], true); }
   K.box('concrete', F, [0, l], [-0.05, 0.6], [low, base + 0.05]); rail(K, F, [0, l], 0.1, base + 0.05, false); K.box('concrete', F, [0, l], [D, D + 3], [seatTop - 0.3, seatTop]);
   // the section of the spoiler: over and under skins from the leading edge to the back
-  const skin = (q, up) => { const f = (q + 3) / 31; return up ? 15.2 + 2.1 * Math.sin(Math.PI * Math.min(1, 0.16 + 0.84 * f)) - 1.7 * f : 14.7 - 0.9 * f; }, Q = 8; for (let k = 0; k < Q; k++) { const o0 = -3 + (31 * k) / Q, o1 = -3 + (31 * (k + 1)) / Q; for (let i = 0; i < 12; i++) { const s0 = (l * i) / 12, s1 = (l * (i + 1)) / 12; K.face('paint', [F.at(s0, o0, skin(o0, 1)), F.at(s1, o0, skin(o0, 1)), F.at(s1, o1, skin(o1, 1)), F.at(s0, o1, skin(o1, 1))], new THREE.Color(ROOF).multiplyScalar(0.95 + 0.08 * r())); } K.face('paint', [F.at(0, o1, skin(o1, 0)), F.at(l, o1, skin(o1, 0)), F.at(l, o0, skin(o0, 0)), F.at(0, o0, skin(o0, 0))], '#c9ced6'); }
+  const skin = (q, up) => { const f = (q + 3) / 31; return up ? 15.2 + 2.1 * Math.sin(Math.PI * Math.min(1, 0.16 + 0.84 * f)) - 1.7 * f : 14.7 - 0.9 * f; }, Q = 8; for (let k = 0; k < Q; k++) { const o0 = -3 + (31 * k) / Q, o1 = -3 + (31 * (k + 1)) / Q; for (let i = 0; i < 12; i++) { const s0 = (l * i) / 12, s1 = (l * (i + 1)) / 12; site.roofs.face('paint', [F.at(s0, o0, skin(o0, 1)), F.at(s1, o0, skin(o0, 1)), F.at(s1, o1, skin(o1, 1)), F.at(s0, o1, skin(o1, 1))], new THREE.Color(ROOF).multiplyScalar(0.95 + 0.08 * r())); } K.face('paint', [F.at(0, o1, skin(o1, 0)), F.at(l, o1, skin(o1, 0)), F.at(l, o0, skin(o0, 0)), F.at(0, o0, skin(o0, 0))], '#c9ced6'); }
   K.box('paint', F, [0, l], [-3.15, -2.95], [skin(-3, 0) - 0.05, skin(-3, 1) + 0.12], SKIN); K.box('paint', F, [0, l], [27.9, 28.1], [skin(28, 0) - 0.05, skin(28, 1) + 0.15], SKIN); for (let k = 0; k < 14; k++) K.box('dark', F, [(k + 0.9) * (l / 15), (k + 0.9) * (l / 15) + 1.4], [6, 7.4], [skin(6, 1), skin(6, 1) + 0.35], '#9fb0c2');
   // the hall: glass leaning out over the seats, in tall white frames, on a floor that floats over the last rows
   const F0 = 10.1, lean = (h) => 6 - 3.2 * ((h - F0) / 4.4); K.box('paint', F, [0, l], [6, 27], [F0 - 0.7, F0], '#c9ced6'); K.face('glass', [F.at(l, lean(F0), F0), F.at(0, lean(F0), F0), F.at(0, lean(14.4), 14.4), F.at(l, lean(14.4), 14.4)]); for (let k = 0; k <= 26; k++) { const s = Math.min(l - 0.05, (l * k) / 26); K.pipe('paint', F.at(s, lean(F0) - 0.05, F0), F.at(s, lean(14.5) - 0.05, 14.5), k % 2 ? 0.05 : 0.12, 5, '#e3e6ea'); } K.pipe('paint', F.at(0, lean(12.2) - 0.05, 12.2), F.at(l, lean(12.2) - 0.05, 12.2), 0.06, 4, '#e3e6ea'); K.box('paint', F, [0, l], [5.8, 6.1], [F0 - 0.75, F0 + 0.05], SKIN);
@@ -180,7 +180,7 @@ function village(C, site) {
 export const HALLS = [[173, -132, 74, 25, 91, 6.5], [172, -38, 40, 13, 91, 5]]; export const TENTS = [[-139, 103, 16, 7, 62], [-130, 105.5, 16, 7, 62], [-97, 92, 34, 14, -17], [-262, -427, 46, 12, 9]];
 export const placed = (x, y, l, w, deg) => { const a = (deg * Math.PI) / 180, u = [Math.cos(a), Math.sin(a)], c = [x - (u[0] * l) / 2 - (u[1] * w) / 2, y - (u[1] * l) / 2 + (u[0] * w) / 2]; return [c, [c[0] + u[0] * l, c[1] + u[1] * l]]; };
 function extras(C, site) {
-  for (const [x, y, l, w, deg, h] of HALLS) { const F = frame(...placed(x, y, l, w, deg), C.groundZ(x, y)), K = site.kitAt(x, y); K.box('ribbed', F, [0, l], [0, w], [-3, h], '#b9c0c6', 'tb'); K.box('paint', F, [-0.4, l + 0.4], [-0.4, w + 0.4], [h, h + 0.4], '#9fa6b0'); for (let s = 2; s < l - 5; s += 7) for (const o of [[-0.06, 0], [w, w + 0.06]]) K.box('glass', F, [s, s + 5], o, [1, 3.6]); }
+  for (const [x, y, l, w, deg, h] of HALLS) { const F = frame(...placed(x, y, l, w, deg), C.groundZ(x, y)), K = site.kitAt(x, y); K.box('paint', F, [0, l], [0, w], [-3, h], '#a9b0b7', 'tb'); K.box('paint', F, [-0.4, l + 0.4], [-0.4, w + 0.4], [h, h + 0.4], '#9fa6b0'); for (let s = 2; s < l - 5; s += 7) for (const o of [[-0.06, 0], [w, w + 0.06]]) K.box('glass', F, [s, s + 5], o, [1, 3.6]); }
   TENTS.forEach(([x, y, l, w, deg], k) => marquee(site.town, frame(...placed(x, y, l, w, deg), C.groundZ(x, y)), l, w, -2, site.tents, k * 5 + 2));
   const a = [-9, -433], b = [12, -401], F = frame(a, b, Math.max(C.groundZ(...a), C.groundZ(...b), C.groundZ(2, -417) + 5.2)), l = F.l, K = site.kitAt(...a), n = 11, W = 2.2; K.box('concrete', F, [0, l], [-W, W], [-0.35, 0]); K.box('ribbed', F, [-0.3, l + 0.3], [-W - 0.3, W + 0.3], [3, 3.15], '#a9aeb3');
   for (const o of [-W, W]) { for (const h of [0, 3]) K.pipe('paint', F.at(0, o, h), F.at(l, o, h), 0.12, 6, '#8d949b'); for (let k = 0; k <= n; k++) { const s = (l * k) / n; K.pipe('paint', F.at(s, o, 0), F.at(s, o, 3), 0.07, 5, '#8d949b'); if (k) K.pipe('paint', F.at(s - l / n, o, k % 2 ? 0 : 3), F.at(s, o, k % 2 ? 3 : 0), 0.05, 5, '#8d949b'); } }
@@ -188,10 +188,10 @@ function extras(C, site) {
 }
 
 export function redBullRing(C, flood, time) {
-  const site = new Site(C, flood, PRINTS), { town, blocks, cloths, flags } = site;
+  const site = new Site(C, flood, PRINTS), { town, blocks, cloths, flags } = site; site.roofs = new Kit(SCALE); /* the upper skins of thin roofs: the lower ones cast the shadow, or a roof would shade itself in stripes */
   for (const st of Object.values(STANDS)) arena(C, site, st); for (const st of Object.values(OPEN)) bleachers(C, site.kitAt(st.front[0], st.front[1]), st, st.style, blocks, cloths, flags);
   pits(C, site); wing(C, site); bull(C, site); extras(C, site); for (const shore of PONDS) makeLake(C, site, time, shore);
   small(C, site, { taken: new Set(C.scenery.buildings.flatMap((b, k) => (b.k === 'pit' ? [k] : []))), special: village(C, site) });
-  const chunks = [...banks(C, site, time), ...site.finish(time)]; return { group: site.group, chunks, update: (night) => site.update(night) };
+  site.roofs.meshes(site.M, site.group, () => false); const chunks = [...banks(C, site, time), ...site.finish(time)]; return { group: site.group, chunks, update: (night) => site.update(night) };
 }
 export { redBullRing as build };
