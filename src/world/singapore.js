@@ -1,6 +1,6 @@
 // Marina Bay on race night: the pit building, the race stands, the colonial town round the Padang, the bay with its domes, wheel and three towers, and the light trusses all round the lap.
 // Real: outlines and most heights are the map's; what the map misses (Victoria Theatre, Anderson Bridge, the Helix, the lotus museum, the run-off at Turns 1 and 18) is measured on the satellite picture. 165 m wheel with 28 cabins, trusses 10 m up with a pylon every 32 m and a lamp every 4 m: published figures.
-// Guessed: the race stands other than the pit one are named after the real ones, but only their corner is known, so their exact spot, length and rows are judged by eye. NS Square was a building site in the satellite picture and is due in 2027; how far it has got is a guess. Tower heights the map has wrong are listed in HEIGHTS.
+// Guessed: the race stands other than the pit one are named after the real ones, but only their corner is known, so their exact spot, length and rows are judged by eye. NS Square was a building site in the satellite picture and is due in 2027; how far it has got is a guess. Tower heights the map has wrong are listed in HEIGHTS. Colours, lit rooms, the light bands round the heads of the towers and the side each truss stands on are guesses too, and the Merlion, the bridges' tubes and the lotus are simplified.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { flooded, geometry, loadTexture, patch, pitBuilding, rng, simplerFar, sunThrough, NOISE } from './util.js';
@@ -61,7 +61,7 @@ function pits(C, site, screens, names) {
 
 
 // ---------- the town, by the number of the building on the map (scenery.json)
-/** Heights in metres where the map has only a podium or a wrong figure: published ones for UOB Plaza, One Raffles Place and the Fullerton's roof, the rest judged from the towers beside them. */
+/** Heights in metres where the map has only a podium or a wrong figure: UOB Plaza and One Raffles Place at 280 m from memory, the rest judged from the parts and towers beside them. */
 export const HEIGHTS = { 22: 153, 23: 153, 29: 36, 117: 162, 344: 280, 648: 280, 430: 179, 433: 150, 575: 130, 118: 40 };
 const WARM = '#ffb969', WHITE = '#ffe9cf', COOL = '#cfe0ff', BLUE = '#5b8dff', VIOLET = '#9a6cff', RED = '#ff3a34';
 const STONE = { wall: '#ddd5c4', glow: WARM, wash: 1.15, bay: 4.4, lit: 0.12 };
