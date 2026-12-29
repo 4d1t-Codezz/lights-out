@@ -11,8 +11,7 @@ export const NEWS = [
       ['Suzuka, rebuilt', 'The big wheel and the amusement park, every grandstand, the woods, and the lake by Spoon.'],
       ['Interlagos, rebuilt', 'The white pit building, the stands on the climb, the lake, and the houses of São Paulo right behind the wall.'],
       ['Yas Marina, rebuilt', 'Grandstands under their tent roofs, a harbour full of yachts, the tower at Turn 1 and the red roof of the theme park.'],
-      ['Clearer glass', 'Menus and readouts are cleaner: no outlines, softer frost, simpler type, real switches and one blue button.'],
-      ['Better night light', 'Light falls in pools under the lamps and fades into the dark beyond, and cars stand on firmer shadows.'],
+      ['Cleaner menus, better night light', 'Glass without outlines, simpler type and real switches. After dark, light falls in pools under the lamps.'],
     ],
   },
   {
