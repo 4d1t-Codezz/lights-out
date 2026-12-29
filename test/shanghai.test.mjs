@@ -29,7 +29,7 @@ test('no two stands are alike', () => {
 test('every stand is behind the barriers, off the pit lane and in no building', () => {
   for (const [name, points] of ground) for (const [x, y] of points) { assert.ok(wall(x, y) < 0, `${name} at ${say(x, y)}: ${wall(x, y).toFixed(1)} m on the track side`); assert.ok(pit(x, y) > 5, `${name} at ${say(x, y)}: pit lane`); for (const b of solid) assert.ok(!inside(b.P, x, y), `${name} at ${say(x, y)}: in building ${b.k}`); }
 });
-test('no stand runs into another', () => { const all = [...ground]; all.forEach(([a, p], i) => all.slice(i + 1).forEach(([b, q]) => { for (const [x, y] of p) for (const [u, v] of q) assert.ok(Math.hypot(x - u, y - v) > 1.5, `${a} and ${b} at ${say(x, y)}`); })); });
+test('no stand runs into another', () => { const all = [...ground]; all.forEach(([a, p], i) => all.slice(i + 1).forEach(([b, q]) => { for (const [x, y] of p) for (const [u, v] of q) assert.ok(Math.hypot(x - u, y - v) > 2, `${a} and ${b} at ${say(x, y)}`); })); });
 test('every mapped stand is drawn: in its own place or as part of a terrace', () => {
   const all = [...ground.values()].flat(); scenery.stands.forEach((st, k) => { const n = st.front.length >> 1, i = (n >> 1) * 2, d = Math.min(...all.map(([x, y]) => Math.hypot(x - st.front[i], y - st.front[i + 1]))); assert.ok(d < 16, `stand ${k}: ${d.toFixed(0)} m away`); });
 });
