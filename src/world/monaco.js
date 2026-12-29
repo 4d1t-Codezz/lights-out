@@ -39,12 +39,14 @@ function guests(F, list, [s0, s1], o, h, full, wide = 1.8) { for (let s = s0 + 0
 
 /** Three white storeys put together from modules: garages (drawn with the pit lane), and two floors of teams and guests behind glass. The back looks down on the start straight through the plane trees. */
 function pits(C, site) {
-  const K = site.near, B = pitBuilding(C), L = C.lane, z = Math.max(...[...L.boxes].map((s) => L.z[Math.round(s)] - 0.02)), F = L.right > 0 ? frame(B.a, B.b, z) : frame(B.b, B.a, z), l = F.l, d = B.depth, T1 = 5.7, T2 = 9.5, TOP = 13.2, n = Math.round(l / 6.1), w = l / n, folk = Array.from({ length: Math.ceil(n / 5) }, () => []);
+  const K = site.near, B = pitBuilding(C), L = C.lane, z = Math.max(...[...L.boxes].map((s) => L.z[Math.round(s)] - 0.02)), F = L.right > 0 ? frame(B.a, B.b, z) : frame(B.b, B.a, z), l = F.l, T1 = 5.7, T2 = 9.5, TOP = 13.2, n = Math.round(l / 6.1), w = l / n, folk = Array.from({ length: Math.ceil(n / 5) }, () => []), o_ = {};
+  // the real building bends with the road; this straight one gets shallower where the barrier of the straight comes near, and stops where there is no room for rooms
+  const room = (s) => { let e = 3; for (; e < B.depth + 1; e += 0.25) { C.track.wall(...F.ground(s, e), o_); if (o_.d > -1.2) break; } return Math.min(B.depth, e - 0.8); }, D = Array.from({ length: n }, (_, k) => Math.min(room(k * w), room((k + 1) * w)));
   for (let k = 0; k < n; k++) {
-    const a = k * w, e = a + w, s = [a, e], crowd = folk[Math.floor(k / 5)], stair = k % 11 === 5;
+    const d = D[k]; if (d < 6) continue; const a = k * w, e = a + w, s = [a, e], crowd = folk[Math.floor(k / 5)], stair = k % 11 === 5 && d > B.depth - 0.5;
     // floors and the glass set back behind a gallery on the pit side
     for (const [h, out] of [[T1, -2.2], [T2, -1.2]]) { K.box('white', F, s, [out, d], [h - 0.3, h + 0.12], PALE); K.box('glass', F, [a + 0.07, e - 0.07], [1.5, 1.6], [h + 0.12, h + 3.45]); K.box('paint', F, [a - 0.07, a + 0.07], [1.42, 1.66], [h + 0.12, h + 3.5], '#dfe1e2', 'tb'); rail(K, F, s, out + 0.1, h + 0.12); guests(F, crowd, s, out + 0.5, h + 0.12, 0.6, 1.2); }
-    K.box('ribbed', F, s, [-1.9, d + 0.25], [TOP - 0.45, TOP], '#d9dad8'); K.box('paint', F, s, [-2, -1.88], [TOP - 0.55, TOP + 0.12], '#f0efeb'); K.box('dark', F, s, [9.45, 9.55], [-1.5, T1 - 0.3]);
+    K.box('ribbed', F, s, [-1.9, d + 0.25], [TOP - 0.45, TOP], '#d9dad8'); K.box('paint', F, s, [-2, -1.88], [TOP - 0.55, TOP + 0.12], '#f0efeb'); if (d > 10) K.box('dark', F, s, [9.45, 9.55], [-1.5, T1 - 0.3]);
     // thin steel posts tie the galleries to the roof
     K.pipe('paint', F.at(a, -1.75, T1), F.at(a, -1.75, TOP - 0.5), 0.07, 6, PIPE); if (k % 2) K.pipe('paint', F.at(a, -1.75, T2 + 0.1), F.at(e, -1.75, TOP - 0.6), 0.025, 4, PIPE);
     // the back: pale panels with a joint at every module, a window band on each floor, grilles below
@@ -54,16 +56,16 @@ function pits(C, site) {
     // stairs in open steel up the back wall
     if (stair) { for (let q = 0; q < 6; q++) { const h0 = (q * (T2 + 0.1)) / 6, h1 = ((q + 1) * (T2 + 0.1)) / 6, [p0, p1] = q % 2 ? [e - 0.8, a + 0.8] : [a + 0.8, e - 0.8], o = d + (q % 2 ? 0.45 : 1.25); K.face('steel', [F.at(p0, o - 0.38, h0), F.at(p1, o - 0.38, h1), F.at(p1, o + 0.38, h1), F.at(p0, o + 0.38, h0)], '#8d9396'); K.pipe('steel', F.at(p0, o + 0.4, h0 + 1), F.at(p1, o + 0.4, h1 + 1), 0.03, 4); K.pipe('steel', F.at(p0, o + 0.4, h0), F.at(p1, o + 0.4, h1), 0.06, 4); } for (const q of [a + 0.1, e - 0.1]) K.pipe('steel', F.at(q, d + 1.7, -1.5), F.at(q, d + 1.7, T2 + 1.2), 0.06, 5); }
     // on the roof: machines, a row of white sunshades, guests at the rail
-    if (k % 4 === 1) { K.box('ribbed', F, [a + 0.8, a + 3.6], [d - 4, d - 1.6], [TOP, TOP + 1.5], '#b4b8b9'); K.pipe('steel', F.at(a + 4.4, d - 2.6, TOP), F.at(a + 4.4, d - 2.6, TOP + 1.1), 0.35, 8); }
-    if (k % 9 < 5) { const m = F.at((a + e) / 2, 3.4, TOP + 3.7), c = [[a, 0.6], [e, 0.6], [e, 6.2], [a, 6.2]].map(([q, o]) => F.at(q, o, TOP + 2.6)); c.forEach((p, q) => { K.face('cloth', [p, c[(q + 1) % 4], m], '#f4f1e8'); K.pipe('steel', F.at(q % 3 ? e - 0.08 : a + 0.08, q > 1 ? 6.1 : 0.7, TOP), p, 0.04, 5); }); guests(F, crowd, s, -1.3, TOP, 0.75, 6); }
+    if (k % 4 === 1 && d > 9) { K.box('ribbed', F, [a + 0.8, a + 3.6], [d - 4, d - 1.6], [TOP, TOP + 1.5], '#b4b8b9'); K.pipe('steel', F.at(a + 4.4, d - 2.6, TOP), F.at(a + 4.4, d - 2.6, TOP + 1.1), 0.35, 8); }
+    if (k % 9 < 5 && d > 7) { const m = F.at((a + e) / 2, 3.4, TOP + 3.7), c = [[a, 0.6], [e, 0.6], [e, 6.2], [a, 6.2]].map(([q, o]) => F.at(q, o, TOP + 2.6)); c.forEach((p, q) => { K.face('cloth', [p, c[(q + 1) % 4], m], '#f4f1e8'); K.pipe('steel', F.at(q % 3 ? e - 0.08 : a + 0.08, q > 1 ? 6.1 : 0.7, TOP), p, 0.04, 5); }); guests(F, crowd, s, -1.3, TOP, 0.75, 6); }
     rail(K, F, s, -1.7, TOP, false); if (k % 3 === 0) banner(site.cloths, (u, o, h) => F.at(u, -2.24 - o * 0.25, h), a + 0.2, Math.min(l, a + w * 2 - 0.3), T1 - 0.95, T1 + 0.05, [0, 3, 6, 2][(k / 3) % 4], true);
   }
-  for (const s of [0, l]) { K.box('white', F, s ? [l - 0.2, l] : [0, 0.2], [-0.1, d], [-2.2, TOP - 0.4], PALE, 'tb'); const e = s ? l + 0.06 : -0.06; K.face('glass', [F.at(e, 4, T1 + 0.8), F.at(e, 12, T1 + 0.8), F.at(e, 12, TOP - 1.2), F.at(e, 4, TOP - 1.2)]); }
+  const last = D.filter((d) => d >= 6).length * w; for (const s of [0, last]) { const d = s ? D[Math.round(last / w) - 1] : D[0]; K.box('white', F, s ? [last - 0.2, last] : [0, 0.2], [-0.1, d], [-2.2, TOP - 0.4], PALE, 'tb'); const e = s ? last + 0.06 : -0.06, q = d - 1.5; K.face('glass', [F.at(e, 4, T1 + 0.8), F.at(e, q, T1 + 0.8), F.at(e, q, TOP - 1.2), F.at(e, 4, TOP - 1.2)]); }
   // race control looks out over the last corner of the building from a glass box on the roof
   const R = [l * 0.05, l * 0.05 + 13]; K.box('glass', F, R, [0.6, 7.4], [TOP + 0.3, TOP + 3.1]); K.box('white', F, [R[0] - 0.7, R[1] + 0.7], [-0.4, 8.2], [TOP + 3.1, TOP + 3.5], PALE); K.box('white', F, R, [0.5, 7.5], [TOP, TOP + 0.35], PALE); for (const q of [2, 6, 10]) K.pipe('steel', F.at(R[0] + q, 6, TOP + 3.5), F.at(R[0] + q, 6, TOP + 7 + q * 0.3), 0.05, 5);
   // printed cloths tied along the wall of the straight, and a flag at every third module
-  for (let k = 2; k < n - 2; k += 4) { const back = frame(F.ground(l, d), F.ground(0, d), z); banner(site.cloths, (u, o, h) => back.at(u, 0.1 + o * 0.2, h), l - (k + 3) * w + 0.3, l - k * w - 0.2, 3.45, 4.95, [0, 3, 6, 2, 1][(k >> 2) % 5]); }
-  for (let k = 1; k < n; k += 3) { K.pipe('paint', F.at(k * w, d - 0.4, TOP), F.at(k * w, d - 0.4, TOP + 5.2), 0.045, 5, PIPE); site.flags.push({ at: F.at(k * w, d - 0.4, TOP + 5.1), yaw: 0.7 + 0.2 * r(), w: 2.2, h: 1.4, kind: [6, 7, 5][k % 3] }); }
+  for (let k = 2; k < n - 2; k += 4) { const d = Math.min(D[k], D[k + 1], D[k + 2]), back = frame(F.ground(l, d), F.ground(0, d), z); if (d > 6) banner(site.cloths, (u, o, h) => back.at(u, 0.1 + o * 0.2, h), l - (k + 3) * w + 0.3, l - k * w - 0.2, 3.45, 4.95, [0, 3, 6, 2, 1][(k >> 2) % 5]); }
+  for (let k = 1; k < n; k += 3) { const d = Math.min(D[k - 1], D[k]); if (d < 6) continue; K.pipe('paint', F.at(k * w, d - 0.4, TOP), F.at(k * w, d - 0.4, TOP + 5.2), 0.045, 5, PIPE); site.flags.push({ at: F.at(k * w, d - 0.4, TOP + 5.1), yaw: 0.7 + 0.2 * r(), w: 2.2, h: 1.4, kind: [6, 7, 5][k % 3] }); }
   site.blocks.push(...folk);
 }
 
@@ -307,10 +309,11 @@ function palms(C, site, rings) {
 /** Between the two roads of the hairpin the height data drops six metres in one step, which leaves torn ground there. In the real place it is a planted bank held by walls, so that is what stands in front of it. */
 function hairpin(C, site) {
   const K = site.kitAt(290, 430), T = C.track, N = 26, V = (p, z) => new THREE.Vector3(p[0], z, -p[1]), out = (s, e) => { const c = T.posAt(s), i = Math.round(s / T.step), o = T.wl[i] + e; return { at: [c.x - Math.sin(c.hd) * o, c.y + Math.cos(c.hd) * o], z: c.z }; }, mix = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], rows = [];
-  for (let k = 0; k <= N; k++) { const f = k / N, a = out(1256 + 86 * f, 0.7), b = out(1246 - 70 * f, 1.5), l = Math.hypot(b.at[0] - a.at[0], b.at[1] - a.at[1]), step = Math.min(0.25, 1.1 / l), rise = b.z - a.z; rows.push({ a, b, low: a.at, mid: mix(a.at, b.at, step), up: b.at, z0: a.z - 1.5, z1: a.z + 0.8 + rise * 0.8, z2: b.z + 0.75, l }); }
-  const wall = (p, q, za, zb, ya, yb) => { K.face('stone', [V(p, za), V(q, zb), V(q, yb), V(p, ya)], '#cfc6b4'); const n = Math.hypot(q[0] - p[0], q[1] - p[1]); if (n > 0.05) { const F = frame(p, q, 0); K.face('concrete', [V(p, ya + 0.02), V(q, yb + 0.02), F.at(F.l, -0.35, yb + 0.02), F.at(0, -0.35, ya + 0.02)], '#ddd6c6'); } };
+  for (let k = 0; k <= N; k++) { const f = k / N, a = out(1256 + 86 * f, 0.25), b = out(1246 - 70 * f, 1.5), l = Math.hypot(b.at[0] - a.at[0], b.at[1] - a.at[1]), step = Math.min(0.25, 1.1 / l), rise = b.z - a.z; rows.push({ a, b, low: a.at, mid: mix(a.at, b.at, step), up: b.at, z0: a.z - 1.5, z1: a.z + 0.8 + rise * 0.8, z2: b.z + 0.75, l }); }
+  const wall = (p, q, za, zb, ya, yb) => { K.face('concrete', [V(p, za), V(q, zb), V(q, yb), V(p, ya)], '#e3d9c3'); const n = Math.hypot(q[0] - p[0], q[1] - p[1]); if (n > 0.05) { const F = frame(p, q, 0); K.face('concrete', [V(p, ya + 0.02), V(q, yb + 0.02), F.at(F.l, -0.35, yb + 0.02), F.at(0, -0.35, ya + 0.02)], '#ddd6c6'); } };
   for (let k = 0; k < N; k++) { const p = rows[k], q = rows[k + 1]; wall(p.low, q.low, p.z0, q.z0, p.z1, q.z1); wall(p.mid, q.mid, p.z1 - 0.3, q.z1 - 0.3, p.z2, q.z2); K.face('concrete', [V(p.low, p.z1), V(q.low, q.z1), V(q.mid, q.z1 + 0.1), V(p.mid, p.z1 + 0.1)], '#5d5140'); K.face('concrete', [V(p.mid, p.z2), V(q.mid, q.z2), V(q.up, q.z2), V(p.up, p.z2)], '#6f7a52'); K.face('stone', [V(p.up, p.b.z - 1), V(q.up, q.b.z - 1), V(q.up, q.z2), V(p.up, p.z2)], '#cfc6b4');
     for (const [e, z, n] of [[mix(p.low, p.mid, 0.5), p.z1, 3], [mix(p.mid, p.up, 0.5), p.z2, p.l > 4 ? 5 : 0]]) for (let j = 0; j < n; j++) { const c = mix(e, z === p.z1 ? mix(q.low, q.mid, 0.5) : mix(q.mid, q.up, 0.2 + 0.6 * r()), (j + 0.5) / n), h = 0.5 + 0.7 * r(), g = ['#4c6135', '#5b7040', '#6f7f49', '#a8476a'][Math.floor(r() * 3.35)]; for (let i = 0; i < 3; i++) K.pipe('membrane', V(c, z + (i * h) / 3), V(c, z + ((i + 1) * h) / 3), [0.35, 0.62, 0.45][i], 7, g, [0.62, 0.45, 0.05][i]); } }
+  for (let k = 1; k < N; k += 2) { const { low, mid: m, z0, z1 } = rows[k], q = mix(low, m, 0.5); K.pipe('concrete', V(q, z0), V(q, z1 + 0.12), 0.75, 4, '#ece3cf', 0.6); }
   const e = rows[N]; wall(e.low, e.up, e.z0, e.z0, e.z1, e.z2);
 }
 
