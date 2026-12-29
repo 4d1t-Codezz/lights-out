@@ -266,7 +266,7 @@ export async function bakePeople(P) {
 }
 const blobArt = () => canvasTexture(64, 64, (c) => { const g = c.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, 'rgba(0,0,0,0.62)'); g.addColorStop(0.45, 'rgba(0,0,0,0.34)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }, { wrap: false });
 // list: [{ x, y, z, yaw, clip, team, look, shirt, box, path: [x, z, x, z] for walkers }]. Three levels of detail, sorted afresh each frame.
-export function crowd(bake, list, { near = 24, mid = 70, far = 240 } = {}) {
+export function crowd(bake, list, { near = 16, mid = 60, far = 240 } = {}) {
   const n = list.length, src = bake.geo, group = new THREE.Group(), col = new THREE.Color(), o = new THREE.Object3D(), U = { uP: { value: bake.tp }, uN: { value: bake.tn }, uT: { value: 0 }, uLen: { value: bake.len }, uNames: NAMES, uLit: LIT }; nameArt();
   const mat = patch(new THREE.MeshStandardMaterial({ roughness: 0.9 }), 'crowdsuit', {
     uniforms: U,
