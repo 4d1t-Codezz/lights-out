@@ -1,2 +1,3 @@
 // What sets this circuit apart, on top of its line in places.js. Plain settings only.
-export default {};
+// turf: the dry, sandy grass of the banks as the satellite picture has it, as linear red, green, blue.
+export default { own: 'shanghai', wild: true, turf: '0.112, 0.100, 0.052', forest: 'ardennes', ground: 'Building the wings, the water lilies and the paddock lake' };
