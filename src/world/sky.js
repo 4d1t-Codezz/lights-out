@@ -5,11 +5,11 @@ import { grab, picture } from './util.js';
 import { PLACE } from './places.js';
 const SUN_AZIMUTH = PLACE.sun; // degrees clockwise from north, late on race day
 // exposure and key belong together: how bright the picture is, and how bright the ground usually is at that hour, from which the camera's iris (post.js) judges shade and glare
-// grade: how the film turns out (post.js): the tint of shade and of light, how strong the contrast is and how much the corners darken; leaf: how far greens turn to gold, and how much green they lose; sheen: the sky's gleam on the tyres; glow: how bright the lights on the steering wheel are. veil: thin cloud or haze that turns the sky pale, as [colour, how much of the sky it hides].
-const PLAIN = { low: [1, 1, 1], high: [1, 1, 1], curve: 0.12, edge: 1, sat: 1.06, glow: 1, leaf: [0, 0], sheen: [0, 0, 0] }, GOLD = { low: [0.86, 0.96, 1.17], high: [1.02, 1.0, 0.95], curve: 0.45, edge: 1.5, sat: 1.0, glow: 1.2, leaf: [0.85, 0.06], sheen: [0.020, 0.026, 0.030] }, STORM = { low: [0.80, 0.94, 1.12], high: [0.99, 1.0, 0.98], curve: 0.5, edge: 1.5, sat: 0.74, glow: 2, leaf: [0, 0.6], sheen: [0.030, 0.052, 0.078] };
+// grade: how the film turns out (post.js): the tint of shade and of light, how strong the contrast is and how much the corners darken; leaf: how far greens turn to gold, and how much green they lose; sheen: the sky's gleam on the tyres; glow: how bright the lights on the steering wheel are; dark: how far the cockpit falls into the dark (seat.js). veil: thin cloud or haze that turns the sky pale, as [colour, how much of the sky it hides, and its colour overhead if that differs].
+const PLAIN = { low: [1, 1, 1], high: [1, 1, 1], curve: 0.12, edge: 1, sat: 1.06, glow: 1, dark: 0.9, leaf: [0, 0], sheen: [0, 0, 0] }, GOLD = { low: [0.86, 0.96, 1.17], high: [1.02, 1.0, 0.95], curve: 0.45, edge: 1.5, sat: 1.0, glow: 1.2, dark: 0.92, leaf: [0.85, 0.06], sheen: [0.020, 0.026, 0.030] }, STORM = { low: [0.80, 0.94, 1.12], high: [0.99, 1.0, 0.98], curve: 0.5, edge: 1.5, sat: 0.74, glow: 2, dark: 0.92, leaf: [0, 0.6], sheen: [0.030, 0.052, 0.078] };
 export const TIMES = {
-  day: { label: 'Daylight', file: 'sky_day', night: 0, sun: 9.4, color: 0xfff0da, at: PLACE.day, hemi: 0.4, hemiColor: 0xcfe0f7, env: 0.92, sky: 0.95, exposure: 0.7, key: 0.185, bloom: 0.004, fog: 0xb9c7d6, fogD: 0.00013, haze: 0.00012, grade: { ...PLAIN, curve: 0.28, edge: 1.2, leaf: [0.2, 0], sheen: [0.02, 0.024, 0.03] } },
-  sunset: { label: 'Sunset', file: 'sky_sunset', night: 0, sun: 10.5, color: 0xffdcae, elev: 13, hemi: 0.16, hemiColor: 0xd6dce4, env: 0.27, sky: 0.95, exposure: 0.95, key: 0.1, bloom: 0.012, fog: 0xc7a68c, fogD: 0.00016, haze: 0.00055, veil: [[3.4, 2.75, 1.75], 0.86], grade: GOLD },
+  day: { label: 'Daylight', file: 'sky_day', night: 0, sun: 9.4, color: 0xfff0da, at: PLACE.day, hemi: 0.4, hemiColor: 0xcfe0f7, env: 0.92, sky: 0.95, exposure: 0.7, key: 0.185, bloom: 0.004, fog: 0xb9c7d6, fogD: 0.00013, haze: 0.00012, grade: { ...PLAIN, curve: 0.2, edge: 1.2, dark: 0.35, leaf: [0.2, 0], sheen: [0.02, 0.024, 0.03] } },
+  sunset: { label: 'Sunset', file: 'sky_sunset', night: 0, sun: 10.5, color: 0xffdcae, elev: 13, hemi: 0.16, hemiColor: 0xd6dce4, env: 0.27, sky: 0.95, exposure: 0.95, key: 0.1, bloom: 0.012, fog: 0xc7a68c, fogD: 0.00016, haze: 0.00055, veil: [[1.6, 0.98, 0.48], 0.7, [0.34, 0.44, 0.64]], grade: GOLD },
   twilight: { label: 'Floodlit dusk', file: 'sky_dusk', night: 0.75, sun: 3.7, second: 2.6, color: 0xfff6ea, elev: 48, hemi: 0.16, env: 0.15, sky: 0.2, exposure: 1.08, key: 0.095, bloom: 0.16, fog: 0x2b2b3a, fogD: 0.00022, haze: 0.00008, grade: PLAIN },
   night: { label: 'Night', file: null, night: 1, sun: 3.9, second: 2.7, color: 0xf6f6ff, elev: 48, hemi: 0.12, env: 0.55, sky: 1, exposure: 1.22, key: 0.08, bloom: 0.26, fog: 0x15131c, fogD: 0.0002, haze: 0.00006, grade: PLAIN },
 };
@@ -20,14 +20,14 @@ export const WET_TIMES = { day: { ...TIMES.day, ...RAIN }, sunset: { ...TIMES.su
 
 // The photographed skies come packed small (scripts/sky.py): a JPEG, a coarse map of how much brighter each part really is, and the pixels too bright for
 // either, mostly the sun. The graphics card puts them back together at full range, turned so the sun sits at the circuit's real bearing.
-const unpack = { vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `precision highp float; precision highp int; uniform sampler2D tBase, tGain; uniform int uShift, uW, uH, uGW, uGH; uniform float uSoft, uVeilK, uSunX; uniform vec3 uFloor, uVeil;
+const unpack = { vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `precision highp float; precision highp int; uniform sampler2D tBase, tGain; uniform int uShift, uW, uH, uGW, uGH; uniform float uSoft, uVeilK, uSunX; uniform vec3 uFloor, uVeil, uOver;
   float gain(int x, int y) { return texelFetch(tGain, ivec2(x, y), 0).r * 255.0 / 16.0 - 12.0; }
   void main() {
     int x = (int(gl_FragCoord.x) - uShift + uW) % uW, y = uH - 1 - int(gl_FragCoord.y); vec3 s = texelFetch(tBase, ivec2(x, y), 0).rgb, c = mix(s / 12.92, pow((s + 0.055) / 1.055, vec3(2.4)), step(0.04045, s));
     vec2 g = (vec2(x, y) + 0.5) / 16.0 - 0.5; float gy = clamp(g.y, 0.0, float(uGH - 1)); int y0 = int(floor(gy)), y1 = min(y0 + 1, uGH - 1), x0 = int(floor(g.x)), x1 = (x0 + 1) % uGW; float fy = gy - float(y0), fx = g.x - float(x0); x0 = (x0 + uGW) % uGW;
     c *= exp2(mix(mix(gain(x0, y0), gain(x1, y0), fx), mix(gain(x0, y1), gain(x1, y1), fx), fy));
     float el = (0.5 - (float(y) + 0.5) / float(uH)) * 180.0; vec3 milk = vec3(0.80, 0.91, 1.04) * 1.35; // humid air: pale and bright low down, less blue overhead, as a camera on a car sees it
-    c = mix(c, mix(vec3(dot(c, vec3(0.25, 0.6, 0.15))), c, 0.86) * 1.3 + 0.03, uSoft); c = mix(c, milk, uSoft * (el > 0.0 ? 0.10 + 0.66 * exp(-el / 8.0) : 0.0)); if (uVeilK > 0.0 && el > 0.0) { float side = abs(fract((float(x) - uSunX) / float(uW) + 0.5) - 0.5) * 2.0; c = mix(c, uVeil * (0.62 + 0.3 * exp(-el / 22.0)) * (0.72 + 0.6 * exp(-side * side * 9.0)), uVeilK); } if (uFloor.r > 0.0) c = mix(c, uFloor, smoothstep(0.0, -2.5, el)); gl_FragColor = vec4(c, 1.0);
+    c = mix(c, mix(vec3(dot(c, vec3(0.25, 0.6, 0.15))), c, 0.86) * 1.3 + 0.03, uSoft); c = mix(c, milk, uSoft * (el > 0.0 ? 0.10 + 0.66 * exp(-el / 8.0) : 0.0)); if (uVeilK > 0.0 && el > 0.0) { float side = abs(fract((float(x) - uSunX) / float(uW) + 0.5) - 0.5) * 2.0; float up_ = smoothstep(4.0, 34.0, el); c = mix(c, mix(uVeil * (0.62 + 0.3 * exp(-el / 22.0)) * (0.72 + 0.6 * exp(-side * side * 9.0)), uOver, up_), uVeilK * mix(1.0, uOver == uVeil ? 1.0 : 0.6, up_)); } if (uFloor.r > 0.0) c = mix(c, uFloor, smoothstep(0.0, -2.5, el)); gl_FragColor = vec4(c, 1.0);
   }` };
 const dots = { vertexShader: 'attribute vec3 color; varying vec3 vC; void main() { vC = color; gl_PointSize = 1.0; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'varying vec3 vC; void main() { gl_FragColor = vec4(vC, 1.0); }' };
 // shade(texture) is handed the sky without its sun, which is what lights the shade: the sun itself is the key light, and counting it here too would light every shadow.
@@ -40,7 +40,7 @@ export async function packedSky(renderer, url, azimuth, shade, soft = 0, floor =
   const at = new Uint16Array(bin, 32 + gw * gh, n * 2), e = new Uint8Array(bin, 32 + gw * gh + n * 4, n * 4), pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { const k = 2 ** (e[i * 4 + 3] - 128) / 255; pos.set([(((at[i * 2] + shift) % w) + 0.5) / w * 2 - 1, (h - at[i * 2 + 1] - 0.5) / h * 2 - 1, 0], i * 3); col.set([e[i * 4] * k, e[i * 4 + 1] * k, e[i * 4 + 2] * k], i * 3); }
   const out = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), scene = new THREE.Scene(), cam = new THREE.Camera();
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...unpack, uniforms: { tBase: { value: base }, tGain: { value: gain }, uShift: { value: shift }, uW: { value: w }, uH: { value: h }, uGW: { value: gw }, uGH: { value: gh }, uSoft: { value: soft }, uSunX: { value: sunX }, uVeil: { value: new THREE.Vector3(...(veil?.[0] ?? [0, 0, 0])) }, uVeilK: { value: veil?.[1] ?? 0 }, uFloor: { value: new THREE.Color(0, 0, 0) } }, depthTest: false, depthWrite: false }));
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...unpack, uniforms: { tBase: { value: base }, tGain: { value: gain }, uShift: { value: shift }, uW: { value: w }, uH: { value: h }, uGW: { value: gw }, uGH: { value: gh }, uSoft: { value: soft }, uSunX: { value: sunX }, uVeil: { value: new THREE.Vector3(...(veil?.[0] ?? [0, 0, 0])) }, uOver: { value: new THREE.Vector3(...(veil?.[2] ?? veil?.[0] ?? [0, 0, 0])) }, uVeilK: { value: veil?.[1] ?? 0 }, uFloor: { value: new THREE.Color(0, 0, 0) } }, depthTest: false, depthWrite: false }));
   const pts = new THREE.BufferGeometry(); pts.setAttribute('position', new THREE.BufferAttribute(pos, 3)); pts.setAttribute('color', new THREE.BufferAttribute(col, 3)); const sun = new THREE.Points(pts, new THREE.ShaderMaterial({ ...dots, depthTest: false, depthWrite: false })); sun.renderOrder = 1; quad.frustumCulled = sun.frustumCulled = false; scene.add(quad, sun);
   const was = renderer.getRenderTarget(), tone = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; out.texture.mapping = THREE.EquirectangularReflectionMapping; out.texture.colorSpace = THREE.LinearSRGBColorSpace; if (shade) { const under = quad.material.uniforms.uFloor.value; if (floor) under.copy(floor); sun.visible = false; renderer.setRenderTarget(out); renderer.render(scene, cam); renderer.setRenderTarget(was); shade(out.texture); sun.visible = true; under.setRGB(0, 0, 0); }
   renderer.setRenderTarget(out); renderer.render(scene, cam); renderer.setRenderTarget(was); renderer.toneMapping = tone;
@@ -85,9 +85,15 @@ THREE.ShaderChunk.lights_fragment_begin = (CHUNK.slice(0, DIR) + `if ( directLig
 		#endif
 		${SHADE}`);
 
-// three.js turns the five looks behind a soft shadow's edge by a random angle for every pixel, which shows as a pattern of dots on smooth, pale bodywork. One fixed angle leaves a clean edge.
-const TURN = 'float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;', SOFT = THREE.ShaderChunk.shadowmap_pars_fragment; if (!SOFT.includes(TURN)) throw new Error('three.js softens its shadows differently now: see sky.js');
-THREE.ShaderChunk.shadowmap_pars_fragment = SOFT.replace(TURN, 'const float phi = 0.6;');
+// three.js looks at five scattered places behind a soft shadow's edge, which leaves gaps: thin things such as a front wing came out as rows of dots. Four looks placed
+// and weighted so that together they cover three dots by three evenly (I. Castano, "Shadow Mapping Summary") leave none, and cost less.
+const LOOKS = /vec2 radius = shadowRadius \* texelSize;[\s\S]*?\) \* 0\.2;/, SOFT = THREE.ShaderChunk.shadowmap_pars_fragment; if (!LOOKS.test(SOFT)) throw new Error('three.js softens its shadows differently now: see sky.js');
+THREE.ShaderChunk.shadowmap_pars_fragment = SOFT.replace(LOOKS, `vec2 at = shadowCoord.xy * shadowMapSize, corner = floor( at + 0.5 ), s = at + 0.5 - corner, w0 = 3.0 - 2.0 * s, w1 = 1.0 + 2.0 * s;
+				vec2 p0 = ( corner - 0.5 + ( 2.0 - s ) / w0 - 1.0 ) * texelSize, p1 = ( corner - 0.5 + s / w1 + 1.0 ) * texelSize;
+				shadow = (
+					w0.x * w0.y * texture( shadowMap, vec3( p0, shadowCoord.z ) ) + w1.x * w0.y * texture( shadowMap, vec3( p1.x, p0.y, shadowCoord.z ) ) +
+					w0.x * w1.y * texture( shadowMap, vec3( p0.x, p1.y, shadowCoord.z ) ) + w1.x * w1.y * texture( shadowMap, vec3( p1, shadowCoord.z ) )
+				) / 16.0;`);
 
 const LAMPS = new THREE.Color(0xffefd8); // the light of a tunnel's lamps
 export function makeSky(scene, renderer, base, shadowSize, spots) { // spots: points all round the circuit, which the wide shadow picture has to cover
@@ -95,8 +101,8 @@ export function makeSky(scene, renderer, base, shadowSize, spots) { // spots: po
   sun.castShadow = true; sun.shadow.mapSize.set(shadowSize, shadowSize); Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 900 });
   const wide = new THREE.DirectionalLight(0xffffff, 0), tiny = new THREE.WebGLRenderTarget(4, 4), blind = new THREE.PerspectiveCamera(1, 1, 0.01, 0.02), MARGIN = 180, DEEP = 4000; wide.castShadow = true; wide.shadow.autoUpdate = false; wide.shadow.mapSize.setScalar(shadowSize >= 2048 ? 4096 : 2048); Object.assign(wide.shadow, { bias: -0.0002, normalBias: 0.7 }); scene.add(wide, wide.target); /* first of the lights, and the sun last: the shader counts on it */
   // after dark a second bank of lamps lights the other side, so every car throws two shadows
-  const lamp = new THREE.DirectionalLight(0xfff4e4, 0), R2 = 20, side = new THREE.Vector3(); lamp.castShadow = true; lamp.shadow.mapSize.set(shadowSize / 2, shadowSize / 2); Object.assign(lamp.shadow.camera, { left: -R2, right: R2, top: R2, bottom: -R2, near: 1, far: 300 }); lamp.shadow.bias = -0.0004; lamp.shadow.normalBias = 0.02; lamp.shadow.radius = 3; scene.add(lamp, lamp.target);
-  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.025; sun.shadow.radius = 1.7; scene.add(sun, sun.target, hemi); scene.fog = new THREE.FogExp2(0xffffff, 0.0002);
+  const lamp = new THREE.DirectionalLight(0xfff4e4, 0), R2 = 20, side = new THREE.Vector3(); lamp.castShadow = true; lamp.shadow.mapSize.set(shadowSize / 2, shadowSize / 2); Object.assign(lamp.shadow.camera, { left: -R2, right: R2, top: R2, bottom: -R2, near: 1, far: 300 }); lamp.shadow.bias = -0.0004; lamp.shadow.normalBias = 0.02; scene.add(lamp, lamp.target);
+  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.025; scene.add(sun, sun.target, hemi); scene.fog = new THREE.FogExp2(0xffffff, 0.0002);
   return {
     night: 0, bloom: 0.1, grade: PLAIN, name: null, cover: 0, air: { density: 0, sun: dir, color: scene.fog.color, glow: new THREE.Color() }, // air: what the haze between us and far things looks like (post.js)
     // Draws the shadows of the whole circuit, once. Things that move are hidden from it.

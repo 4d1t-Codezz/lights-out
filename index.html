@@ -45,13 +45,16 @@
 </div>
 <div id="load">
   <img id="loadPhoto" alt="">
-  <div id="loadMap" aria-hidden="true"></div>
   <strong id="loadBrand">Lights Out</strong>
-  <figure id="loadCard"><div id="loadWorld"><i id="loadPin"></i></div><figcaption><span id="loadWhere"></span><span id="loadAt"></span></figcaption></figure>
+  <figure id="loadCard"><div id="loadMap" aria-hidden="true"></div><div id="loadWorld"><i id="loadPin"></i></div><figcaption><span id="loadWhere"></span><span id="loadAt"></span></figcaption></figure>
   <section id="loadText"><h1 id="loadTrack"></h1><p id="loadFacts"></p>
-    <div id="loadRow"><div id="startTree" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><p id="loadmsg" role="status">Loading the circuit</p><span id="loadPct">0%</span></div></section>
+    <div id="loadRow"><div id="startTree" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><p id="loadmsg" role="status">Loading the circuit</p><span id="loadPct">0%</span></div><p id="loadTip"></p></section>
 </div>
 <dialog id="menu"><div id="page"></div><p id="hint"></p></dialog>
+<script>
+// The picture of the circuit, asked for before the game itself has arrived, so the page is never empty.
+(() => { let id = new URLSearchParams(location.search).get('track'); try { id ||= JSON.parse(localStorage.getItem('lights-out-2') || '{}').track; } catch { /* no memory: the first circuit */ } if (!/^[a-z-]+$/.test(id || '')) id = 'yas-marina'; const photo = document.getElementById('loadPhoto'); photo.onload = () => photo.classList.add('in'); photo.src = `tracks/${id}/hero.jpg`; })();
+</script>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>

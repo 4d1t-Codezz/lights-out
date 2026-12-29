@@ -4,10 +4,10 @@
   --ink: #fff; --dim: rgba(235, 235, 245, .7); --faint: rgba(235, 235, 245, .42); --line: rgba(255, 255, 255, .13);
   --solid: rgba(28, 28, 30, .94); /* a pane's background where there is no glass */
   --fill: rgba(255, 255, 255, .09); --fill2: rgba(255, 255, 255, .15); --off: rgba(255, 255, 255, .16);
-  --pick: rgba(255, 255, 255, .24); --onpick: #fff;
+  --pick: rgba(255, 255, 255, .22); --rim: inset 1px 1.5px 1px -1px rgba(255, 255, 255, .7), inset -1px -1.5px 1px -1px rgba(255, 255, 255, .38), inset 0 0 14px rgba(255, 255, 255, .07); --onpick: #fff;
   --red: #ff4245; --orange: #ff9230; --yellow: #ffd600; --green: #30d158; --blue: #0091ff; --purple: #db34f2; --amber: var(--yellow);
   --font: -apple-system, system-ui, 'SF Pro Text', Inter, 'Segoe UI', sans-serif;
-  --ease: cubic-bezier(.2, .8, .2, 1);
+  --ease: cubic-bezier(.2, .8, .2, 1); --glide: linear(0, .009, .035 2.1%, .141, .281 6.7%, .723 12.9%, .938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, .991, .977 51%, .974 53.8%, .975 57.1%, .997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
 }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
@@ -83,7 +83,7 @@ dialog { border: 0; padding: 0; color: var(--ink); background: none; } dialog::b
 dialog:not(.full) { width: min(500px, 94vw); max-height: 94vh; margin: auto auto auto min(4vw, 64px); padding: 22px 20px 16px; border-radius: 40px; overflow: hidden; }
 dialog:not(.full)[open] { display: flex; flex-direction: column; } dialog:not(.full) #page { overflow: auto; min-height: 0; margin-bottom: -18px; padding-bottom: 20px; scrollbar-width: none; mask: linear-gradient(#000 calc(100% - 26px), transparent); } /* what scrolls fades out at the edge instead of being cut off */
 dialog:is(.pop, .slim, .wide):not(.full) { margin-inline: auto; } dialog.wide:not(.full) { width: min(720px, 94vw); } dialog:is(.pop, .slim):not(.full) { width: min(540px, 94vw); }
-dialog[data-page="home"]:not(.full) { width: min(560px, 94vw); }
+dialog[data-page="home"]:not(.full) { width: min(520px, 94vw); } dialog[data-page="home"] h1 { font-size: 44px; line-height: 50px; letter-spacing: -.02em; }
 #page { position: relative; } #page > :not(.cursor) { position: relative; }
 dialog h1 { margin-inline: 6px; font-size: 34px; line-height: 41px; font-weight: 700; }
 dialog h2 { margin: 22px 16px 7px; font-size: 15px; line-height: 20px; font-weight: 600; color: var(--dim); }
@@ -93,11 +93,12 @@ dialog h2 { margin: 22px 16px 7px; font-size: 15px; line-height: 20px; font-weig
 .back { display: grid; place-items: center; width: 44px; height: 44px; margin: 0 0 12px; padding: 0 3px 0 0; border-radius: 22px; background: var(--fill2); transition: background .16s, transform .16s var(--ease); } .back svg { width: 12px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; } .back:hover { background: var(--pick); } .back:active { transform: scale(.94); }
 
 /* What is selected lies on a lighter patch, which glides from one item to the next, whatever moves it: keys, pad or mouse. */
-.cursor { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; background: var(--pick); transition: transform .3s var(--ease), width .3s var(--ease), height .3s var(--ease); }
-.cursor.none { background: none; } /* a coloured button lights up by itself */
+.cursor { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; background: var(--pick); box-shadow: var(--rim), 0 4px 18px rgba(0, 0, 0, .14); transition: transform .38s var(--glide), width .38s var(--glide), height .38s var(--glide); }
+.cursor.none { background: none; box-shadow: none; } /* a coloured button lights up by itself */
 .row, .card, .seat, .circuitRow { position: relative; z-index: 1; background: var(--fill); transition: background .16s var(--ease), transform .16s var(--ease); }
 :is(.row, .card, .seat, .circuitRow):not(:focus, .main):hover { background: var(--fill2); } :is(.card, .seat, .row.main):active { transform: scale(.98); }
 :is(.row, .card, .seat, .circuitRow):focus, .row:focus-within { outline: none; --dim: rgba(255, 255, 255, .82); }
+.card:hover, .row:not(.main):hover { background-image: radial-gradient(180px circle at var(--x, 50%) var(--y, 50%), rgba(255, 255, 255, .16), transparent); }
 .shape { display: grid; place-items: center; min-height: 0; } .shape svg { width: 100%; height: 100%; min-height: 0; overflow: visible; } .shape path { stroke: currentColor; stroke-width: 9; } .shape circle { r: 12px; }
 
 /* Rows lie together in one rounded group, with a hairline between two of them. */
@@ -112,7 +113,19 @@ dialog h2 { margin: 22px 16px 7px; font-size: 15px; line-height: 20px; font-weig
 .row.slide { flex-wrap: wrap; gap: 0 14px; padding-block: 10px 8px; } .row.slide b { font-weight: 400; color: var(--dim); } .slide .bar { width: calc(100% - 38px); margin: 0 19px; height: 32px; position: relative; cursor: pointer; touch-action: none; } .slide .bar::before { content: ''; position: absolute; inset: 13px -19px; background: var(--off); border-radius: 3px; } .slide .bar i { position: absolute; left: 0; top: 13px; height: 6px; background: var(--blue); border-radius: 3px; box-shadow: -16px 0 0 var(--blue); } .slide .bar i::after { content: ''; position: absolute; right: -19px; top: -9px; width: 38px; height: 24px; border-radius: 12px; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .2); }
 .cards { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 8px; }
 .card { display: grid; align-content: center; gap: 1px; min-height: 80px; padding: 12px 18px; border-radius: 24px; overflow: hidden; } .card b { font-size: 17px; line-height: 22px; font-weight: 600; } .card span { font-size: 13px; line-height: 18px; color: var(--dim); }
-.card .shape { position: absolute; right: 14px; top: 10px; width: 68px; height: calc(100% - 20px); } .card:has(.shape) { padding-right: 92px; }
+.glyph { display: grid; place-items: center; width: 38px; height: 38px; margin-bottom: 8px; border-radius: 19px; background: var(--fill2); box-shadow: var(--rim); } .glyph svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; } .card.main .glyph { background: var(--blue); }
+.card:has(.glyph) { min-height: 132px; align-content: start; padding: 14px 16px; }
+
+/* Tiles beside a menu, each its own pane of glass. In a narrow window they lie under the page instead. */
+dialog > aside { position: fixed; right: min(4vw, 64px); bottom: min(4vw, 48px); width: min(352px, 27vw); display: grid; gap: 14px; animation: from-right .5s var(--ease); } dialog > aside:empty { display: none; }
+.card.tile { align-content: start; gap: 0; padding: 0; border-radius: 34px; background: none; text-align: left; } .tile.circuit { padding: 8px 8px 14px; }
+.tile:is(:hover, :focus) { background: rgba(255, 255, 255, .06); } .tile:focus { box-shadow: 0 0 0 3px rgba(255, 255, 255, .8), 0 8px 40px rgba(0, 0, 0, .2); }
+.photo { position: relative; display: grid; align-content: end; aspect-ratio: 16 / 9; padding: 14px 18px; border-radius: 27px; overflow: hidden; background: rgba(0, 0, 0, .25) center / cover; font-style: normal; isolation: isolate; } .photo::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg, rgba(0, 0, 0, .72), transparent 62%); }
+.photo b { font-size: 28px; line-height: 34px; font-weight: 700; } .photo span { font-size: 15px; line-height: 20px; color: rgba(255, 255, 255, .86); } .card .photo .shape { position: absolute; right: 16px; bottom: 14px; width: 84px; height: 62px; }
+.tile dl { display: grid; grid-template-columns: 1fr auto; gap: 5px 14px; margin: 12px 12px 2px; font-size: 15px; line-height: 20px; } .tile dt { color: var(--dim); } .tile dd { text-align: right; font-variant-numeric: tabular-nums; }
+.tile.driver { grid-template-columns: auto 1fr; align-items: center; column-gap: 16px; min-height: 88px; padding: 14px 22px 14px 18px; } .tile.driver strong { grid-row: 1 / 3; min-width: 66px; font-size: 46px; line-height: 50px; font-weight: 700; letter-spacing: -.03em; text-align: center; color: color-mix(in srgb, var(--team) 72%, #fff); } .tile.driver b { align-self: end; font-size: 20px; line-height: 25px; } .tile.driver span { align-self: start; font-size: 15px; line-height: 20px; }
+.tile.session { padding: 20px 14px 20px; } .tile.session > b { margin-inline: 12px; font-size: 34px; line-height: 41px; font-weight: 700; } .tile.session dl { gap: 9px 14px; }
+dialog:not(.full)[open] { animation: from-left .5s var(--ease); } dialog:is(.pop, .slim, .wide)[open] { animation: none; } @keyframes from-left { from { margin-left: -24px; } } @keyframes from-right { from { right: -24px; } }
 .card.team::before, .seat::before { content: ''; position: absolute; left: 16px; top: 50%; translate: 0 -50%; width: 10px; height: 10px; border-radius: 50%; background: var(--team); } .card.team { padding-left: 38px; }
 .card.small { min-height: 44px; padding: 6px 10px; text-align: center; border-radius: 22px; } .card.small b { font-size: 15px; line-height: 20px; font-weight: 500; } dialog:not([data-page="home"]) .card { min-height: 68px; }
 .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-top: 14px; padding: 3px; border-radius: 19px; background: var(--fill); }
@@ -147,16 +160,16 @@ dialog[data-page="gamepad"]:not(.full) { width: min(920px, 94vw); margin-inline:
 
 /* ---------- loading: nothing here moves by script, because the script is busy building the circuit */
 #load { position: fixed; inset: 0; z-index: 5; overflow: hidden; background: #000; transition: opacity .55s ease-in; } #load.go { opacity: 0; pointer-events: none; }
-#loadPhoto { position: absolute; inset: -6%; width: 112%; height: 112%; object-fit: cover; opacity: 0; filter: blur(28px) saturate(1.1); transition: opacity 1.2s; } #loadPhoto.in { opacity: .5; }
-#load::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, rgba(0, 0, 0, .74), rgba(0, 0, 0, .26) 62%, rgba(0, 0, 0, .4)), linear-gradient(0deg, rgba(0, 0, 0, .86), transparent 58%); }
+#loadPhoto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .5s; animation: closer 14s ease-out both; } #loadPhoto.in { opacity: 1; } @keyframes closer { from { scale: 1.09; } }
+#load::before { content: ''; position: absolute; inset: 0; z-index: 1; background: radial-gradient(120% 90% at 0% 100%, rgba(0, 0, 0, .78), transparent 62%), linear-gradient(180deg, rgba(0, 0, 0, .34), transparent 22%); }
 #load > :not(#loadPhoto) { z-index: 2; }
-#loadMap { position: absolute; right: 4vw; top: 4vh; aspect-ratio: var(--shape, 1.6); height: min(66vh, 62vw / var(--shape, 1.6)); mask: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent), linear-gradient(transparent, #000 14%, #000 84%, transparent); mask-composite: intersect; } #loadMap svg { width: 100%; height: 100%; } #loadMap image { opacity: .85; } #loadMap circle { display: none; }
+#loadMap { aspect-ratio: var(--shape, 1.6); height: min(46vh, 348px / var(--shape, 1.6)); margin: 0 auto 14px; border-radius: 24px; overflow: hidden; background: rgba(0, 0, 0, .2); } #loadMap svg { display: block; width: 100%; height: 100%; } #loadMap image { opacity: .9; } #loadMap circle { display: none; }
 #loadMap path { stroke: rgba(255, 255, 255, .34); stroke-width: 1.6; } #loadMap #loadLine { stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset .9s var(--ease); }
 #loadBrand { position: absolute; left: 5vw; top: 5vh; font-size: 22px; line-height: 28px; font-weight: 700; }
-#loadText { position: absolute; left: 5vw; bottom: 6vh; right: calc(5vw + 400px); } #loadText h1 { max-width: 12em; font-size: clamp(40px, 5.6vw, 88px); line-height: 1.04; font-weight: 700; letter-spacing: -.022em; text-wrap: balance; } #loadFacts { margin-top: 12px; font-size: 17px; line-height: 22px; color: var(--dim); }
-#loadRow { display: inline-flex; align-items: center; gap: 18px; margin-top: 26px; padding: 11px 26px 11px 11px; border-radius: 34px; } #loadRow, #loadCard { background: rgba(70, 70, 74, .34); backdrop-filter: blur(30px) saturate(1.6); box-shadow: inset 1px 1.5px 1px -1px rgba(255, 255, 255, .5), inset -1px -1.5px 1px -1px rgba(255, 255, 255, .26), 0 8px 40px rgba(0, 0, 0, .2); } #loadmsg { min-width: 250px; } #loadPct { font-weight: 600; min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
+#loadText { position: absolute; left: 5vw; bottom: 6vh; right: calc(5vw + 400px); } #loadText h1 { max-width: 12em; font-size: clamp(40px, 5.6vw, 88px); line-height: 1.04; font-weight: 700; letter-spacing: -.022em; text-wrap: balance; } #loadFacts { margin-top: 12px; font-size: 17px; line-height: 22px; color: rgba(255, 255, 255, .86); } #loadTip { margin-top: 18px; max-width: 34em; font-size: 15px; line-height: 20px; color: rgba(255, 255, 255, .78); text-wrap: pretty; }
+#loadRow { display: inline-flex; align-items: center; gap: 18px; margin-top: 26px; padding: 11px 26px 11px 11px; border-radius: 34px; } #loadRow, #loadCard { background: rgba(40, 40, 44, .34); backdrop-filter: blur(24px) saturate(1.9); box-shadow: var(--rim), 0 8px 40px rgba(0, 0, 0, .24); } #loadmsg { min-width: 250px; } #loadPct { font-weight: 600; min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
 #startTree { display: flex; gap: 8px; padding: 10px 12px; border-radius: 23px; background: rgba(0, 0, 0, .5); } #startTree i { width: 26px; height: 26px; border-radius: 50%; background: rgba(255, 255, 255, .1); transition: background .12s, box-shadow .12s; } #startTree .on { background: var(--red); box-shadow: 0 0 18px rgba(255, 66, 69, .6); }
-#loadCard { position: absolute; right: 5vw; bottom: 6vh; width: min(372px, 34vw); padding: 20px 20px 16px; border-radius: 34px; } #loadCard figcaption { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: 15px; font-weight: 600; } #loadAt { color: var(--dim); white-space: pre; font-weight: 400; }
+#loadCard { position: absolute; right: 5vw; bottom: 6vh; max-width: 372px; min-width: 260px; padding: 12px 12px 16px; border-radius: 36px; } #loadCard figcaption { margin-inline: 8px; } #loadCard figcaption { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: 15px; font-weight: 600; } #loadAt { color: var(--dim); white-space: pre; font-weight: 400; }
 #loadWorld { position: relative; aspect-ratio: 360 / 138; background: center / 100% 100% no-repeat; opacity: .92; } #loadPin { position: absolute; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 2.5px #fff; } #loadPin::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--blue); z-index: -1; animation: ping 2.4s infinite var(--ease); }
 
 /* ---------- the music card */
@@ -177,11 +190,13 @@ dialog[data-page="gamepad"]:not(.full) { width: min(920px, 94vw); margin-inline:
 .ui-music-more .ui-button { height: 34px; border-radius: 17px; font-size: 15px; text-align: center; background: var(--fill2); } .ui-music-more .ui-button:hover { background: rgba(255, 255, 255, .28); } .ui-music-hint { font-size: 12px; color: var(--dim); } .ui-music-hint:empty { display: none; }
 
 /* ---------- small windows and wishes */
+@media (max-width: 1120px) { dialog > aside { position: static; width: auto; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; margin-top: 12px; animation: none; } .tile.circuit dl, .card .photo .shape, .tile.session { display: none; } .tile.circuit { padding: 6px; } .photo { aspect-ratio: auto; height: 100%; } .photo b { font-size: 20px; line-height: 25px; } .tile.driver { column-gap: 8px; padding: 10px; } .tile.driver strong { min-width: 54px; font-size: 34px; } }
+@media (max-height: 760px) { .card:has(.glyph) { min-height: 104px; } .glyph { margin-bottom: 4px; } #loadMap { height: min(38vh, 348px / var(--shape, 1.6)); } }
 @media (max-width: 1480px) { dialog:is(.wide, .pop, [data-page="gamepad"]) .ui-music { display: none; } }
 @media (max-width: 1250px) { .ui-music.driving { display: none; } }
 @media (max-width: 1000px) { .grid { grid-template-columns: repeat(var(--cols), minmax(92px, 1fr)); overflow-x: auto; } .who b { font-size: 60px; line-height: 60px; min-width: 80px; } .who h1 { font-size: 28px; } dialog .ui-music { display: none; } .circuitCard { width: min(300px, 44vw); } #loadText { right: 5vw; bottom: 34vh; } }
 @media (max-width: 900px) { #dash { width: 260px; } #power { right: 300px; min-width: 150px; } #power span { display: none; } #feed { top: 220px; } #map { width: 110px; height: 160px; } }
-@media (max-width: 680px) { .circuitSide { width: 100%; max-height: 52%; } .circuitCard { display: none; } #loadCard { right: auto; left: 5vw; width: 90vw; } #loadmsg { min-width: 0; } }
+@media (max-width: 680px) { .circuitSide { width: 100%; max-height: 52%; } .circuitCard { display: none; } #loadCard { right: auto; left: 5vw; width: 90vw; } #loadmsg { min-width: 0; } #loadMap, #loadTip { display: none; } }
 @media (max-width: 680px), (max-height: 560px) { dialog[data-page="gamepad"] #page { display: block; } .padView { max-width: 260px; margin: auto; } .row { flex-wrap: wrap; gap: 4px; } .circuitCard .shape { display: none; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
 @media (max-height: 800px) { #tyres { width: 200px; padding: 11px 15px 9px; } #tyres svg { margin: 0; } }

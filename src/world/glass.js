@@ -34,18 +34,18 @@ const paneMaterial = () => new THREE.ShaderMaterial({
       vec2 p = vAt - vBox.xy; float d = edge(p), cover = clamp(0.5 - d * uPixel, 0.0, 1.0); if (cover <= 0.0) discard;
       vec2 e = vec2(1.0, 0.0), outward = normalize(vec2(edge(p + e.xy) - edge(p - e.xy), edge(p + e.yx) - edge(p - e.yx)) + 1e-5);
       // Small panes are clear drops, large ones thick and frosted, so what is behind a menu never competes with its words.
-      float size = min(vBox.z, vBox.w), large = smoothstep(26.0, 130.0, size), bezel = min(mix(15.0, 22.0, large), size), deep = mix(2.6, 4.2, large), t = clamp(-d / bezel, 0.02, 1.0);
+      float size = min(vBox.z, vBox.w), large = smoothstep(26.0, 130.0, size), bezel = min(mix(16.0, 30.0, large), size), deep = mix(2.4, 3.9, large), t = clamp(-d / bezel, 0.02, 1.0);
       vec3 c;
       if (t < 1.0) { // the rim curves down, (1 - (1 - t)^4)^(1/4) high, and bends the view; blue a little more than red
         float rest = 1.0 - t, rise = 1.0 - rest * rest * rest * rest, slope = rest * rest * rest * pow(rise, -0.75);
-        vec3 ray = refract(vec3(0.0, 0.0, -1.0), normalize(vec3(outward * slope, 1.0)), 1.0 / INDEX); vec2 bend = ray.xy / -ray.z * mix(30.0, 44.0, large); float lod = mix(1.0, deep, smoothstep(0.0, 0.85, t));
-        c = vec3(few(vAt + bend * 0.95, lod).r, few(vAt + bend, lod).g, few(vAt + bend * 1.05, lod).b); c = shown(mix(c, many(vAt, deep), smoothstep(0.45, 1.0, t)));
+        vec3 ray = refract(vec3(0.0, 0.0, -1.0), normalize(vec3(outward * slope, 1.0)), 1.0 / INDEX); vec2 bend = ray.xy / -ray.z * mix(34.0, 62.0, large); float lod = mix(1.0, deep, smoothstep(0.0, 0.85, t));
+        c = vec3(few(vAt + bend * 0.92, lod).r, few(vAt + bend, lod).g, few(vAt + bend * 1.08, lod).b); c = shown(mix(c, many(vAt, deep), smoothstep(0.45, 1.0, t)));
       } else c = shown(many(vAt, deep));
       // Every brightness lands between a deep and a middle grey, keeping its colour: white words stay readable over the sky and over the night, and no patch shouts.
-      float l = light(c), level = 0.10 + mix(0.40, 0.36, large) * (1.0 - exp(-1.5 * l)); c = max(mix(vec3(l), c, mix(1.3, 0.95, large)), 0.0) * level / max(l, 0.02); c = mix(vec3(level), c, smoothstep(0.0, 0.12, l) * 0.9);
+      float l = light(c), level = mix(0.09, 0.065, large) + mix(0.38, 0.33, large) * (1.0 - exp(-1.5 * l)); c = max(mix(vec3(l), c, mix(1.45, 1.5, large)), 0.0) * level / max(l, 0.02); c = mix(vec3(level), c, smoothstep(0.0, 0.12, l) * 0.9);
       // A thin glint where the rim faces the light, up to the left, and a weaker one where the light leaves. The sides stay without a line.
       float facing = dot(outward, vec2(-0.555, -0.832)), glint = facing > 0.0 ? facing * facing * facing : 0.55 * facing * facing * facing * facing, line = smoothstep(1.5, 0.2, -d), glow = smoothstep(9.0, 0.0, -d);
-      c += (0.35 + level) * (line * (0.05 + 0.8 * glint) + glow * glow * 0.14 * glint); gl_FragColor = vec4(c, cover);
+      c += (0.4 + level) * (line * (0.07 + 0.95 * glint) + glow * glow * 0.2 * glint); gl_FragColor = vec4(c, cover);
     }` });
 
 export class Glass {

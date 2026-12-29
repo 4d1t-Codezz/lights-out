@@ -3,6 +3,15 @@ import pkg from '../../package.json';
 export const VERSION = pkg.version;
 export const NEWS = [
   {
+    version: '0.15.0', title: 'Clear as glass',
+    items: [
+      ['Your car from above', 'See the wear of every tyre and which parts are hurt, down to the left or right end of the front wing.'],
+      ['Fuller menus', 'Your circuit, your driver and your race stand beside the menu, on clearer glass.'],
+      ['A picture of every circuit', 'Loading fills the screen with the place you are going to.'],
+      ['Better light', 'Daylight reaches into the cockpit, sunsets have a real sky again, and thin shadows no longer break into dots.'],
+    ],
+  },
+  {
     version: '0.14.1', title: 'Putting things right',
     items: [
       ['Suits and dials', 'Every team has its own race suit, and the bright pie on the Red Bull wheel is gone.'],
