@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { NOISE, canvasTexture, flooded, geometry, loadTexture, patch, pitBuilding, rng } from './util.js';
 import { frame } from './build.js';
-import { PIPE, Site, banner, bleachers, facing, inside, rail } from './stands.js';
+import { PIPE, Site, banner, bleachers, facing, hash, inside, rail } from './stands.js';
 import { Fronts } from './neon.js';
 import { standFront } from './vegas.js';
 
@@ -84,7 +84,7 @@ const smoothSea = (time) => patch(new THREE.MeshStandardMaterial({ color: 0xffff
     float wv(vec2 p) { return nNoise(p * 0.22 + uTime * 0.10) + 0.5 * nNoise(p * 0.8 - uTime * vec2(0.22, 0.12)) + 0.22 * nNoise(p * 2.6 + uTime * vec2(0.1, 0.45)); }`,
   frag: { color_fragment: `@
       { float open_ = smoothstep(150.0, 700.0, vQ.x * 0.55 + vQ.y * 0.8); // the shelter of the port, and the deep water outside the jetties
-        diffuseColor.rgb = mix(vec3(0.007, 0.036, 0.046), vec3(0.005, 0.024, 0.052), open_) * (0.8 + 0.4 * nNoise(vQ * 0.013)); }`,
+        diffuseColor.rgb = diffuse * mix(vec3(0.007, 0.036, 0.046), vec3(0.005, 0.024, 0.052), open_) * (0.8 + 0.4 * nNoise(vQ * 0.013)); }`,
     normal_fragment_maps: `{ float e = 0.15, h = wv(vQ), k = (0.055 + 0.05 * smoothstep(150.0, 700.0, vQ.x * 0.55 + vQ.y * 0.8)) * (1.0 - 0.75 * smoothstep(60.0, 600.0, length(vViewPosition)));
       vec3 nw = normalize(vec3(-(wv(vQ + vec2(e, 0.0)) - h) / e * k, 1.0, -(wv(vQ + vec2(0.0, e)) - h) / e * k)); normal = normalize((viewMatrix * vec4(nw, 0.0)).xyz); }` } });
 
@@ -304,11 +304,27 @@ function palms(C, site, rings) {
   const m = new THREE.InstancedMesh(palmGeometry(), flooded(new THREE.MeshStandardMaterial({ map: leafPicture(), alphaTest: 0.4, vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }), site.flood, 0.4), at.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0); at.forEach(([x, y, e], i) => { m.setMatrixAt(i, M.compose(new THREE.Vector3(x, C.groundZ(x, y) - 0.1, -y), q.setFromAxisAngle(up, r() * 6.28), new THREE.Vector3(e, e, e))); m.setColorAt(i, new THREE.Color().setScalar(0.8 + 0.3 * r())); }); m.computeBoundingSphere(); m.castShadow = m.receiveShadow = true; site.group.add(m);
 }
 
+/** Between the two roads of the hairpin the height data drops six metres in one step, which leaves torn ground there. In the real place it is a planted bank held by walls, so that is what stands in front of it. */
+function hairpin(C, site) {
+  const K = site.kitAt(290, 430), T = C.track, N = 26, V = (p, z) => new THREE.Vector3(p[0], z, -p[1]), out = (s, e) => { const c = T.posAt(s), i = Math.round(s / T.step), o = T.wl[i] + e; return { at: [c.x - Math.sin(c.hd) * o, c.y + Math.cos(c.hd) * o], z: c.z }; }, mix = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], rows = [];
+  for (let k = 0; k <= N; k++) { const f = k / N, a = out(1256 + 86 * f, 0.7), b = out(1246 - 70 * f, 1.5), l = Math.hypot(b.at[0] - a.at[0], b.at[1] - a.at[1]), step = Math.min(0.25, 1.1 / l), rise = b.z - a.z; rows.push({ a, b, low: a.at, mid: mix(a.at, b.at, step), up: b.at, z0: a.z - 1.5, z1: a.z + 0.8 + rise * 0.8, z2: b.z + 0.75, l }); }
+  const wall = (p, q, za, zb, ya, yb) => { K.face('stone', [V(p, za), V(q, zb), V(q, yb), V(p, ya)], '#cfc6b4'); const n = Math.hypot(q[0] - p[0], q[1] - p[1]); if (n > 0.05) { const F = frame(p, q, 0); K.face('concrete', [V(p, ya + 0.02), V(q, yb + 0.02), F.at(F.l, -0.35, yb + 0.02), F.at(0, -0.35, ya + 0.02)], '#ddd6c6'); } };
+  for (let k = 0; k < N; k++) { const p = rows[k], q = rows[k + 1]; wall(p.low, q.low, p.z0, q.z0, p.z1, q.z1); wall(p.mid, q.mid, p.z1 - 0.3, q.z1 - 0.3, p.z2, q.z2); K.face('concrete', [V(p.low, p.z1), V(q.low, q.z1), V(q.mid, q.z1 + 0.1), V(p.mid, p.z1 + 0.1)], '#5d5140'); K.face('concrete', [V(p.mid, p.z2), V(q.mid, q.z2), V(q.up, q.z2), V(p.up, p.z2)], '#6f7a52'); K.face('stone', [V(p.up, p.b.z - 1), V(q.up, q.b.z - 1), V(q.up, q.z2), V(p.up, p.z2)], '#cfc6b4');
+    for (const [e, z, n] of [[mix(p.low, p.mid, 0.5), p.z1, 3], [mix(p.mid, p.up, 0.5), p.z2, p.l > 4 ? 5 : 0]]) for (let j = 0; j < n; j++) { const c = mix(e, z === p.z1 ? mix(q.low, q.mid, 0.5) : mix(q.mid, q.up, 0.2 + 0.6 * r()), (j + 0.5) / n), h = 0.5 + 0.7 * r(), g = ['#4c6135', '#5b7040', '#6f7f49', '#a8476a'][Math.floor(r() * 3.35)]; for (let i = 0; i < 3; i++) K.pipe('membrane', V(c, z + (i * h) / 3), V(c, z + ((i + 1) * h) / 3), [0.35, 0.62, 0.45][i], 7, g, [0.62, 0.45, 0.05][i]); } }
+  const e = rows[N]; wall(e.low, e.up, e.z0, e.z0, e.z1, e.z2);
+}
+
+/** Paving laid over ground that the shared map calls grass: a mesh on the same grid as the height data, inside an outline and behind the barriers. */
+function paved(C, site, outline, colour) {
+  const K = site.kitAt(...outline[0]), o = {}, xs = outline.map((p) => p[0]), ys = outline.map((p) => p[1]), t = C.json.terrain, step = t.g / 2, P = (x, y) => new THREE.Vector3(x, C.groundZ(x, y) + 0.09, -y);
+  for (let x = t.x0 + Math.floor((Math.min(...xs) - t.x0) / step) * step; x < Math.max(...xs); x += step) for (let y = t.y0 + Math.floor((Math.min(...ys) - t.y0) / step) * step; y < Math.max(...ys); y += step) { const cx = x + step / 2, cy = y + step / 2; C.track.wall(cx, cy, o); if (o.d > -1.3 || !inside(outline, cx, cy)) continue; const c = new THREE.Color(colour).multiplyScalar(0.9 + 0.12 * hash(cx, cy)); K.face('concrete', [P(x, y), P(x + step, y), P(x + step, y + step), P(x, y + step)], c); }
+}
+
 export function build(C, flood, time) {
   const site = new Site(C, flood, PRINTS), drawn = new Map();
   for (const b of C.scenery.buildings) if (b.k === 'pit') drawn.set(b, 'all');
   pits(C, site); const port = harbour(C, site, time), streets = town(C, site, drawn);
-  casino(C, site); devote(C, site); yachtClub(C, site); pool(C, site); palace(C, site); palms(C, site, [...C.scenery.buildings.map((b) => pairs(b.p)), ...EXTRA.map((e) => pairs(e.p)), pairs(CLUB)].filter((P) => Math.hypot(...P[0]) < 900));
+  casino(C, site); devote(C, site); yachtClub(C, site); pool(C, site); palace(C, site); hairpin(C, site); paved(C, site, [[-400, 36], [-392, 58], [-376, 80], [-366, 76], [-340, 82], [-318, 74], [-300, 62], [-300, 40], [-350, 5], [-372, 10]], '#b9b2a4'); palms(C, site, [...C.scenery.buildings.map((b) => pairs(b.p)), ...EXTRA.map((e) => pairs(e.p)), pairs(CLUB)].filter((P) => Math.hypot(...P[0]) < 900));
   for (const st of STANDS) { const front = standFront(st, C.track); bleachers(C, site.kitAt(front[0], front[1]), { front, depth: st.depth }, st.style, site.blocks, site.cloths, site.flags); }
   for (const f of site.flags) if (f.kind === undefined || f.kind < 4) f.kind = 4 + Math.floor(r() * 8); // the first four flags on the shared sheet are another country's
   return { group: site.group, chunks: site.finish(time), draws: (b) => drawn.get(b), update(night) { site.update(night); port.update(night); streets.update(night); } };
