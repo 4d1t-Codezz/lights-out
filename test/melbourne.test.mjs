@@ -3,12 +3,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
-import { BRIDGES, ISLANDS, LAKE, PALMS, SCREENS, STANDS, TENTS, stationed } from '../src/world/melbourne.js';
+import { BRIDGES, ISLANDS, LAKE, PALMS, SCREENS, STANDS, TENTS, TREES, stationed } from '../src/world/melbourne.js';
 import { inside } from '../src/world/stands.js';
 
 const read = (f) => fs.readFileSync(new URL(`../public/tracks/melbourne/${f}`, import.meta.url)), T = loadTrack('melbourne'), L = loadPit('melbourne', T), scenery = JSON.parse(read('scenery.json')), bin = read('woods.bin'), woods = new Int16Array(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length));
 // The trees on the detailed ground; further out 16_woods.py plants from a coarse picture without looking at the houses.
-const G = T.ground || JSON.parse(read('track.json')).ground, onGround = (x, y) => x > G.x0 && x < G.x0 + G.w * G.g && y > G.y0 && y < G.y0 + G.h * G.g, trees = []; for (let k = 0; k < woods.length; k += 3) if (onGround(woods[k], woods[k + 1])) trees.push([woods[k], woods[k + 1]]);
+const G = T.ground || JSON.parse(read('track.json')).ground, onGround = (x, y) => x > G.x0 && x < G.x0 + G.w * G.g && y > G.y0 && y < G.y0 + G.h * G.g, trees = []; for (let k = 0; k < woods.length; k += 3) if (onGround(woods[k], woods[k + 1])) trees.push([woods[k], woods[k + 1]]); for (let k = 0; k < TREES.length; k += 2) trees.push([TREES[k], TREES[k + 1]]);
 const pairs = (f) => { const P = []; for (let i = 0; i < f.length; i += 2) P.push([f[i], f[i + 1]]); return P; }, houses = scenery.buildings.map((b) => ({ name: b.name || 'a building', P: pairs(b.p) })).filter(({ P }) => Math.abs(P[0][0]) < 1000 && Math.abs(P[0][1]) < 1100);
 const grid = ([a, b, c, d], n = 12, m = 4) => { const o = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const u = i / n, v = j / m; o.push([0, 1].map((k) => (a[k] * (1 - u) + b[k] * u) * (1 - v) + (d[k] * (1 - u) + c[k] * u) * v)); } return o; };
 const box = ([x, y, l, w, deg]) => { const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => [x + (p * l * c - q * w * s) / 2, y + (p * l * s + q * w * c) / 2]); };
