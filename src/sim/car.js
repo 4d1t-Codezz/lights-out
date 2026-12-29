@@ -26,13 +26,13 @@ export class Car {
   }
   repair() {
     this.damage = 0;
-    this.parts = { front: 0, rear: 0, left: 0, right: 0 };
+    this.parts = { front: 0, rear: 0, left: 0, right: 0 }; this.wingHits = [0, 0]; // left and right end of the front wing, only for the damage picture
   }
   impact(x, y, severity) {
     if (this.armor || severity <= 0) return;
     const key = x > 1.85 ? 'front' : x < -1.75 ? 'rear' : y > 0 ? 'left' : 'right';
     const factor = key === 'front' ? 2.25 : key === 'rear' ? 1.65 : 1.35;
-    this.parts[key] = Math.min(1, this.parts[key] + factor * severity);
+    this.parts[key] = Math.min(1, this.parts[key] + factor * severity); if (key === 'front') this.wingHits[y > 0 ? 0 : 1] += factor * severity;
     this.damage = Math.min(1, this.damage + severity);
   }
   reset(s, d = 0, v = 0) {

@@ -15,15 +15,20 @@
     <ol id="tower" data-glass></ol>
   </div>
   <svg id="map" data-glass aria-hidden="true"><path id="mappit"/><path id="mapline"/><g id="mapcars"></g></svg>
-  <section id="tyres" data-glass><h2 id="compound"></h2>
-    <svg viewBox="0 0 94 152" aria-label="Front wing, left and right sidepods, rear wing">
-      <path fill="#818b9c" d="M43 10h8l4 25 25 4v4l-24-2 6 40-8 30 27-3v5l-27 4-1 21H41l-1-21-27-4v-5l27 3-8-30 6-40-24 2v-4l25-4z"/>
-      <path id="damage-front" d="M4 5L44 2h6l40 3v13l-40-4h-6L4 18Z"/>
-      <path id="damage-left" d="M19 54h16l-1 44-12-7-6-23Z"/>
-      <path id="damage-right" d="M75 54H59l1 44 12-7 6-23Z"/>
-      <ellipse cx="47" cy="66" rx="8" ry="13" fill="#101521"/>
-      <rect id="damage-rear" x="15" y="130" width="64" height="17" rx="2"/>
-    </svg><div></div><div></div><div></div><div></div><p id="wear"></p></section>
+  <section id="tyres" data-glass><h2>Tyre wear<span id="compound"></span></h2>
+    <svg viewBox="0 0 220 236" role="img" aria-label="Your car from above: tyre wear and damage">
+      <g>
+          <path class="arm" d="M101 58 66 60M101 70 66 74M100 174 68 180M101 184 68 192"/>
+          <g class="part" id="damage-wing-left"><path d="M106 12v7C90 18 70 20 49 25v-6C68 13 88 11 106 12Z"/><path d="M104 21v5C90 26 72 28 52 32v-5C72 22 90 20 104 21Z"/><path d="M102 28v4c-12 0-28 2-48 6v-4c20-5 36-6 48-6Z"/><path d="M44 15h4v27h-4Z"/></g>
+          <g class="part" id="damage-left"><path d="M88 90 67 99l-5 12v38l12 14 8 2-9-18V113l6-12Z"/><path d="M98 91c-13 2-20 9-21 20l1 30c3 14 11 24 20 32Z"/></g></g><g transform="matrix(-1 0 0 1 220 0)">
+          <path class="arm" d="M101 58 66 60M101 70 66 74M100 174 68 180M101 184 68 192"/>
+          <g class="part" id="damage-wing-right"><path d="M106 12v7C90 18 70 20 49 25v-6C68 13 88 11 106 12Z"/><path d="M104 21v5C90 26 72 28 52 32v-5C72 22 90 20 104 21Z"/><path d="M102 28v4c-12 0-28 2-48 6v-4c20-5 36-6 48-6Z"/><path d="M44 15h4v27h-4Z"/></g>
+          <g class="part" id="damage-right"><path d="M88 90 67 99l-5 12v38l12 14 8 2-9-18V113l6-12Z"/><path d="M98 91c-13 2-20 9-21 20l1 30c3 14 11 24 20 32Z"/></g></g>
+      <path class="body" d="M105 8q5-6 10 0l4 48 4 34-3 76-5 40h-10l-5-40-3-76 4-34Z"/>
+      <path class="seat" d="M102 96q8-9 16 0l1 20q-9 8-18 0Z"/><path class="halo" d="M110 86v9M100 118V104q0-11 10-11t10 11v14"/><circle class="helmet" cx="110" cy="110" r="5.5"/><path class="fin" d="M110 128v66"/>
+      <g class="part" id="damage-rear"><path d="M74 208h72v6H74Z"/><path d="M76 216h68v5H76Z"/><path d="M70 203h4v22h-4ZM146 203h4v22h-4Z"/></g>
+      <g class="tyre" id="tyre0"><rect x="44" y="46" width="22" height="42" rx="6"/><path d="M49 53v28M55.0 53v28M61 53v28"/><text x="38" y="66.0" text-anchor="end">0%</text><text class="deg" x="38" y="81.0" text-anchor="end"></text></g><g class="tyre" id="tyre1"><rect x="154" y="46" width="22" height="42" rx="6"/><path d="M159 53v28M165.0 53v28M171 53v28"/><text x="182" y="66.0" text-anchor="start">0%</text><text class="deg" x="182" y="81.0" text-anchor="start"></text></g><g class="tyre" id="tyre2"><rect x="40" y="158" width="28" height="46" rx="6"/><path d="M45 165v32M54.0 165v32M63 165v32"/><text x="34" y="180.0" text-anchor="end">0%</text><text class="deg" x="34" y="195.0" text-anchor="end"></text></g><g class="tyre" id="tyre3"><rect x="152" y="158" width="28" height="46" rx="6"/><path d="M157 165v32M166.0 165v32M175 165v32"/><text x="186" y="180.0" text-anchor="start">0%</text><text class="deg" x="186" y="195.0" text-anchor="start"></text></g>
+    </svg><p id="wear"></p></section>
   <section id="dash" data-glass>
     <div id="revs"></div>
     <div id="row"><div class="pedal brake"><b id="brk"></b></div><div id="gear">1</div><div id="speed"><b>0</b><span>km/h</span></div><div class="pedal"><b id="thr"></b></div></div>
