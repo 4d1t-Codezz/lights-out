@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
-import { CANALS, CASINO, DOME, FAR_WATER, HOUSES, IN_THE_WAY, PLOTS, SCREENS, STANDS, WATER, corners } from '../src/world/montreal.js';
+import { CANALS, CASINO, DOME, FAR_WATER, HOUSES, IN_THE_WAY, PLOTS, SCREENS, SHOAL, STANDS, WATER, corners } from '../src/world/montreal.js';
 import { inside } from '../src/world/stands.js';
 import { seatLine } from '../src/world/seating.js';
 
@@ -33,10 +33,10 @@ test('nothing stands inside anything else', () => {
 });
 test('no tree grows through a building, a stand or a tent, on the road, in the pit lane or in the water', () => {
   for (const [x, y] of trees) { const near = Math.abs(x) < 500 && Math.abs(y) < 1150; if (near) { for (const { name, P } of [...houses, ...plots]) assert.ok(!inside(P, x, y), `a tree at ${x}, ${y} stands in ${name}`); plans.forEach((P, k) => assert.ok(!inside(P, x, y), `a tree at ${x}, ${y} stands in ${STANDS[k].name}`)); assert.ok(laneGap(x, y) > 5, `a tree at ${x}, ${y} stands in the pit lane`); }
-    for (const P of [...CANALS, ...FAR_WATER]) assert.ok(!inside(P, x, y), `a tree at ${x}, ${y} stands in the water`); }
+    for (const P of [...CANALS, ...FAR_WATER, ...SHOAL]) assert.ok(!inside(P, x, y), `a tree at ${x}, ${y} stands in the water`); }
 });
 test('the island lies between its waters and the road stays dry', () => {
-  for (let i = 0; i < T.n; i += 3) for (const P of [...WATER, ...CANALS, ...FAR_WATER]) assert.ok(!inside(P, T.x[i], T.y[i]), `water on the road at ${T.x[i].toFixed(0)}, ${T.y[i].toFixed(0)}`);
+  for (let i = 0; i < T.n; i += 3) for (const P of [...WATER, ...CANALS, ...FAR_WATER, ...SHOAL]) assert.ok(!inside(P, T.x[i], T.y[i]), `water on the road at ${T.x[i].toFixed(0)}, ${T.y[i].toFixed(0)}`);
   const wet = (x, y) => WATER.some((P) => inside(P, x, y)); for (const [name, x, y] of [['river', -330, -600], ['channel', -250, 700], ['basin', 330, -500], ['lake', 80, -350]]) assert.ok(wet(x, y), `the ${name} is water`); assert.ok(!wet(DOME.x + 60, DOME.y) || DOME.x < -416);
   assert.ok(Math.hypot(CASINO.x - T.x[Math.round(3700 / T.step)], CASINO.y - T.y[Math.round(3700 / T.step)]) < 200, 'the casino stands close to the back straight');
 });
