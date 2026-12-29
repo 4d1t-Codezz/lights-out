@@ -6,7 +6,7 @@ import { canvasTexture, flooded, patch, rng, sunThrough } from './util.js';
 const KINDS = 12, W = 192, H = 120;
 const AMERICAN = new Set(['miami', 'las-vegas']);
 // Host countries whose flags are stripes, from top to bottom. The others fly the chequered flag here; a circuit with a more detailed flag draws it in its own file.
-const STRIPES = { monaco: ['#ce1126', '#f2f0ea'], singapore: ['#d5222d', '#f2f0ea'], hungaroring: ['#c8313e', '#f2f0ea', '#3f6b4a'], 'red-bull-ring': ['#c8102e', '#f2f0ea', '#c8102e'], zandvoort: ['#a91f32', '#f2f0ea', '#1e4785'], 'yas-marina': ['#00732f', '#f2f0ea', '#17181b'] };
+const STRIPES = { madrid: ['#aa151b', '#f1bf00', '#f1bf00', '#aa151b'], monaco: ['#ce1126', '#f2f0ea'], singapore: ['#d5222d', '#f2f0ea'], hungaroring: ['#c8313e', '#f2f0ea', '#3f6b4a'], 'red-bull-ring': ['#c8102e', '#f2f0ea', '#c8102e'], zandvoort: ['#a91f32', '#f2f0ea', '#1e4785'], 'yas-marina': ['#00732f', '#f2f0ea', '#17181b'] };
 function hostFlag(c, x) {
   const stripes = STRIPES[PLACE.id]; if (stripes) stripes.forEach((q, i) => { c.fillStyle = q; c.fillRect(x, (i * H) / stripes.length, W, H / stripes.length + 1); });
   else for (let a = 0; a < 8; a++) for (let b = 0; b < 5; b++) { c.fillStyle = (a + b) % 2 ? '#141518' : '#ecebe6'; c.fillRect(x + a * 24, b * 24, 24, 24); }
