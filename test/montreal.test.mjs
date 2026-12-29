@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { CANALS, CASINO, DOME, FAR_WATER, HOUSES, IN_THE_WAY, PLOTS, SCREENS, SHOAL, STANDS, WATER, corners } from '../src/world/montreal.js';
+import { COASTERS, PYLON, RIDES, ride } from '../src/world/montreal-skyline.js';
 import { inside } from '../src/world/stands.js';
 import { seatLine } from '../src/world/seating.js';
 
@@ -42,4 +43,10 @@ test('the island lies between its waters and the road stays dry', () => {
 });
 test('woods line a good part of the lap', () => {
   let beside = 0, n = 0; for (let i = 0; i < T.n; i += 50, n++) if (trees.some(([x, y]) => Math.hypot(x - T.x[i], y - T.y[i]) < 45)) beside++; assert.ok(beside / n > 0.5, `trees within 45 m along ${((100 * beside) / n).toFixed(0)} % of the lap`);
+});
+test('La Ronde and the Champlain Bridge stand where the map puts them, at their published heights', () => {
+  const far = (x, y) => Math.min(...Array.from({ length: Math.floor(T.n / 20) }, (_, i) => Math.hypot(T.x[i * 20] - x, T.y[i * 20] - y)));
+  for (const [name, { line, hills }] of Object.entries(COASTERS)) { const P = ride(line, hills); assert.ok(P.every((p) => p.h >= 1.5 && p.h <= 53.5 && far(p.x, p.y) > 900), `${name} is outside the park or too high`); const [a, b] = [line[0], line[line.length - 1]]; assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 6, `${name} does not come back to its start`); assert.ok(P.slice(1).every((p, i) => Math.abs(p.h - P[i].h) < 14), `${name} has a step in its track`); }
+  assert.ok(Math.abs(Math.max(...ride(COASTERS.goliath.line, COASTERS.goliath.hills, 2).map((p) => p.h)) - 53) < 1, 'Goliath is 53 m high'); for (const [name, [x, y]] of Object.entries(RIDES)) assert.ok(x > -1010 && x < -440 && y > 1740 && y < 2420, `${name} stands outside La Ronde`);
+  assert.ok(PYLON.top >= 168 && PYLON.top <= 170); const back = Math.round(3500 / T.step), ahead = Math.atan2(T.y[back + 5] - T.y[back], T.x[back + 5] - T.x[back]), to = Math.atan2(PYLON.y - T.y[back], PYLON.x - T.x[back]); assert.ok(Math.abs(to - ahead) < 0.2, 'the pylon stands almost straight ahead on the back straight');
 });
