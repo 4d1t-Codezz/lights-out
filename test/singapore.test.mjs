@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { inside } from '../src/world/stands.js';
-import { STANDS, railOf } from '../src/world/singapore.js';
+import { HEIGHTS, LOOKS, SPECIAL, STANDS, TRUSSES, plant, railOf, underStand } from '../src/world/singapore.js';
+import { beside } from '../src/world/vegas.js';
 
 const T = loadTrack('singapore'), L = loadPit('singapore', T), scenery = JSON.parse(fs.readFileSync(new URL('../public/tracks/singapore/scenery.json', import.meta.url)));
 const rings = scenery.buildings.map((b) => { const P = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i], b.p[i + 1]]); return { name: b.name || b.k, k: b.k, base: b.b || 0, P }; }).filter(({ P: [[x, y]] }) => Math.abs(x) < 1100 && Math.abs(y) < 1000);
@@ -28,3 +29,14 @@ test('no two stands are alike, and no two overlap', () => {
   for (const { style } of STANDS) assert.ok(Math.abs(style.blocks.reduce((a, b) => a + b[0], 0) - 1) < 1e-9, `${style.name}: its blocks fill its whole length`);
   const all = STANDS.map(ground); all.forEach((a, i) => all.forEach((b, j) => { if (i < j) assert.ok(!a.some(([x, y]) => b.some(([u, v]) => Math.hypot(x - u, y - v) < 1.5)), `${STANDS[i].style.name} and ${STANDS[j].style.name}`); }));
 });
+test('trees stand clear of the road, the stands, the buildings and the water', () => {
+  const { rain, palms } = plant(scenery, T), rails = STANDS.map((st) => ({ f: railOf(st, T, scenery), depth: st.depth })), o = {}, bad = []; assert.ok(rain.length > 200 && palms.length > 20);
+  for (const [x, y] of [...rain, ...palms]) { T.wall(x, y, o); if (o.d > -2) bad.push(`${x}, ${y}: too near the road`); if (underStand(rails, x, y, 0)) bad.push(`${x}, ${y}: in a stand`); if (rings.some((b) => b.k !== 'roof' && b.base < 9 && inside(b.P, x, y))) bad.push(`${x}, ${y}: in a building`); }
+  assert.deepEqual(bad, []);
+});
+test('the light trusses leave the stands and the pit lane alone', () => {
+  const rails = STANDS.map((st) => ({ f: railOf(st, T, scenery), depth: st.depth })), bad = [];
+  for (const [from, to, side] of TRUSSES) { const n = Math.round((to - from) / 32); for (let k = 0; k <= n; k++) { const [x, y] = beside(T, (from + ((to - from) * k) / n) % T.length, side, 1.5); if (underStand(rails, x, y, 0.4)) bad.push(`pylon at ${x.toFixed(0)}, ${y.toFixed(0)}: in a stand`); for (let i = 0; i < L.n; i += 4) if (Math.hypot(L.x[i] - x, L.y[i] - y) <= 4) { bad.push(`pylon at ${x.toFixed(0)}, ${y.toFixed(0)}: in the pit lane`); break; } } }
+  assert.deepEqual(bad, []);
+});
+test('heights and looks belong to buildings the map has', () => { for (const k of [...Object.keys(HEIGHTS), ...Object.keys(LOOKS), ...Object.values(SPECIAL).flat()]) assert.ok(scenery.buildings[k], `building ${k}`); });
