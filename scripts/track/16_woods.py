@@ -45,9 +45,9 @@ def built(o):
     return m
 def closed(o):
     """Every tree of a closed forest: tight along its edges and beside the track, where it is seen, thinner and taller inside. Spruce stands are the darker, bluer ones."""
-    def mask(path, w, h, dark, gate):
+    def mask(path, w, h, dark, gate, green_least):
         full = Image.open(path).convert('RGB').resize((w * 2, h * 2), Image.BOX); f = np.asarray(full, float)[::-1] / 255; l = f @ [0.299, 0.587, 0.114]; b = lambda a, r: cv2.GaussianBlur(np.float32(a), (0, 0), r)
-        lum, rough = b(l, 2.2), np.sqrt(np.maximum(b(l * l, 2.2) - b(l, 2.2) ** 2, 0)); green = b(f[..., 1] - f[..., 0], 2.2); wood = (lum < dark) & (rough > gate) & (green > 0.03)
+        lum, rough = b(l, 2.2), np.sqrt(np.maximum(b(l * l, 2.2) - b(l, 2.2) ** 2, 0)); green = b(f[..., 1] - f[..., 0], 2.2); wood = (lum < dark) & (rough > gate) & (green > green_least)
         wood = b(wood, 1.6) > 0.55; return wood[::2, ::2], b(wood.astype('f'), 7)[::2, ::2], (b(l, 9) - b(f[..., 1] - f[..., 2], 9) * 0.6)[::2, ::2]
     def grow(M, x0, y0, w, h, step, fine, keep):
         wood, depth, hue = M; pick = lambda a, p: a[np.clip(((p[:, 1] - y0) / h * a.shape[0]).astype(int), 0, a.shape[0] - 1), np.clip(((p[:, 0] - x0) / w * a.shape[1]).astype(int), 0, a.shape[1] - 1)]
@@ -60,7 +60,7 @@ def closed(o):
     def byTrack(p):  # metres to the road, 0 where no tree may stand
         a = np.clip(((p[:, 0] - g['x0']) / g['g']).astype(int), 0, g['w'] - 1); b = np.clip(((p[:, 1] - g['y0']) / g['g']).astype(int), 0, g['h'] - 1); gap = np.concatenate([np.sqrt(((q[:, None] - track[None]) ** 2).sum(2)).min(1) for q in np.array_split(p, 200)]); free = block[np.clip((p[:, 1] - g['y0']).astype(int), 0, block.shape[0] - 1), np.clip((p[:, 0] - g['x0']).astype(int), 0, block.shape[1] - 1)] == 0; return np.where((gap > 13) & ~water[b, a] & free, gap, 0)
     def beyond(p): inside = (p[:, 0] > g['x0']) & (p[:, 0] < g['x0'] + wide) & (p[:, 1] > g['y0']) & (p[:, 1] < g['y0'] + high); return np.where(~inside & (np.hypot(p[:, 0] - far['x'], p[:, 1] - far['y']) < o['reach']), 999.0, 0)
-    n = grow(mask(d + 'sat.jpg', int(wide), int(high), o['dark'], 0.035), g['x0'], g['y0'], wide, high, 11, 5.5, byTrack); r = 2 * far['r']; m = grow(mask(d + 'far.jpg', 1536, 1536, o['farDark'], 0.0), far['x'] - far['r'], far['y'] - far['r'], r, r, 19, 13, beyond); return n, m
+    n = grow(mask(d + 'sat.jpg', int(wide), int(high), o['dark'], 0.035, o.get('green', 0.03)), g['x0'], g['y0'], wide, high, 11, 5.5, byTrack); r = 2 * far['r']; m = grow(mask(d + 'far.jpg', 1536, 1536, o['farDark'], 0.0, o.get('farGreen', 0.03)), far['x'] - far['r'], far['y'] - far['r'], r, r, 19, 13, beyond); return n, m
 if id_ in FOREST:
     near, away = closed(FOREST[id_]); out = np.concatenate([near, away])
     for shore in FOREST[id_].get('clear', []): out = out[[cv2.pointPolygonTest(np.float32(shore), (float(x), float(y)), True) < -1 for x, y in out[:, :2]]]  # lakes: taken out last, so every other tree keeps its place
