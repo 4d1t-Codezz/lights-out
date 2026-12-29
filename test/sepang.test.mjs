@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
-import { CANOPIES, FAN, FLAG, PLANTED, POLES, POND, SOLAR, STANDS, TOWER, YARD, ZIGZAG, palmSpots } from '../src/world/sepang.js';
+import { CANOPIES, FAN, FLAG, PARK, PLANTED, POLES, POND, SOLAR, STANDS, TOWER, YARD, ZIGZAG, palmSpots } from '../src/world/sepang.js';
 import { seatLine } from '../src/world/seating.js';
 import { inside } from '../src/world/stands.js';
 
@@ -34,9 +34,14 @@ test('canopies, poles, containers and the flag on the bank stand on free ground'
   for (const [x, y] of all) { assert.ok(toRoad(x, y) > 6, `on the road: ${x}, ${y}`); for (const { P, k } of near) assert.ok(!inside(P, x, y), `${x}, ${y} in building ${k}`); for (const [u, v] of stands) assert.ok(Math.hypot(x - u, y - v) > 1.2, `${x}, ${y} in a stand`); }
   assert.ok([...SOLAR, ...CANOPIES].every((k) => scenery.buildings[k]));
 });
+const park = []; for (let k = 0; k < PARK.length; k += 2) park.push([PARK[k], PARK[k + 1]]);
+test('trees near the road stand clear of the barriers, the palms and the far trees', () => {
+  const o = {}, palms = palmSpots({ track: T, scenery, lane: L }); assert.ok(park.length > 200, `${park.length} trees`);
+  for (const [x, y] of park) { T.wall(x, y, o); assert.ok(o.d < -5, `a tree at the barrier at ${x}, ${y}`); for (const [list, gap] of [[palms, 5], [trees, 3]]) for (const [a, b] of list) assert.ok(Math.hypot(a - x, b - y) > gap, `two trees in one place at ${x}, ${y}`); }
+});
 test('no tree or palm grows on the road, in the pit lane, in a building, a stand or the pond', () => {
   const palms = palmSpots({ track: T, scenery, lane: L }), stands = Object.keys(STANDS).flatMap(spots); assert.ok(palms.length > 500, `${palms.length} palms`);
-  const close = [...trees.map((t) => [...t, 'tree']), ...palms.map(([x, y]) => [x, y, 'palm'])].filter(([x, y]) => Math.abs(x) < 800 && Math.abs(y) < 700);
+  const close = [...trees.map((t) => [...t, 'tree']), ...palms.map(([x, y]) => [x, y, 'palm']), ...park.map(([x, y]) => [x, y, 'park tree'])].filter(([x, y]) => Math.abs(x) < 800 && Math.abs(y) < 700);
   for (const [x, y, what] of close) { assert.ok(toRoad(x, y) > 4, `a ${what} on the road at ${x}, ${y}`); assert.ok(toLane(x, y) > 5, `a ${what} in the pit lane at ${x}, ${y}`); assert.ok(!inside(POND, x, y), `a ${what} in the pond at ${x}, ${y}`); for (const { P, k } of near) assert.ok(!inside(P, x, y), `a ${what} in building ${k} at ${x}, ${y}`); }
   for (const [x, y, what] of close) for (const [u, v] of stands) if (Math.abs(x - u) < 1 && Math.abs(y - v) < 1) assert.fail(`a ${what} in a stand at ${x}, ${y}`);
   for (const [x, y] of trees) for (const P of PLANTED) assert.ok(!inside(P, x, y), `a forest tree among the palms at ${x}, ${y}`);

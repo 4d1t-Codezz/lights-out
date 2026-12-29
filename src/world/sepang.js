@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { canvasTexture, flooded, geometry, noiseMap, patch, pitBuilding, rng, simplerFar, sunThrough, NOISE } from './util.js';
 import { along, frame } from './build.js';
 import { seatLine } from './seating.js';
+import { parkTrees } from './jungle.js';
 import { makeLake } from './lake.js';
 import { PIPE, Site, banner, facing, lamps, rail, small, straight, tier } from './stands.js';
 
@@ -241,6 +242,8 @@ export function palmSpots({ track: T, scenery, lane }) {
   for (const P of PLANTED) { const xs = P.map((p) => p[0]), ys = P.map((p) => p[1]); for (let y = Math.min(...ys), j = 0; y < Math.max(...ys); y += 8.2, j++) for (let x = Math.min(...xs) + (j % 2) * 4.7; x < Math.max(...xs); x += 9.4) if (within(P, x, y) && q() < 0.93) put(x + 1.6 * (q() - 0.5), y + 1.6 * (q() - 0.5), 0.95 + 0.35 * q()); }
   return out;
 }
+/** Trees near the road, picked from the woods of the map: x, y, x, y ... */
+export const PARK = [-247,-349,-279,-77,-387,-168,-24,282,-6,208,45,306,-110,400,0,190,-350,-159,-116,480,-174,456,-132,390,484,-95,-260,-80,-480,215,-444,56,-146,384,-435,36,-132,475,-389,-245,-107,-379,-76,-405,-227,439,-568,46,-201,450,-429,-168,-402,-163,-155,469,501,134,-16,509,-390,-160,-70,-414,-480,191,-548,51,-167,465,46,340,-122,-373,-480,140,-13,195,-426,3,-477,124,-217,449,-586,44,-122,488,-7,180,-58,-430,-284,426,208,-279,-463,99,-446,-163,58,35,206,-267,-20,199,-562,65,45,388,-128,376,-431,62,-134,-374,-47,-447,-114,500,199,-242,-119,-389,-461,107,-4,517,-316,-394,-286,434,-128,-384,-471,-163,202,-216,-326,-396,-196,470,-311,427,-487,-169,-29,199,-337,-399,-145,361,-296,435,-29,532,-500,-175,-3,524,-139,-382,204,57,-412,44,-125,-395,36,112,-324,428,-175,484,200,-227,95,52,-337,425,-129,505,-244,459,-513,349,-379,17,169,224,-485,372,-397,-400,103,56,-504,360,128,58,-524,-304,-91,43,-472,381,11,525,-274,452,111,224,-96,-428,-40,198,-286,449,-537,-216,127,220,-294,447,161,224,-514,-176,-460,390,-626,-98,170,76,172,232,-453,-382,-150,-386,-536,-287,210,86,-140,349,-531,-196,102,238,-66,541,-352,429,-525,349,-77,-448,-524,-183,86,298,-537,-206,-424,407,-210,482,-87,-441,-341,434,-383,25,20,109,135,65,201,70,-133,-405,-273,35,-260,-402,115,65,28,101,-506,369,87,306,89,64,-70,-458,-109,-427,-367,428,92,286,-490,381,22,528,235,292,-268,-407,45,89,-4,125,228,289,-548,-226,86,322,561,-205,128,229,-128,522,-157,334,-15,-507,-547,-215,-187,498,28,64,-51,196,296,312,-126,345,-152,513,43,-548,-460,401,-484,389,-403,-413,-385,427,-140,339,-546,-288,-107,352,-88,-450,-627,-112,-140,519,-96,-444,-502,379,-524,362,245,-294,120,234,237,-257,246,-344,-617,-122,415,-222,336,88,-95,57,-374,432,-436,413,-221,-393,-146,54,-477,396,-426,417,-385,35,-324,451,-406,424,-451,409,-14,126,-110,-437,-389,47,352,93,-273,-417,-639,53,55,73,41,80,-560,-245,-211,-393,-556,-215,-192,505,311,321,-176,-387,246,-391,-652,38,-594,279,-148,-411,671,-46,-159,-402,20,90,-32,69,90,357,-630,66,-598,271,-637,-114,26,541,-141,528,-61,195,-2,72,-256,482,-157,322,-154,523,430,-230,-66,-480,-385,56,12,74,-658,33,-626,-127,-62,69,-447,418,651,-110,-607,253,-52,70,-273,52,-79,68,-214,57,-125,333,-139,327,-414,430,22,76,-106,340];
 /** An oil palm: a short thick trunk in old leaf stems, and a wide dark crown of arching fronds. Returns the crown twice, the second time with fewer pieces for far away. */
 function palmShape() {
   const p = [], u = [], n = [], c = [], near = [], far = [], F = 30, J = 6; for (let k = 0; k < F; k++) {
@@ -269,7 +272,7 @@ function keepWhole(group) {
 export function build(C, flood, time) {
   const site = new Site(C, flood, PRINTS); site.skins = new Map(); materialsOf(site); const S = C.scenery.stands;
   pits(C, site); for (const [k, o] of Object.entries(STANDS)) ({ leaves, pylons, hill, round })[o.kind](C, site, S[k], o, +k === 4 ? 3 : 0);
-  houses(C, site); mall(C, site); flag(C, site); poles(C, site); yard(C, site); palms(C, site); makeLake(C, site, time, POND); const pond = site.group.getObjectByName('lake'); pond.material.color.set('#3a4a22');
+  houses(C, site); mall(C, site); flag(C, site); poles(C, site); yard(C, site); palms(C, site); parkTrees(C, site.group, site.flood, PARK); makeLake(C, site, time, POND); const pond = site.group.getObjectByName('lake'); pond.material.color.set('#3a4a22');
   patch(pond.material, 'weed', { frag: { color_fragment: '@\n{ vec2 w = (vLake - vec2(-622.0, 482.0)) / vec2(62.0, 40.0); float mat_ = smoothstep(0.35, 0.62, nNoise(vLake * 0.09) * 0.6 + nNoise(vLake * 0.6) * 0.45 - 0.35 * dot(w, w) + 0.06); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.040, 0.095, 0.040), mat_ * 0.8); }' } }); /* mats of floating weed, where the picture shows them */
   for (const { m, p, u, c, i } of site.skins.values()) site.mesh(geometry(p, i, { uv: [u, 2], color: [c, 3] }), site.M[m]).name = 'roof';
   const chunks = site.finish(time); site.group.traverse((m) => { if (m.name === 'roof' || m.name === 'sail' || m.name === 'cloth') m.receiveShadow = false; }); /* a thin sheet would throw stripes of its own shadow on itself */ keepWhole(site.group); return { group: site.group, chunks, update(night) { site.update(night); } };
