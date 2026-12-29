@@ -15,3 +15,9 @@ test('a stop from 300 km/h takes clearly longer in the rain', () => {
   const a = stop(false), b = stop(true); assert.ok(b > a * 1.12, `${a.toFixed(0)} m dry, ${b.toFixed(0)} m wet`);
 });
 test('rain tyres are offered in the rain only', () => { assert.deepEqual(tyresFor(true), ['I']); assert.deepEqual(tyresFor(false), ['S', 'M', 'H']); });
+
+test('the wet road mirrors what is near and big enough to see, not the far end of the circuit', async () => {
+  const { unmirrored } = await import('../src/world/wet.js'), { Vector3, Matrix4 } = await import('three'), thing = (x, r, visible = true) => ({ o: { visible, matrixWorld: new Matrix4() }, at: new Vector3(x, 0, 0), r, x: 0, z: 0 }), eye = new Vector3();
+  const near = thing(40, 8), tiny = thing(100, 0.3), far = thing(400, 20), huge = thing(400, 300), hidden = thing(900, 5, false), moved = thing(900, 5); moved.o.matrixWorld.setPosition(20, 0, 0);
+  assert.deepEqual(unmirrored([near, tiny, far, huge, hidden, moved], eye), [tiny.o, far.o]); // hidden ones stay out of the list, or they would be shown again afterwards
+});

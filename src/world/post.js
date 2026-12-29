@@ -2,12 +2,13 @@
 // Cars write 0 to the alpha channel, so the blur knows to keep them sharp while the world streaks past.
 import * as THREE from 'three';
 import { Glass } from './glass.js';
+import { seated, seatKey } from './seat.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const IGN = 'float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }';
-const SHUTTER = 1 / 85; // s the camera's shutter stays open; longer means more streaking
+const SHUTTER = 1 / 62; // s the camera's shutter stays open; longer means more streaking
 
 // Darkens creases and the places where things touch (GTAO): from each point it looks both ways along two lines for the highest thing in view, and works out how much of the sky is left.
 const REACH = 1.6; // m, how far away something can still shade a point; less for things right in front of the camera
@@ -44,7 +45,7 @@ const lensMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWri
         uv += m * h.w * 0.006 * vec2(sin(q.y * 17.0 - uTime * 21.0 + sin(q.x * 9.0 + uTime * 13.0)), cos(q.x * 15.0 + uTime * 17.0 + q.y * 8.0)); }
       if (uv != vUv) { vec4 b = texture2D(tColor, uv); if (b.a > 0.25) c = b; else uv = vUv; } vec3 col = c.rgb;
       if (uBlur > 0.0 && c.a > 0.25) {
-        vec4 was = uBack * vec4(vec3(uv, texture2D(tDepth, uv).r) * 2.0 - 1.0, 1.0); vec2 v = was.w > 0.0 ? (uv - (was.xy / was.w * 0.5 + 0.5)) * uBlur : vec2(0.0); float l = length(v * vec2(uAspect, 1.0)); v *= min(1.0, 0.075 / max(l, 1e-5));
+        vec4 was = uBack * vec4(vec3(uv, texture2D(tDepth, uv).r) * 2.0 - 1.0, 1.0); vec2 v = was.w > 0.0 ? (uv - (was.xy / was.w * 0.5 + 0.5)) * uBlur : vec2(0.0); float l = length(v * vec2(uAspect, 1.0)); v *= min(1.0, 0.105 / max(l, 1e-5));
         if (l > 0.0012) { float j = ign(gl_FragCoord.xy + fract(uTime * 7.13) * 61.0), w = 1.0; for (int i = 0; i < 12; i++) { vec4 s = texture2D(tColor, uv + v * ((float(i) + j) / 12.0 - 0.5)); float k = smoothstep(0.75, 0.98, s.a); /* not even the half-covered pixels along a car's edge: its white letters would streak over the road */ col += min(s.rgb, vec3(24.0)) * k; w += k; } col /= w; }
       }
       float ao = mix(1.0, texture2D(tAo, vUv).r, uAo * (1.0 - 0.7 * smoothstep(0.12, 0.7, max(col.r, max(col.g, col.b))))); col *= ao; // only light from the sky is blocked by near things, so what stands in the sun keeps its colour
@@ -63,13 +64,13 @@ const irisMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWri
       float seen = exp(sum / n), want = clamp(pow(uKey / seen, 0.6), 0.8, 2.1); gl_FragColor = vec4(uDt < 0.0 ? want : mix(was.r, want, 1.0 - exp(-uDt * (want > was.r ? 1.6 : 3.2))), seen, 0.0, 1.0);
     }` });
 
-const filmMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tColor: { value: null }, uTime: { value: 0 }, uPx: { value: new THREE.Vector2() }, uGrain: { value: 0.012 }, uSat: { value: 1.06 }, uSharp: { value: 0.35 }, uVisor: { value: 0 }, tIris: { value: null } }, vertexShader: VERT,
-  fragmentShader: `varying vec2 vUv; uniform sampler2D tColor, tIris; uniform float uTime, uGrain, uSat, uSharp, uVisor; uniform vec2 uPx;
+const filmMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tColor: { value: null }, uTime: { value: 0 }, uPx: { value: new THREE.Vector2() }, uGrain: { value: 0.012 }, uSat: { value: 1.06 }, uSharp: { value: 0.35 }, uVisor: { value: 0 }, tIris: { value: null }, uLow: { value: new THREE.Vector3(1, 1, 1) }, uHigh: { value: new THREE.Vector3(1, 1, 1) }, uCurve: { value: 0 }, uLeaf: { value: new THREE.Vector2() }, uEdge: { value: 1 } }, vertexShader: VERT,
+  fragmentShader: `varying vec2 vUv; uniform sampler2D tColor, tIris; uniform vec3 uLow, uHigh; uniform float uTime, uGrain, uSat, uSharp, uVisor, uCurve, uEdge; uniform vec2 uPx, uLeaf;
     void main() {
       vec2 q = vUv - 0.5; float r2 = dot(q, q); vec3 c = texture2D(tColor, vUv).rgb, around = (texture2D(tColor, vUv + vec2(uPx.x, 0.0)).rgb + texture2D(tColor, vUv - vec2(uPx.x, 0.0)).rgb + texture2D(tColor, vUv + vec2(0.0, uPx.y)).rgb + texture2D(tColor, vUv - vec2(0.0, uPx.y)).rgb) * 0.25;
       c = max(vec3(0.0), c + clamp(c - around, -0.06, 0.06) * uSharp); // a touch of lens sharpness, and more for a picture that is enlarged to fill the screen
       c.r = mix(c.r, texture2D(tColor, vUv - q * r2 * 0.006).r, 0.8); c.b = mix(c.b, texture2D(tColor, vUv + q * r2 * 0.006).b, 0.8); // and of colour fringing in the corners
-      c *= (1.0 - 0.75 * r2 * r2 - 0.28 * r2) * texture2D(tIris, vec2(0.5)).r;
+      c *= max(0.0, 1.0 - (0.75 * r2 * r2 + 0.28 * r2) * uEdge) * texture2D(tIris, vec2(0.5)).r;
       if (uVisor > 0.0) { // looking out of a helmet: the visor's opening, out of focus, and the sun strip along its top
         vec2 p = vec2(q.x * 2.0, q.y * 2.0 + 0.02); float top = 1.0 - 0.10 * p.x * p.x, bot = 1.02 - 0.16 * p.x * p.x, e = p.y > 0.0 ? p.y / top : -p.y / bot, d = pow(pow(abs(p.x) / 1.03, 7.0) + pow(e, 7.0), 1.0 / 7.0);
         c *= mix(vec3(1.0), vec3(0.30, 0.33, 0.40), smoothstep(0.70, 0.80, p.y / top)); c *= vec3(0.97, 0.975, 0.95); float rim = smoothstep(0.86, 0.985, d); c = mix(c, vec3(0.0035, 0.0037, 0.0042), rim); c += vec3(0.010, 0.011, 0.013) * smoothstep(0.94, 0.975, d) * smoothstep(1.02, 0.985, d) * smoothstep(0.2, -0.9, p.y);
@@ -78,12 +79,13 @@ const filmMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWri
       #include <tonemapping_fragment>
       float l = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor.rgb = max(vec3(0.0), mix(vec3(l), gl_FragColor.rgb, uSat));
       #include <colorspace_fragment>
+      { vec3 g = clamp(gl_FragColor.rgb, 0.0, 1.0); g = mix(g, g * g * (3.0 - 2.0 * g), uCurve); g *= mix(uLow, uHigh, smoothstep(0.08, 0.75, dot(g, vec3(0.2126, 0.7152, 0.0722)))); { float green = max(0.0, g.g - max(g.r, g.b)); g.r += green * uLeaf.x; g.g -= green * uLeaf.y; } gl_FragColor.rgb = g; } // the film: deeper shadows, and a different tint for shade and light
       float n = fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 211.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5; gl_FragColor.rgb += n * uGrain;
     }` });
 
 // Marks a car's materials, so the blur leaves it sharp.
 export function sharp(root) {
-  root.traverse((o) => { for (const m of o.isMesh ? [o.material].flat() : []) { if (m.userData.sharp) continue; m.userData.sharp = true; if (m.transparent) { if (m.blending === THREE.NormalBlending && !m.isShaderMaterial) Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }); continue; } /* stickers keep the mark of the paint below them */ const prev = m.onBeforeCompile, key = m.customProgramCacheKey?.() ?? ''; m.onBeforeCompile = (s, r) => { prev?.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 0.0;'); }; m.customProgramCacheKey = () => key + 'sharp'; m.needsUpdate = true; } });
+  root.traverse((o) => { for (const m of o.isMesh ? [o.material].flat() : []) { if (m.userData.sharp) continue; m.userData.sharp = true; if (m.transparent) { if (m.blending === THREE.NormalBlending && !m.isShaderMaterial) Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }); continue; } /* stickers keep the mark of the paint below them */ const prev = m.onBeforeCompile, key = m.customProgramCacheKey?.() ?? ''; m.onBeforeCompile = (s, r) => { prev?.call(m, s, r); if (m.isMeshStandardMaterial) seated(s, m.name || ''); s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 0.0;'); }; const look = seatKey(m.name || ''); m.customProgramCacheKey = () => key + 'sharp' + look; m.needsUpdate = true; } });
 }
 
 export class Lens {
@@ -115,5 +117,6 @@ export class Lens {
   still(scene, camera, dt, glow) {
     const r = this.renderer, tone = r.toneMapping; this.time += dt; this.fresh = true; r.toneMapping = THREE.NoToneMapping; r.setRenderTarget(this.main); r.clear(); r.render(scene, camera); this.bloom.strength = glow; this.bloom.render(r, null, this.main, dt, false); r.toneMapping = tone; this.develop(this.main.texture, this.white, false);
   }
+  grade({ low, high, curve, edge, sat, leaf }) { const f = this.q.film.material.uniforms; f.uLow.value.fromArray(low); f.uHigh.value.fromArray(high); f.uCurve.value = curve; f.uEdge.value = edge; f.uSat.value = sat; f.uLeaf.value.fromArray(leaf); }
   develop(picture, iris, visor) { const f = this.q.film.material.uniforms; f.tColor.value = picture; f.tIris.value = iris; f.uTime.value = this.time; f.uVisor.value = visor ? 1 : 0; f.uPx.value.set(1 / this.w, 1 / this.h); this.pass(this.q.film, null); this.glass.render(this.renderer, picture, iris, this.w / innerWidth); }
 }

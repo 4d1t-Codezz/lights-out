@@ -2,6 +2,7 @@
 // Each model is flattened into the car frame (+X forward, +Y up, ground at y = 0), and its combined
 // wheel meshes are split into four wheels so they can spin and the fronts can steer.
 import * as THREE from 'three';
+import { SEAT } from './seat.js';
 import { addLimbs } from './hands.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -169,7 +170,7 @@ export function compoundLook(m, compound) {
 }
 function wheelLook(m, tyre, { color, rain }) {
   m = m.clone(); m.userData.wheel = m.userData.sharp = true; /* a clone loses the mark that keeps cars out of the motion blur (post.js): it is written below */ if (tyre) { m.roughness = 0.82; m.metalness = 0; }
-  return patch(m, tyre ? 'tyre' : 'hub', { uniforms: { uSpin: wheelSpin, uCompound: { value: new THREE.Color(color) } }, vertHead: 'varying vec3 vWh, vWn;', vert: { begin_vertex: '@\nvWh = position; vWn = normal;' }, fragHead: `varying vec3 vWh, vWn; uniform float uSpin; uniform vec3 uCompound; ${NOISE}`,
+  return patch(m, tyre ? 'tyre' : 'hub', { uniforms: { uSheen: SEAT.uSheen, uSpin: wheelSpin, uCompound: { value: new THREE.Color(color) } }, vertHead: 'varying vec3 vWh, vWn;', vert: { begin_vertex: '@\nvWh = position; vWn = normal;' }, fragHead: `varying vec3 vWh, vWn; uniform float uSpin; uniform vec3 uCompound, uSheen; ${NOISE}`,
     frag: { map_fragment: `
       #ifdef USE_MAP
         { // how far the print moves on the picture for one step round the axle
@@ -197,7 +198,7 @@ function wheelLook(m, tyre, { color, rain }) {
         float stripe = 1.0 - smoothstep(.008-aa, .008+aa, abs(radius-.274));
         diffuseColor.rgb = mix(vec3(max(.016,grey)), uCompound, stripe * smoothstep(.25,.7,abs(vWn.z)));
       }`,
-      normal_fragment_maps: '@\nnormal = normalize(mix(normal, nonPerturbedNormal, 0.85 * uSpin));', dithering_fragment: '@\ngl_FragColor.a = 0.0;' } });
+      normal_fragment_maps: '@\nnormal = normalize(mix(normal, nonPerturbedNormal, 0.85 * uSpin));', aomap_fragment: '@\nreflectedLight.indirectSpecular += uSheen * smoothstep(0.1, 0.95, dot(normal, viewMatrix[1].xyz)) * (0.25 + 0.75 * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.0));', dithering_fragment: '@\ngl_FragColor.a = 0.0;' } });
 }
 
 // A car is dozens of meshes, and drawing each one again for its shadow was a third of all the work of a frame. One merged shape casts the shadow instead; it is empty in the picture itself.

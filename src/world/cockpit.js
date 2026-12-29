@@ -1,5 +1,6 @@
 // The player's own cockpit: mirrors that show what is behind, and a live display on the steering wheel.
 import * as THREE from 'three';
+import { SEAT } from './seat.js';
 import { CAR } from '../sim/params.js';
 
 const VERT = 'uniform vec4 uBox; varying vec3 vQ; void main() { vQ = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
@@ -39,26 +40,28 @@ export class Cockpit {
     const body = model.userData.body, wheel = body.getObjectByName('part_wheel'), list = []; body.traverse((o) => { if (!o.isMesh || o.material.isShaderMaterial || !o.geometry.attributes.position) return; for (let q = o; q && q !== body; q = q.parent) if (q === wheel) return; list.push(o); }); this.halo = list.map(split).filter(Boolean);
     model.traverse((o) => {
       if (!o.isMesh || o.material.isShaderMaterial) return; const n = o.material.name || '', mirror = /mirror(?!light)/i.test(n), lcd = /lcd/i.test(n); if (!mirror && !lcd) return; this.was.push([o, o.material]);
-      o.material = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uBox: { value: bounds(o, mirror) }, tPic: { value: mirror ? this.rear.texture : this.lcd } }, vertexShader: mirror ? VERT : SCREEN, fragmentShader: mirror
+      o.material = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uBox: { value: bounds(o, mirror) }, tPic: { value: mirror ? this.rear.texture : this.lcd }, uGlow: SEAT.uGlow }, vertexShader: mirror ? VERT : SCREEN, fragmentShader: mirror
         ? `varying vec3 vQ; uniform vec4 uBox; uniform sampler2D tPic; void main() { // each mirror looks a little outward: its inner edge along the side of the car, its outer edge across the track
             float t = clamp((abs(vQ.z) - uBox.x) / (uBox.y - uBox.x), 0.0, 1.0), h = clamp((vQ.y - uBox.z) / (uBox.w - uBox.z), 0.0, 1.0); vec2 u = vec2(0.5 - sign(vQ.z) * mix(0.13, 0.49, t), mix(0.04, 0.96, h)); gl_FragColor = vec4(texture2D(tPic, u).rgb * vec3(0.78, 0.82, 0.84), 0.0); }`
-        : `varying vec3 vQ; uniform vec4 uBox; uniform sampler2D tPic; void main() { vec2 u = vec2((vQ.z - uBox.x) / (uBox.y - uBox.x), (vQ.y - uBox.z) / (uBox.w - uBox.z)); gl_FragColor = vec4(texture2D(tPic, u).rgb * 1.5, 0.0); }` });
+        : `varying vec3 vQ; uniform vec4 uBox; uniform sampler2D tPic; uniform float uGlow; void main() { vec2 u = vec2((vQ.z - uBox.x) / (uBox.y - uBox.x), (vQ.y - uBox.z) / (uBox.w - uBox.z)); gl_FragColor = vec4(texture2D(tPic, u).rgb * (0.9 + 0.6 * uGlow), 0.0); }` });
     });
   }
   // see-through pillar on or off
   clear(on) { if (on === this.open) return; this.open = on; for (const h of this.halo) { h.o.geometry = on ? h.rest : h.full; h.m.visible = on; } }
-  // what a 2026 wheel shows: gear in the middle, speed, battery, lap time against the best
+  // what a 2026 wheel shows, in three columns as the teams lay it out: speed, battery and the gap on the left, the gear over the four tyres in the middle, lap times on the right
   draw(car, laps, delta) {
-    const g = this.g, W = 512, H = 288, box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); }, text = (s, x, y, size, c = '#fff', al = 'center') => { g.fillStyle = c; g.font = `700 ${size}px "Titillium Web", system-ui`; g.textAlign = al; g.fillText(s, x, y); };
-    box(0, 0, W, H, '#020304'); const rev = Math.min(1, Math.max(0, (car.rpm - 8500) / 3700)), late = car.rpm > 11900; for (let k = 0; k < 15; k++) box(16 + k * 32.3, 8, 27, 16, k / 15 < rev ? (late ? '#4f7cff' : k < 5 ? '#28d060' : k < 10 ? '#ff2a2a' : '#4f7cff') : '#15181c');
-    text(car.gear > 0 ? car.gear : 'N', W / 2, 196, 168); text(Math.round(car.kmh), 100, 96, 56); text('km/h', 100, 122, 20, '#8b949e'); const d = delta == null ? '--.--' : `${delta > 0 ? '+' : '-'}${Math.abs(delta).toFixed(2)}`; text(d, W - 104, 96, 44, delta == null ? '#8b949e' : delta > 0 ? '#ffb020' : '#35e07a'); text('delta', W - 104, 122, 20, '#8b949e');
-    text(`${Math.round(car.w[2].temp)}°`, 72, 190, 30, '#9fe8ff'); text(`${Math.round(car.w[3].temp)}°`, 136, 190, 30, '#9fe8ff'); text('rear tyres', 104, 216, 18, '#8b949e'); text(laps.time == null ? '-:--.-' : `${Math.floor(laps.time / 60)}:${(laps.time % 60).toFixed(1).padStart(4, '0')}`, W - 104, 190, 34); text('lap', W - 104, 216, 18, '#8b949e');
-    const b = Math.max(0, Math.min(1, car.soc / CAR.ers.store)); box(16, 244, W - 32, 30, '#15181c'); box(16, 244, (W - 32) * b, 30, car.ersKw > 5 ? '#e8a010' : car.ersKw < -5 ? '#28b45a' : '#2a7fe0'); text(`${Math.round(b * 100)}%`, W / 2, 267, 24); this.lcd.needsUpdate = true;
+    const g = this.g, W = 512, H = 288, box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); }, text = (s, x, y, size, c = '#fff', al = 'left') => { g.fillStyle = c; g.font = `700 ${size}px "Titillium Web", system-ui`; g.textAlign = al; g.fillText(s, x, y); };
+    const clock = (t) => (t == null ? '-:--.--' : `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`), b = Math.max(0, Math.min(1, car.soc / CAR.ers.store)), time = (y, name, value, c) => { box(340, y - 20, 160, 64, `${c}30`); text(name, 494, y, 19, c, 'right'); text(value, 494, y + 37, 42, c, 'right'); };
+    box(0, 0, W, H, '#010203'); const power = car.ersKw > 5 ? '#ff9d1c' : car.ersKw < -5 ? '#36e06a' : '#5aa8ff'; text(Math.round(car.kmh), 12, 56, 66); text('KM/H', 14, 78, 18, '#aab2ba'); text(`${Math.round(b * 100)}%`, 12, 128, 48); box(12, 144, 132, 56, delta == null ? '#1a2026' : delta > 0 ? '#c8421a' : '#1f9d4a'); text(delta == null ? '--.--' : `${delta > 0 ? '+' : '-'}${Math.abs(delta).toFixed(2)}`, 78, 186, 40, '#fff', 'center'); text('TO BEST', 14, 224, 18, '#aab2ba');
+    box(16, 240, 128, 26, '#161b20'); box(16, 240, 128 * b, 26, power);
+    text(car.gear > 0 ? car.gear : 'N', W / 2, 138, 148, '#fff', 'center'); box(208, 154, 96, 28, car.aero > 0.5 ? '#1f9d4a' : '#22303c'); text(car.aero > 0.5 ? 'STRAIGHT' : 'CORNER', W / 2, 175, 19, '#fff', 'center');
+    car.w.forEach((w, i) => { const t = w.temp, c = t < 75 ? '#2f7fe8' : t < 112 ? '#23a552' : '#e2461c', x = i % 2 ? 260 : 178, y = i < 2 ? 194 : 236; box(x, y, 74, 36, c); text(`${Math.round(t)}°`, x + 37, y + 28, 28, '#fff', 'center'); }); // order: front left, front right, rear left, rear right
+    time(32, 'LAP', clock(laps.time), '#ff4a38'); time(104, 'LAST', clock(laps.last), '#ff9a2a'); time(176, 'BEST', clock(laps.best), '#c65cff'); text(car.compound ? `TYRE ${car.compound}` : '', 490, 262, 24, '#fff', 'right'); this.lcd.needsUpdate = true;
   }
-  // before the main picture. on: is the cockpit or T-cam in use
-  update(dt, on, car, laps, delta, hide) {
-    if (!on || !this.car) return; if ((this.lcdT += dt) > 0.06) { this.lcdT = 0; this.draw(car, laps, delta); } if (this.tick++ % 3) return; // twenty times a second is plenty for a mirror
-    const r = this.renderer, c = this.cam, b = this.car.userData.body, tone = r.toneMapping, shadows = r.shadowMap.autoUpdate, seen = hide.map((o) => o.visible); b.updateWorldMatrix(true, false); b.localToWorld(c.position.set(0.75, 0.86, 0)); const q = b.localToWorld(new THREE.Vector3(-9, 0.5, 0)); c.up.set(0, 1, 0).applyQuaternion(this.car.quaternion); c.lookAt(q);
-    for (const o of hide) o.visible = false; r.toneMapping = THREE.NoToneMapping; r.shadowMap.autoUpdate = false; const rt = r.getRenderTarget(); this.busy = true; r.setRenderTarget(this.rear); r.clear(); r.render(this.scene, c); this.busy = false; r.setRenderTarget(rt); r.shadowMap.autoUpdate = shadows; r.toneMapping = tone; hide.forEach((o, i) => { o.visible = seen[i]; });
+  // before the main picture. on: is the cockpit or T-cam in use. Returns true when it drew the mirrors, which takes a good part of a frame
+  update(dt, on, car, laps, delta, hide, misty) {
+    if (!on || !this.car) return false; if ((this.lcdT += dt) > 0.06) { this.lcdT = 0; this.draw(car, laps, delta); } if (this.tick++ % 3) return false; // twenty times a second is plenty for a mirror
+    const r = this.renderer, c = this.cam, b = this.car.userData.body, tone = r.toneMapping, shadows = r.shadowMap.autoUpdate, seen = hide.map((o) => o.visible); b.updateWorldMatrix(true, false); b.localToWorld(c.position.set(0.75, 0.86, 0)); const far = misty ? 230 : 450; if (c.far !== far) { c.far = far; c.updateProjectionMatrix(); } const q = b.localToWorld(new THREE.Vector3(-9, 0.5, 0)); c.up.set(0, 1, 0).applyQuaternion(this.car.quaternion); c.lookAt(q);
+    for (const o of hide) o.visible = false; r.toneMapping = THREE.NoToneMapping; r.shadowMap.autoUpdate = false; const rt = r.getRenderTarget(); this.busy = true; r.setRenderTarget(this.rear); r.clear(); r.render(this.scene, c); this.busy = false; r.setRenderTarget(rt); r.shadowMap.autoUpdate = shadows; r.toneMapping = tone; hide.forEach((o, i) => { o.visible = seen[i]; }); return true;
   }
 }
