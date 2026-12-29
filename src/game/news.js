@@ -5,16 +5,11 @@ export const NEWS = [
   {
     version: '0.14.0', title: 'Every circuit, rebuilt',
     items: [
-      ['Baku', 'The walled Old City, the Maiden Tower, Government House, the Flame Towers and the promenade along the Caspian.'],
-      ['Mexico City and Miami', 'The Foro Sol, the ball park and the copper dome; the football stadium and the marina.'],
-      ['Montréal and Melbourne', 'The island, the casino and the Biosphere; the lake, the golf course and the palms of Albert Park.'],
-      ['Barcelona and Madrid', 'The arched grandstand and the wide red bridge; the trade fair halls and the banked bowl of La Monumental.'],
-      ['Red Bull Ring, Hungaroring and Zandvoort', 'Woods on the hills of Styria, the valley outside Budapest, and the dunes by the North Sea.'],
-      ['Shanghai, Sepang and Lusail', 'The two wings over the straight, the double grandstand under its white sails, and the desert under floodlights.'],
-      ['Low sun, long shade', 'Sunset has a pale golden sky, haze at the end of the straight and deep shadows. Every hour has more contrast.'],
-      ['A cockpit that glows', 'From the driver\'s seat the car goes dark, and the dials, buttons and shift lights on the wheel light up. The screen has a new layout.'],
-      ['Real rain', 'Dark, blue and misty, with drops on the bodywork. It runs faster too.'],
-      ['Truer ground', 'Grass, sand, gravel and paint keep the colours they have from above, and nobody sits in the water any more.'],
+      ['Thirteen more circuits', 'Baku, Barcelona, Hungaroring, Lusail, Madrid, Melbourne, Mexico City, Miami, Montréal, Red Bull Ring, Sepang, Shanghai and Zandvoort.'],
+      ['Low sun, long shade', 'Sunset has a pale golden sky, haze at the end of the straight and deep shadows.'],
+      ['A cockpit that glows', 'The car goes dark around you, and the dials and shift lights on the wheel light up.'],
+      ['Real rain', 'Dark, blue and misty, with drops on the bodywork.'],
+      ['Truer ground', 'Grass, sand, gravel and paint keep the colours they have from above.'],
     ],
   },
   {
