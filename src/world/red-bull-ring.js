@@ -39,14 +39,16 @@ export const BANKS = [[[-292, 398], [-286, 434], [-151, 451], [-112, 440], [-151
 /** A big stand, block by block, straight or bent: steps and chairs, a walkway between two tiers, and either a steel roof with a wall behind or open scaffolding. */
 function arena(C, site, st) {
   const flat = st.front || C.scenery.stands[st.of].front, n = flat.length, P = st.curved ? seatLine(flat, st.depth) : polyline([flat[0], flat[1], flat[n - 2], flat[n - 1]]), L = P[P.length - 1].s, N = Math.round(L / (st.bay || 10.6)), w = L / N, X = (s, o) => { const p = along(P, s); return [p.x + p.nx * o, p.y + p.ny * o]; };
-  let z = -1e9, low = 1e9; for (let s = 0; s <= L; s += 6) { z = Math.max(z, C.groundZ(...X(s, 0))); for (const o of [0, st.depth / 2, st.depth]) low = Math.min(low, C.groundZ(...X(s, o))); } low -= z + 1;
+  // open stands go down a slope block by block, as the real ones do; under a roof everything is level
+  const level = (from, to) => { let z = -1e9, low = 1e9; for (let s = from; s <= to + 0.01; s += (to - from) / Math.ceil((to - from) / 6)) { z = Math.max(z, C.groundZ(...X(s, 0))); for (const o of [0, st.depth / 2, st.depth]) low = Math.min(low, C.groundZ(...X(s, o))); } return { z, low: low - z - 1 }; }, whole = st.roof ? level(0, L) : null;
   let folk = []; for (let i = 0; i < N; i++) {
+    const { z, low } = whole || level(i * w, (i + 1) * w);
     const [a, b, a1, b1] = [X(i * w, 0), X((i + 1) * w, 0), X(i * w, 1), X((i + 1) * w, 1)], F = { z, yaw: Math.atan2(b[1] - a[1], b[0] - a[0]), at: (s, o, h) => { const t = s / w, g = (k) => (a[k] + (a1[k] - a[k]) * o) * (1 - t) + (b[k] + (b1[k] - b[k]) * o) * t; return V(g(0), z + h, -g(1)); } }, K = site.kitAt(...a), end = i === 0 ? 0 : i === N - 1 ? w : null;
     let o = 0.6, h = st.base; const side = [[0, h]]; st.tiers.forEach((T, j) => {
       if (T.gap) { K.box('concrete', F, [0, w], [o, o + T.gap], [h - 0.35, h]); K.box('concrete', F, [0, w], [o + T.gap - 0.2, o + T.gap], [h, h + T.lift + 0.4], null, 'b'); if (i % 2 === 0) K.box('dark', F, [w / 2 - 1.2, w / 2 + 1.2], [o + T.gap - 0.26, o + T.gap - 0.18], [h, h + 1.2]); side.push([o, h], [o + T.gap, h]); o += T.gap; h += T.lift; }
       const rows = T.rows + (T.more && i >= N / 2 ? T.more : 0), seat = st.white && j ? '#c6c9cd' : st.seats[(i + j) % st.seats.length]; tier(K, F, folk, { s: [0, w], o, h, rows, deep: T.deep, rise: T.rise, gap: w, full: st.full * (j ? 0.94 : 1), seat }); o += rows * T.deep; h += rows * T.rise;
     }); side.push([o, h]); const D = o, top = h;
-    K.box('concrete', F, [0, w], [0, 0.6], [low, st.base + 0.05]); K.box('ribbed', F, [0, w], [-0.05, 0], [low, st.base + 0.05], '#8b929b', 'tb'); rail(K, F, [0, w], 0.1, st.base + 0.05, false); K.box('concrete', F, [0, w], [D, D + (st.roof ? 2.4 : 0.9)], [top - 0.3, top]); if (i % 2 === 0) banner(site.cloths, (u, q, up) => F.at(u, -0.14 - q * 0.3, up), 0.4, w - 0.3, st.base - 1.45, st.base - 0.1, (st.print + i * 3) % 8, true);
+    K.box('concrete', F, [0, w], [0, 0.6], [low, st.base + 0.05]); K.box('paint', F, [0, w], [-0.05, 0], [low, st.base + 0.05], i % 2 ? '#7d8590' : '#868e99', 'tb'); rail(K, F, [0, w], 0.1, st.base + 0.05, false); K.box('concrete', F, [0, w], [D, D + (st.roof ? 2.4 : 0.9)], [top - 0.3, top]); if (!st.roof || i % 2 === 0) banner(site.cloths, (u, q, up) => F.at(u, -0.14 - q * 0.3, up), 0.4, w - 0.3, st.base - (st.roof ? 1.45 : 1.65), st.base - 0.1, (st.print + i * 3) % 8, true);
     if (st.roof) cover(K, F, st, { w, D, top, low, end, i, side }); else scaffold(K, F, st, { cloths: site.cloths, w, D, top, low, end, i, side });
     if (i % 2 || i === N - 1) { site.blocks.push(folk); folk = []; }
     for (let q = 0; !st.roof && q < st.flags / N; q++) if (r() < st.flags / N) { K.pipe('steel', F.at(w / 2, D + 0.7, top), F.at(w / 2, D + 0.7, top + 5), 0.05, 5); site.flags.push({ at: F.at(w / 2, D + 0.7, top + 4.9), yaw: 0.6 + 0.3 * r(), w: 2.3, h: 1.45, kind: i % 3 === 0 ? 0 : i % 3 === 1 ? 1 : undefined }); }
@@ -70,7 +72,7 @@ function scaffold(K, F, st, { cloths, w, D, top, low, end, i, side }) {
   K.pipe('steel', F.at(i % 2 ? w : 0, D, low + 1), F.at(i % 2 ? 0 : w, D, top - 0.5), 0.045, 4, tone()); if (i % 2 === 0) banner(cloths, (u, q, h) => F.at(u, D + 0.95 + q, h), 0.2, w - 0.2, top - 0.4, top + 1.1, (st.print + i) % 8);
   K.box('ribbed', F, [0.05, w - 0.05], [D + 0.02, D + 0.08], [Math.max(low, -0.5) + 2.6, top - 0.2], st.back[i % st.back.length], 'tb');
   if (i % 3 === 1) { const n = Math.max(3, Math.round((top - low) / 1.6)); for (let k = 0; k < n; k++) { const h = top - ((k + 1) * (top - Math.max(low, 0))) / n; K.box('steel', F, [w / 2 - 1.5, w / 2 + 1.5], [D + 1 + k * 1.5, D + 2.5 + k * 1.5], [h, h + 0.12]); K.pipe('steel', F.at(w / 2 + 1.5, D + 1 + k * 1.5, h), F.at(w / 2 + 1.5, D + 1 + k * 1.5, h + 1.1), 0.03, 4); } }
-  if (end !== null) K.face('membrane', [F.at(end, 0, Math.max(low, -1)), F.at(end, D, Math.max(low, -1)), ...[...side].reverse().map(([a, b]) => F.at(end, a, b - 0.2))], '#dfe2e6');
+  for (const s of [0.03, w - 0.03]) K.face('membrane', [...(end !== null && Math.abs(s - end) < 1 ? [F.at(s, 0, Math.max(low, -1)), F.at(s, D, Math.max(low, -1))] : [F.at(s, 0, side[0][1] - 1.2), F.at(s, D, top - 1.2)]), ...[...side].reverse().map(([a, b]) => F.at(s, a, b + 0.1))], '#c9cdd2');
 }
 
 /** The pits: garages under one long glazed floor with a balcony, a flat white roof broken by two dark stairwells, and an open terrace towards the exit of the last corner. */
