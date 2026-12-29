@@ -97,7 +97,8 @@ function hills(l) {
 }
 function groundMeshes(C, tex) {
   const { json, heights } = C, t = json.terrain, unit = heightUnit(t), g = json.ground, far = C.scenery.far, out = new THREE.Group(), n = g.w * g.h, px = new Uint8Array(n * 4);
-  for (let i = 0; i < n; i++) { const s = C.surf[i]; px[i * 4] = s === 2 ? 255 : 0; px[i * 4 + 1] = s === 3 ? 255 : 0; px[i * 4 + 2] = s === 0 ? 255 : 0; px[i * 4 + 3] = C.roadDist[i]; }
+  const pale = PLACE.paleGravel, trap = (i, s) => { const x = g.x0 + (i % g.w) * g.g, y = g.y0 + Math.floor(i / g.w) * g.g, among = (list) => list.some(([a, b, c, d]) => x > a && x < c && y > b && y < d); return s === 4 ? !among(pale.slabs) : s === 0 && among(pale.patches); }; // where the map took pale gravel for concrete, only its look is put right here
+  for (let i = 0; i < n; i++) { const s = C.surf[i]; px[i * 4] = s === 2 ? 255 : 0; px[i * 4 + 1] = s === 3 || (pale && trap(i, s)) ? 255 : 0; px[i * 4 + 2] = s === 0 ? 255 : 0; px[i * 4 + 3] = C.roadDist[i]; }
   const cls = new THREE.DataTexture(px, g.w, g.h, THREE.RGBAFormat); cls.magFilter = cls.minFilter = THREE.LinearFilter; cls.needsUpdate = true;
   const U = { uCls: { value: cls }, uSat: { value: loadTexture(C.dir + 'sat.jpg', { srgb: true, wrap: false, preview: C.dir + 'sat_s.jpg' }) }, uFar: { value: loadTexture(C.dir + 'far.jpg', { srgb: true, wrap: false, preview: C.dir + 'far_s.jpg' }) }, uWater: { value: loadTexture(C.dir + 'water.png', { wrap: false }) }, ...(C.land ? { uHills: { value: loadTexture(C.dir + 'hills.jpg', { srgb: true, wrap: false }) }, uHillsBox: { value: new THREE.Vector3(C.land.x, C.land.y, C.land.r1) } } : {}), uGrain: { value: noiseMap() }, uGrass: { value: tex.grass }, uGravel: { value: tex.gravel },
     uBox: { value: new THREE.Vector4(g.x0, g.y0, g.w * g.g, g.h * g.g) }, uFarBox: { value: new THREE.Vector3(far.x, far.y, far.r) }, uHole: { value: new THREE.Vector4(t.x0, t.y0, t.x0 + (t.w - 1) * t.g, t.y0 + (t.h - 1) * t.g) } };
