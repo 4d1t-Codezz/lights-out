@@ -1,5 +1,6 @@
 {
  "id": "silverstone",
+ "divide": [[[[-416.9, 420.2], [-418.5, 410.1]], 1.2]],
  "name": "Silverstone Circuit",
  "event": "British Grand Prix",
  "osmNames": [],

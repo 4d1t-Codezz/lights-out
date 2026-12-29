@@ -2,6 +2,7 @@
  "water": [[-380,-300,3],[120,600,3],[110,-700,3],[-330,600,3],[-260,900,3],[345,200,3],[200,950,3]],
  "sea": true,
  "id": "montreal",
+ "divide": [[[[-101.6, 819.3], [-104.6, 877.1], [-112.9, 921.1]], 0.5]],
  "name": "Circuit Gilles-Villeneuve",
  "event": "Canadian Grand Prix",
  "osmNames": [],

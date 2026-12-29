@@ -1,6 +1,7 @@
 {
  "water": [[0,340,3]],
  "id": "miami",
+ "divide": [[4528, 4704, 3.5]],
  "name": "Miami International Autodrome",
  "event": "Miami Grand Prix",
  "osmNames": [],

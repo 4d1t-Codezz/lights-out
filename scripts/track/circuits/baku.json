@@ -1,5 +1,6 @@
 {
  "id": "baku",
+ "divide": [[2140, 2560, 0.4, 1]],
  "name": "Baku City Circuit",
  "event": "Azerbaijan Grand Prix",
  "osmNames": [],

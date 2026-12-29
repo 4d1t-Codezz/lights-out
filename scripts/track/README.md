@@ -47,6 +47,7 @@ Options added for Monza and Spa, in the circuit's json:
 - The pit `wall` must be no closer to the track than the barrier in the check picture. If the lane overlaps the barrier, the barrier is cut away as if it were the pit entry.
 - In `src/world/places.js`: `roofs` (a pattern of the stands that have a roof, drawn flat), `masts` (floodlights stay up in daylight), `bluePaint` (bluish run-off is paint, not shadow), `warmPaint` (yellow and red run-off keeps its colour).
 - `wallTrace`: like `wallPath` but in metres from the centreline, read straight off the unrolled photo. `edgeFix`: `[side, from, to, metres]` moves the painted edge out (+) or in (-) where step 2 followed the wrong line.
+- `divide`: walls between two roads of the lap that run side by side; `23_divide.py` builds them after `5_build.py` (see its first lines). `test/shortcuts.test.mjs` finds the places that need one.
 
 Options added for the 2026 calendar, in the circuit's json. "From the finish" means metres past the finish line; "stations" means metres from the start of the traced outline.
 
