@@ -1,4 +1,4 @@
-// Grandstands, banners, event tents and plain buildings, for the circuits that draw their own (cota.js, spa.js, monza.js).
+// Grandstands, banners, event tents and plain buildings, for the circuits that draw their own (cota.js, spa.js, monza.js, vegas.js).
 import * as THREE from 'three';
 import { canvasTexture, flooded, geometry, rng, sunThrough } from './util.js';
 import { Kit, SCALE, along, frame, materials } from './build.js';
@@ -15,7 +15,7 @@ export function tier(K, F, people, { s, o, h, rows, deep = 1, rise = 0.53, gap =
   for (let k = 0; k < rows; k++) {
     const oo = o + k * deep, y = h + (k + 1) * rise; K.box('concrete', F, s, [oo, oo + deep], [k ? y - rise * 1.6 : h - 0.4, y], null, 'b');
     for (let a = s[0] + 0.7; a < s[1] - 1; a += gap) {
-      const b = Math.min(a + gap - 1.3, s[1] - 0.4); if (b - a < 1) continue; const here = full * (0.72 + 0.3 * hash(a, o)) * (hash(a + (k >> 2) * 7.7, o + 3) < 0.12 ? 0.35 : 1), shade = new THREE.Color(seat).multiplyScalar(0.8 + 0.35 * r()); // some blocks fuller than others, some rows bleached K.box('seat', F, [a, b], [oo + 0.42, oo + 0.8], [y + 0.38, y + 0.44], shade, 'b'); K.box('seat', F, [a, b], [oo + 0.8, oo + 0.85], [y + 0.44, y + 0.84], shade, 'b');
+      const b = Math.min(a + gap - 1.3, s[1] - 0.4); if (b - a < 1) continue; const here = full * (0.72 + 0.3 * hash(a, o)) * (hash(a + (k >> 2) * 7.7, o + 3) < 0.12 ? 0.35 : 1), shade = new THREE.Color(seat).multiplyScalar(0.8 + 0.35 * r()); /* some blocks fuller than others, some rows bleached */ K.box('seat', F, [a, b], [oo + 0.42, oo + 0.8], [y + 0.38, y + 0.44], shade, 'b'); K.box('seat', F, [a, b], [oo + 0.8, oo + 0.85], [y + 0.44, y + 0.84], shade, 'b');
       for (let q = a + 0.28; q < b - 0.2; q += 0.55) if (r() < here) people.push(new THREE.Matrix4().makeRotationY(facing(F) + (r() - 0.5) * 0.5).setPosition(F.at(q, oo + 0.62, y + 0.43)));
     }
   }

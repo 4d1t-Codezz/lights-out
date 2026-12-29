@@ -47,9 +47,9 @@ export async function packedSky(renderer, url, azimuth, shade, soft = 0, floor =
 // After dark: near-black overhead, a hazy glow of city and track light low down, and a few stars.
 function nightSky() {
   const c = document.createElement('canvas'); c.width = 2048; c.height = 1024; const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 1024);
-  for (const [at, col] of [[0, '#010207'], [0.3, '#03060f'], [0.44, '#0b1124'], [0.485, '#1d2034'], [0.5, '#2c2836'], [0.52, '#121217'], [1, '#08080a']]) gr.addColorStop(at, col);
+  for (const [at, col] of PLACE.uplit ? [[0, '#030409'], [0.28, '#080910'], [0.4, '#14121b'], [0.46, '#2a2024'], [0.49, '#4a332a'], [0.5, '#5c3f2e'], [0.52, '#1a1414'], [1, '#08080a']] : [[0, '#010207'], [0.3, '#03060f'], [0.44, '#0b1124'], [0.485, '#1d2034'], [0.5, '#2c2836'], [0.52, '#121217'], [1, '#08080a']]) gr.addColorStop(at, col); // over a big city the air itself glows brown, and hides most stars
   g.fillStyle = gr; g.fillRect(0, 0, 2048, 1024);
-  for (let k = 0; k < 900; k++) { const y = Math.random() ** 1.6 * 400; g.fillStyle = `rgba(255,255,255,${0.15 + Math.random() * 0.5 * (1 - y / 400)})`; g.fillRect(Math.random() * 2048, y, 1.4, 1.4); }
+  for (let k = 0; k < (PLACE.uplit ? 90 : 900); k++) { const y = Math.random() ** 1.6 * 400; g.fillStyle = `rgba(255,255,255,${0.15 + Math.random() * 0.5 * (1 - y / 400)})`; g.fillRect(Math.random() * 2048, y, 1.4, 1.4); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping; return t;
 }
 // What car paint reflects under floodlights: a dark sky, a glow along the horizon and a ring of very bright lamps.

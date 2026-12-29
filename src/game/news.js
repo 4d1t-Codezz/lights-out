@@ -11,6 +11,7 @@ export const NEWS = [
       ['New light', 'Everything round the circuit casts a shadow, the camera adapts to shade and glare, and the paint shines like lacquer.'],
       ['Austin, rebuilt', 'The real pit building, stands and tower, real people and trees, and rain that wets the road and takes away grip.'],
       ['Spa, rebuilt', 'Fifty thousand trees of the Ardennes, the real pits and grandstands, and the grass as green as it is there.'],
+      ['Las Vegas, switched on', 'The hotels of the Strip in their own light, neon, screens, the big wheel, the fountains, sixteen grandstands and a new Sphere.'],
       ['Monza, rebuilt', 'Forty thousand trees of the royal park, the old stands, the podium over the pit lane, the banked oval and a sea of red.'],
       ['Fences and pit lanes', 'Chain-link fences stand round every circuit and on the pit wall, and the pit lanes have worn concrete, deeper garages and proper stands for the teams.'],
       ['Sharper rivals', 'The AI keeps its pace in traffic, passes slower cars and matches its level to yours.'],
