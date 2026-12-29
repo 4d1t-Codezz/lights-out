@@ -46,3 +46,7 @@ test('no tree or palm grows on the road, in the pit lane, in a building, a stand
   for (const [x, y, what] of close) for (const [u, v] of stands) if (Math.abs(x - u) < 1 && Math.abs(y - v) < 1) assert.fail(`a ${what} in a stand at ${x}, ${y}`);
   for (const [x, y] of trees) for (const P of PLANTED) assert.ok(!inside(P, x, y), `a forest tree among the palms at ${x}, ${y}`);
 });
+test('the traps are gravel to the car as well as to the eye', () => {
+  const g = T.g, at = (x, y) => T.surf[Math.floor((y - g.y0) / g.g) * g.w + Math.floor((x - g.x0) / g.g)];
+  for (const [x, y] of [[-420, 380], [360, 260], [450, -10], [590, -110], [180, -410], [-400, -365]]) assert.equal(at(x, y), 3, `${x}, ${y}`);
+});

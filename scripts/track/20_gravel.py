@@ -20,6 +20,10 @@ for k, box in enumerate(nd.find_objects(lab), 1):
     part = lab[box] == k; area = part.sum() * m * m; inner = nd.binary_erosion(part, iterations=int(3 / m)).sum() * m * m
     if area < LEAST or out_[box][part].min() > NEAR or inner < 0.3 * area: continue  # thin strips are service roads
     keep[k] = True; y, x = (np.array(nd.center_of_mass(part)) + [box[0].start, box[1].start]) * m; print(f'  {id_}: {area:.0f} m2 at {g["x0"] + x:.0f}, {g["y0"] + y:.0f}, brightness {l[box][part].mean():.2f}, blue to red {(b[box][part] / r[box][part]).mean():.2f}, already gravel {100 * (surf[box][part] == GRAVEL).mean():.0f}%')
-new = keep[lab]; add = new & (surf != GRAVEL); print(id_, 'added m2', round(add.sum() * m * m))
+new = keep[lab]; pale = json.load(open(f'scripts/track/circuits/{id_}.json')).get('paleGravel')
+if pale:  # traps the ground data took for concrete: all concrete near the road is gravel, except in the boxes called slabs (west, south, east, north: the paddock and yards); patches: boxes where tarmac is gravel too
+    X, Y = np.meshgrid(g['x0'] + (np.arange(w) + .5) * m, g['y0'] + (np.arange(h) + .5) * m); among = lambda boxes: np.any([(X > a) & (X < c) & (Y > b_) & (Y < d) for a, b_, c, d in boxes], 0)
+    new |= ((surf == 4) & ~among(pale['slabs']) | (surf == 0) & among(pale.get('patches', []))) & (out_ > 0) & (out_ < REACH)
+add = new & (surf != GRAVEL); print(id_, 'added m2', round(add.sum() * m * m))
 pic = (np.clip(a, 0, 1) ** 0.45 * 255).astype(np.uint8).copy(); pic[surf == GRAVEL] = pic[surf == GRAVEL] // 2 + np.array([0, 90, 0], np.uint8); pic[add] = pic[add] // 2 + np.array([127, 0, 110], np.uint8); Image.fromarray(pic[::-1]).resize((w // 2, h // 2)).save(f'data-raw/gravel-{id_}.png')
 if '--write' in sys.argv: raw[:w * h][new.ravel()] = GRAVEL; open(D + 'ground.bin', 'wb').write(gzip.compress(raw.tobytes(), 9, mtime=0)); print('written')
