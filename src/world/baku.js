@@ -1,7 +1,7 @@
 // Baku on race weekend: the temporary pit building on the square below Government House, honey-coloured limestone streets, the walled Old City with the Maiden Tower, the boulevard along the Caspian, and the Flame Towers on their hill.
 // Real: outlines of most buildings, the pit building, the covered stand on the straight, the pier, the Maiden Tower and the north pieces of the city wall (OpenStreetMap). The rest of the wall and about a dozen missing buildings beside the road are traced on the satellite picture. Flame Towers 182, 165 and 161 m, Maiden Tower 29.5 m: published figures. The hotel in Crescent Bay is an arch standing on its two horns.
 // From memory, not measured: the shapes of Government House's towers and arches, the Flame Towers' curve, the television tower between its foot and its mapped 310 m, the domes and minarets.
-// Guessed: how many storeys a building has where the map gives none (the oil-boom houses get three or four tall ones), the look of each front, every stand except the one on the straight (its place is real, its rows are not), the seats and colours of all of them, the two storeys over the garages, and the wall's height of 9 m. The map leaves out most small houses of the Old City: those here are filled in at random between its real ones.
+// Guessed: how many storeys a building has where the map gives none (the oil-boom houses get three or four tall ones), the look of each front, the exact metres, rows and widths of the stands (their names, corners and sides are published for 2026; City's exact spot on its street, and the sides of Khazar and Icheri Sheher, on which sources disagree, are not certain), the two storeys over the garages, and the wall's height of 9 m. The map leaves out most small houses of the Old City: those here are filled in at random between its real ones.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { NOISE, flooded, geometry, loadTexture, patch, pitBuilding, rng, simplerFar, sunThrough } from './util.js';
@@ -15,20 +15,28 @@ const PRINTS = [['#0a2a4a', '#f1efe8', 'AZERBAIJAN GRAND PRIX'], ['#e9e7e0', '#0
 
 // ---------- the stands
 const open = (name, tint, blocks, more) => ({ name, base: 1.5, rise: 0.4, seat: 'bucket', tint, blocks, skirt: [0, 1], front: 'cloth', flags: 3, ...more });
-/** mapped: the front rail is the map's own. Otherwise metres along the lap and a side; those are put up only for the race, no map shows them, and they are named after what stands beside them. */
+/** The stands of 2026 by their official names; Absheron is sold in five parts, A to E, and Azneft in two. mapped: the front rail is the map's own (Absheron C, the only one under a roof). front: a line of its own. Otherwise metres along the lap and a side: which corner and which side is published, the exact metres, rows and widths are guessed. Seats are black and numbered everywhere. */
+const BLACK = ['#1b1c1f', '#212327', '#17181a', '#26282b'];
 export const STANDS = [
-  { mapped: true, depth: 23, style: open('Start line', '#24588c', [[0.5, 26, 0, 0.97], [0.5, 26, 0, 0.95]], { base: 2.6, rise: 0.46, roof: 'sheet', front: 'panel', flags: 0, skirt: [0, 2] }) },
-  { from: 184, to: 262, side: RIGHT, depth: 15, style: open('Turn 1 approach', '#7f8d98', [[0.4, 16, 0, 0.9], [0.6, 15, 0.8, 0.86]], { seat: 'bench', skirt: [1, 6], flags: 4 }) },
-  { from: 24, to: 88, side: RIGHT, depth: 13, style: open('Grid', '#c9ccca', [[1, 14, 0, 0.93]], { base: 2, skirt: [3, 0], roof: 'deck', front: 'panel', flags: 2 }) },
-  { from: 484, to: 566, side: LEFT, depth: 14, style: open('Government House gardens', '#2f7f8f', [[0.5, 15, 0, 0.88], [0.5, 13, 0.6, 0.93]], { skirt: [2, 1], flags: 4 }) },
-  { from: 1380, to: 1450, side: LEFT, depth: 12, style: open('Sahil garden', '#a7432f', [[1, 12, 0, 0.9]], { seat: 'plank', skirt: [4, 1], flags: 3 }) },
-  { from: 1530, to: 1584, side: LEFT, depth: 15, style: open('Turn 5', '#97a3a8', [[1, 17, 0, 0.95]], { seat: 'bench', skirt: [7, 0], roof: 'sail' }) },
-  { from: 4214, to: 4290, side: RIGHT, depth: 16, style: open('Azneft', '#1f4f7a', [[0.6, 18, 0, 0.94], [0.4, 15, 1, 0.85]], { base: 1.9, skirt: [0, 4, 1], flags: 5 }) },
-  { from: 4420, to: 4476, side: RIGHT, depth: 11, style: open('Boulevard west', '#b7a272', [[1, 11, 0, 0.87]], { seat: 'plank', skirt: [5, 3], flags: 2 }) },
-  { from: 4576, to: 4630, side: LEFT, depth: 11, style: open('Maiden Tower', '#d2c6a6', [[1, 11, 0, 0.96]], { base: 1.2, skirt: [5], front: 'panel', flags: 2 }) },
-  { from: 5010, to: 5084, side: RIGHT, depth: 12, style: open('Boulevard middle', '#8f9aa0', [[0.33, 12, 0, 0.8], [0.34, 13, 0, 0.9], [0.33, 11, 0.5, 0.84]], { seat: 'bench', skirt: [6, 1, 0] }) },
-  { from: 5560, to: 5626, side: RIGHT, depth: 14, style: open('Boulevard east', '#5b2f6a', [[1, 15, 0, 0.89]], { base: 1.8, skirt: [2, 3], roof: 'sail', flags: 2 }) }];
-export const railOf = (st, T, scenery) => (st.mapped ? scenery.stands[0].front : standFront(st, T));
+  { mapped: true, depth: 23, style: open('Absheron C', BLACK[0], [[0.5, 26, 0, 0.97], [0.5, 26, 0, 0.95]], { base: 2.6, rise: 0.46, roof: 'sheet', front: 'panel', flags: 0, skirt: [0, 2] }) },
+  { from: 18, to: 56, side: RIGHT, depth: 13, style: open('Absheron A', BLACK[1], [[1, 14, 0, 0.95]], { base: 2, skirt: [3, 0], front: 'panel', flags: 2 }) },
+  { from: 60, to: 96, side: RIGHT, depth: 14, style: open('Absheron B', BLACK[2], [[1, 15, 0, 0.98]], { base: 1.9, skirt: [0, 7], flags: 2 }) },
+  { from: 178, to: 214, side: RIGHT, depth: 15, style: open('Absheron D', BLACK[3], [[1, 16, 0, 0.93]], { skirt: [1, 6] }) },
+  { from: 218, to: 264, side: RIGHT, depth: 15, style: open('Absheron E', BLACK[0], [[0.6, 16, 0, 0.97], [0.4, 14, 1.6, 0.9]], { skirt: [2, 1], flags: 4 }) },
+  { from: 5888, to: 5952, side: RIGHT, depth: 14, style: open('Zafar', BLACK[1], [[0.5, 15, 0, 0.9], [0.5, 15, 0, 0.95]], { base: 1.8, skirt: [4, 0], flags: 3 }) },
+  { front: [685, 320.5, 631, 299.5], depth: 10, style: open('Champions', BLACK[2], [[1, 10, 0, 0.9]], { base: 1.2, skirt: [3], front: 'panel', flags: 2 }) },
+  { from: 5560, to: 5626, side: RIGHT, depth: 14, style: open('Bulvar', BLACK[3], [[1, 15, 0, 0.84]], { base: 1.8, skirt: [2, 3], flags: 2 }) },
+  { from: 5112, to: 5182, side: RIGHT, depth: 14, style: open('Sahil', BLACK[0], [[0.45, 15, 0, 0.92], [0.55, 14, 0, 0.88]], { base: 1.7, skirt: [6, 2] }) },
+  { from: 5000, to: 5074, side: RIGHT, depth: 13, style: open('Khazar', BLACK[1], [[0.33, 13, 0, 0.86], [0.34, 14, 0, 0.94], [0.33, 13, 0, 0.9]], { skirt: [6, 1, 0] }) },
+  { from: 2290, to: 2333, side: RIGHT, depth: 7.6, style: open('City', BLACK[2], [[1, 8, 0, 0.96]], { base: 1, rise: 0.38, skirt: [7, 2], front: 'panel', flags: 0 }) },
+  { from: 4826, to: 4894, side: RIGHT, depth: 13, style: open('Mugham', BLACK[3], [[0.5, 14, 0, 0.89], [0.5, 14, 0, 0.95]], { base: 1.6, skirt: [5, 1], flags: 4 }) },
+  { from: 4556, to: 4634, side: RIGHT, depth: 12, style: open('Giz Galasi', BLACK[0], [[0.5, 13, 0, 0.9], [0.5, 12, 0, 0.94]], { base: 1.4, skirt: [5], flags: 3 }) },
+  { from: 4302, to: 4370, side: RIGHT, depth: 12, style: open('Marina', BLACK[1], [[0.55, 13, 0, 0.95], [0.45, 13, 0, 0.9]], { base: 1.7, skirt: [0, 4], flags: 2 }) },
+  { from: 4180, to: 4214, side: RIGHT, depth: 16, style: open('Azneft A', BLACK[2], [[1, 18, 0, 0.94]], { base: 1.9, skirt: [0, 4, 1], flags: 2 }) },
+  { from: 4219, to: 4262, side: RIGHT, depth: 15, style: open('Azneft B', BLACK[3], [[1, 17, 0, 0.9]], { base: 1.9, skirt: [1, 6], flags: 3 }) },
+  { from: 4030, to: 4086, side: LEFT, depth: 11, style: open('Filarmoniya', BLACK[0], [[1, 12, 0, 0.87]], { base: 1.6, skirt: [4, 1], flags: 2 }) },
+  { from: 2946, to: 3002, side: RIGHT, depth: 11, style: open('Icheri Sheher', BLACK[1], [[1, 12, 0, 0.97]], { base: 1.3, skirt: [5, 2], front: 'panel', flags: 2 }) }];
+export const railOf = (st, T, scenery) => (st.mapped ? scenery.stands[0].front : st.front ?? standFront(st, T));
 
 // ---------- the pits
 /** Garages with two floors of glass and white frames above them, terraces towards the road, tents and plant on the flat roof. Put up every year, so everything is panels and thin steel. */
