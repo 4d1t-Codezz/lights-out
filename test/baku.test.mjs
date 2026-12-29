@@ -27,6 +27,10 @@ test('every stand faces the track, no two are alike and no two overlap', () => {
     plots.forEach((q, j) => { if (j > i) assert.ok(Math.min(...plots[i].map(([a, b]) => Math.min(...q.map(([c, d]) => Math.hypot(a - c, b - d))))) > 3, `${st.style.name} and ${STANDS[j].style.name}`); }); });
   assert.equal(new Set(STANDS.map(({ style: { name, ...s } }) => JSON.stringify(s))).size, STANDS.length);
 });
+test('the stands are the organiser\'s list for 2026, and only Absheron C has a roof', () => {
+  assert.deepEqual(STANDS.map((st) => st.style.name).sort(), ['Absheron A', 'Absheron B', 'Absheron C', 'Absheron D', 'Absheron E', 'Azneft A', 'Azneft B', 'Bulvar', 'Champions', 'City', 'Filarmoniya', 'Giz Galasi', 'Icheri Sheher', 'Khazar', 'Marina', 'Mugham', 'Sahil', 'Zafar']);
+  assert.deepEqual(STANDS.filter((st) => st.style.roof).map((st) => st.style.name), ['Absheron C']);
+});
 test('buildings added to the map stand clear of the road, the pit lane and the map\'s own buildings', () => {
   const o = {}, wrong = []; EXTRA.forEach((e, i) => { const P = pairs(e.p), name = `added building ${i}`; for (const [x, y] of walls(P)) { T.wall(x, y, o); if (o.d >= 0) wrong.push(`${name} is ${o.d.toFixed(1)} m over the barrier at ${x.toFixed(0)}, ${y.toFixed(0)}`); offThePits(x, y, name); } for (const b of rings) if (walls(b.P).some(([x, y]) => inside(P, x, y)) || walls(P).some(([x, y]) => inside(b.P, x, y))) wrong.push(`${name} runs into ${b.name}`); }); assert.deepEqual(wrong, []);
 });
