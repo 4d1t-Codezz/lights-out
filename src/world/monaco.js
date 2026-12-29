@@ -2,7 +2,7 @@
 // Real: the place and length of the pit building, with its garages on the harbour side; the shoreline, quays and jetties (OpenStreetMap); where the boats are moored (mapped from the satellite picture).
 // Judged by eye from pictures: storeys, colours, banners, the shapes of the boats. Set by hand: the sea stands at -7.2 m on the scale of the height data, about a metre below the quay by the pool, because the data has no quay walls.
 import * as THREE from 'three';
-import { NOISE, flooded, geometry, loadTexture, patch, pitBuilding, rng } from './util.js';
+import { NOISE, canvasTexture, flooded, geometry, loadTexture, patch, pitBuilding, rng } from './util.js';
 import { frame } from './build.js';
 import { PIPE, Site, banner, bleachers, facing, inside, rail } from './stands.js';
 import { Fronts } from './neon.js';
@@ -84,7 +84,7 @@ const smoothSea = (time) => patch(new THREE.MeshStandardMaterial({ color: 0xffff
     float wv(vec2 p) { return nNoise(p * 0.22 + uTime * 0.10) + 0.5 * nNoise(p * 0.8 - uTime * vec2(0.22, 0.12)) + 0.22 * nNoise(p * 2.6 + uTime * vec2(0.1, 0.45)); }`,
   frag: { color_fragment: `@
       { float open_ = smoothstep(150.0, 700.0, vQ.x * 0.55 + vQ.y * 0.8); // the shelter of the port, and the deep water outside the jetties
-        diffuseColor.rgb = mix(vec3(0.010, 0.052, 0.058), vec3(0.006, 0.030, 0.062), open_) * (0.8 + 0.4 * nNoise(vQ * 0.013)); }`,
+        diffuseColor.rgb = mix(vec3(0.007, 0.036, 0.046), vec3(0.005, 0.024, 0.052), open_) * (0.8 + 0.4 * nNoise(vQ * 0.013)); }`,
     normal_fragment_maps: `{ float e = 0.15, h = wv(vQ), k = (0.055 + 0.05 * smoothstep(150.0, 700.0, vQ.x * 0.55 + vQ.y * 0.8)) * (1.0 - 0.75 * smoothstep(60.0, 600.0, length(vViewPosition)));
       vec3 nw = normalize(vec3(-(wv(vQ + vec2(e, 0.0)) - h) / e * k, 1.0, -(wv(vQ + vec2(0.0, e)) - h) / e * k)); normal = normalize((viewMatrix * vec4(nw, 0.0)).xyz); }` } });
 
@@ -104,7 +104,7 @@ function yacht(L, W, decks, { mast = false, hull = '#f3f3f0', step = 2.35 } = {}
 /** Port Hercule: the sea, the quay walls, decks where the height data sinks below them, pontoons, and the boats of race week. */
 function harbour(C, site, time) {
   const g = site.group, K = site.near, lo = SEA - 2.5, far = 7000; shoreMask(C);
-  const sea = new THREE.Mesh(geometry([-660, SEA, far, far, SEA, far, far, SEA, -far, -660, SEA, -far], [0, 1, 2, 0, 2, 3]), smoothSea(time)); sea.receiveShadow = true; g.add(sea);
+  const water = smoothSea(time), sea = new THREE.Mesh(geometry([-660, SEA, far, far, SEA, far, far, SEA, -far, -660, SEA, -far], [0, 1, 2, 0, 2, 3]), water); sea.receiveShadow = true; g.add(sea);
   // walls of cut stone with a pale coping; where the land behind is lower than a quay would be, the wall stands up to quay height
   const high = LAND.slice(0, SHORE).map(([x, y], i) => { const [u, v] = LAND[i + 1], l = Math.hypot(u - x, v - y) || 1; return Math.max(i < 54 ? -5.9 : -6.2, C.groundZ((x + u) / 2 - ((v - y) / l) * 2, (y + v) / 2 + ((u - x) / l) * 2)); });
   for (let i = 0; i + 1 < SHORE; i++) { const [a, b] = [LAND[i], LAND[i + 1]], F = frame(b, a, 0), h = high[i], h1 = i ? high[i - 1] : h; if (F.l < 0.3) continue; K.box('concrete', F, [0, F.l], [-0.15, 0.6], [lo, h], '#d9d3c6', 'tb'); K.box('concrete', F, [-0.3, F.l + 0.3], [-0.25, 1.1], [h - 0.12, h + 0.14], '#c6c0b2', 'b'); if (Math.abs(h1 - h) > 0.4) K.box('concrete', F, [F.l - 0.5, F.l], [-0.1, 6], [lo, Math.max(h, h1)], '#d9d3c6', 'b'); for (let s = 5; s < F.l - 2; s += 11) { K.pipe('paint', F.at(s, 0.6, h + 0.1), F.at(s, 0.6, h + 0.55), 0.13, 6, '#2b2e31'); if (s % 3 < 1.5) K.pipe('dark', F.at(s + 4, -0.3, h - 0.9), F.at(s + 6, -0.3, h - 0.9), 0.32, 6); } }
@@ -121,14 +121,16 @@ function harbour(C, site, time) {
   for (const [x, y, a, l, w] of C.scenery.boats) { const ux = (Math.cos(a) * l) / 2, uy = (Math.sin(a) * l) / 2; if (inside(LAND, x, y) || inside(LAND, x + ux * 0.8, y + uy * 0.8) || inside(LAND, x - ux * 0.8, y - uy * 0.8)) continue; const turn = reach(x + ux, y + uy) < reach(x - ux, y - uy) ? Math.PI : 0, q = r(), k = l < 15 ? (q < 0.4 ? 0 : q < 0.62 ? 1 : 2) : l < 29 ? (q < 0.5 ? 3 : 4) : l < 50 ? (q < 0.65 ? 5 : 6) : 7; moor(k, x, y, a + turn, Math.min(l, 85), w); free.push([x, y, l]); }
   moor(8, 374, -124, Math.atan2(271, 225), 190, 25); // the cruise ship the satellite picture shows along the jetty
   for (const { geo, at } of kinds) if (at.length) { const m = new THREE.InstancedMesh(geo, mat, at.length); at.forEach(([M, q], i) => { m.setMatrixAt(i, M); m.setColorAt(i, new THREE.Color().setScalar(0.86 + 0.14 * q)); }); m.computeBoundingSphere(); m.castShadow = m.receiveShadow = true; g.add(m); }
-  return { update(night) { mat.emissiveIntensity = 0.75 * night; } };
+  return { update(night) { mat.emissiveIntensity = 0.75 * night; water.color.setScalar(1 - 0.8 * night); /* lamps on masts light it from everywhere, which real water would not show */ } };
 }
 
 const pick = (list) => list[Math.floor(r() * list.length)], ringOf = (p) => { const P = pairs(p); return THREE.ShapeUtils.area(P.map(([x, y]) => new THREE.Vector2(x, y))) > 0 ? P : P.reverse(); }, middle = (P) => [P.reduce((a, p) => a + p[0], 0) / P.length, P.reduce((a, p) => a + p[1], 0) / P.length];
 const OLD = 0, BALCONIES = 1, BANDS = 2, GROUND = 4.4; // the three kinds of front, and the height of a ground floor
 const PLASTER = ['#efe0c0', '#ecd6a8', '#e6c48c', '#e2b77e', '#eac3a4', '#e3ab8c', '#efcfbb', '#f0e8d6', '#f2ede2', '#dcc39a', '#e9d3b0', '#d99f78'], PALES = ['#efece4', '#e9e3d6', '#f1eadb', '#e2dccf', '#ead9bd', '#e6cfb6', '#d9d2c5'], SHUTTERS = ['#5f7f6e', '#6d8a7a', '#7c9198', '#8a7a62', '#54707c', '#b9b3a2', '#7a5a48'], AWNINGS = ['#c8762c', '#d9a24a', '#a8432f', '#e6dcc2', '#3f6a5c', '#d8c39a', '#b85c3a', '#41618a'];
 // Buildings nobody measured are given 6 m on the map. In Monaco they are blocks of flats, so by their ground area they get four to seven storeys here; these few really are low.
-const LOW = new Set([843, 892, 904, 1000, 912, 963, 962]), SKIP = new Set([839, 836]);
+const LOW = new Set([843, 892, 904, 1000, 912, 963, 962]);
+// Not drawn: second outlines of the casino and the café, and three small pieces of the apartment houses that are built whole below.
+export const REPLACED = new Set([839, 836, 962, 1022, 1023]);
 
 /** The fronts of the Riviera: plaster with shuttered windows, flats behind long balconies, and bands of windows, all worked out in the shader. */
 function rivieraFronts(flood) {
@@ -138,7 +140,7 @@ function rivieraFronts(flood) {
     fragHead: `varying vec2 vAt; varying vec3 vTrim; varying vec4 vLook, vTop; ${NOISE}
       float strip(float x, float a, float b, float w) { return smoothstep(a - w, a + w, x) - smoothstep(b - w, b + w, x); }`,
     frag: { color_fragment: `@
-      float bay = vLook.x, storey = vTop.z, Y = vAt.y - ${GROUND.toFixed(1)}, left_ = vTop.x - vAt.y; vec2 g = vec2(vAt.x / bay, Y / storey), id = floor(g), f = fract(g), w = max(fwidth(g), vec2(1e-4)); float far_ = smoothstep(0.22, 0.8, max(w.x, w.y)), up = step(0.0, Y) * step(1.1, left_), seed = vLook.w;
+      float bay = vLook.x, storey = vTop.z, under_ = step(vAt.y, -0.01), Y = vAt.y - ${GROUND.toFixed(1)} * (1.0 - under_), left_ = vTop.x - vAt.y; /* cellars on a slope have windows too */ vec2 g = vec2(vAt.x / bay, Y / storey), id = floor(g), f = fract(g), w = max(fwidth(vAt) / vec2(bay, storey), vec2(1e-4)); float far_ = smoothstep(0.22, 0.8, max(w.x, w.y)), up = max(step(0.0, Y), under_) * step(1.1, left_), seed = vLook.w;
       float n1 = nHash(id + seed), n2 = nHash(id * 1.9 + seed + 5.0), x = (f.x - 0.5) * bay, y = f.y * storey; vec2 s = w * vec2(bay, storey) * 0.6; vec3 wall = diffuseColor.rgb, base = wall, glass = mix(vec3(0.035, 0.045, 0.055), vec3(0.16, 0.18, 0.19), n1 * n1 * 0.6); float pane = 0.0;
       wall *= 0.9 + 0.12 * nNoise(vAt * vec2(0.07, 0.05) + seed) + 0.07 * nNoise(vAt * vec2(1.1, 0.10) + seed); // rain and sun on the plaster
       if (vLook.y < 0.5) { // tall windows with shutters, a rail in front, mouldings between the storeys
@@ -160,13 +162,13 @@ function rivieraFronts(flood) {
         wall = mix(wall, base * 0.72, far_ * 0.75);
       }
       vec3 plain = base * (0.86 + 0.14 * nNoise(vAt * vec2(0.3, 0.2) + seed)); wall = mix(plain, wall, up); pane *= up; if (left_ < 1.1) { wall = mix(min(vec3(0.9), base * 1.13), wall * 0.7, strip(left_, 0.75, 1.1, s.y)); }
-      float shop = 0.0; if (Y < 0.0) { // the street: shopfronts between stone piers, or a plain rendered base with doors
+      float shop = 0.0; if (Y < 0.0 && under_ < 0.5) { // the street: shopfronts between stone piers, or a plain rendered base with doors
         float q = vAt.x / 4.2, u = (fract(q) - 0.5) * 4.2, k = nHash(vec2(floor(q), seed)), wq = fwidth(vAt.x) * 0.6 + 0.004; shop = vTop.w * strip(abs(u), -1.0, 1.62, wq) * strip(vAt.y, 0.45, 2.95, wq) * step(0.22, k); wall = base * mix(0.92, 0.78, vTop.w) * (1.0 - 0.3 * strip(fract(vAt.y / 0.55), 0.0, 0.06, 0.03) * vTop.w); wall = mix(wall, mix(vec3(0.05, 0.05, 0.055), vec3(0.24, 0.20, 0.16), nNoise(vec2(vAt.x * 1.7, vAt.y * 2.1) + seed) * 0.7), shop);
         float sign_ = vTop.w * strip(abs(u), -1.0, 1.75, wq) * strip(vAt.y, 3.05, 3.65, wq); wall = mix(wall, mix(vTrim * 0.8, vec3(0.08), step(0.6, k)), sign_ * step(0.22, k)); float door = (1.0 - vTop.w * step(0.22, k)) * strip(abs(u), -1.0, 0.7, wq) * strip(vAt.y, -3.0, 2.5, wq); wall = mix(wall, vTrim * 0.4, door); wall *= 1.0 - 0.35 * strip(vAt.y, 3.9, 4.4, 0.05 + wq); pane = shop; }
       diffuseColor.rgb = wall;`,
     roughnessmap_fragment: 'float roughnessFactor = mix(roughness, 0.13, pane);',
-    emissivemap_fragment: `{ float on = step(1.0 - vLook.z, nHash(id * 1.3 + seed + 9.0)), b = nHash(id * 2.1 + seed); vec3 lamp_ = mix(vec3(1.0, 0.62, 0.30), vec3(0.95, 0.86, 0.72), step(0.7, b)) * (0.2 + 0.8 * b * b); vec3 room = mix(lamp_ * on, vec3(0.9, 0.62, 0.36) * vLook.z * 0.4, far_ * 0.7);
-      totalEmissiveRadiance *= pane * mix(room * 0.6, vec3(1.0, 0.76, 0.5) * (0.35 + 0.65 * nHash(vec2(floor(vAt.x / 4.2), seed + 3.0))), shop) + 0.05 * vColor.rgb * vec3(1.0, 0.75, 0.5) * exp(-max(0.0, vAt.y) / 7.0); }` } });
+    emissivemap_fragment: `{ float on = step(1.0 - vLook.z, nHash(id * 1.3 + seed + 9.0)), b = nHash(id * 2.1 + seed); vec3 lamp_ = mix(vec3(1.0, 0.62, 0.30), vec3(0.95, 0.86, 0.72), step(0.7, b)) * (0.2 + 0.8 * b * b); vec3 room = mix(lamp_ * on, vec3(0.9, 0.62, 0.36) * vLook.z * 0.55, far_ * 0.7);
+      totalEmissiveRadiance *= pane * mix(room * 1.5, vec3(1.0, 0.76, 0.5) * (0.35 + 0.65 * nHash(vec2(floor(vAt.x / 4.2), seed + 3.0))), shop) + 0.05 * vColor.rgb * vec3(1.0, 0.75, 0.5) * exp(-max(0.0, vAt.y) / 7.0); }` } });
   return flooded(m, flood, 0.12);
 }
 
@@ -197,10 +199,11 @@ function town(C, site, drawn) {
   const block = (P, z, low, own) => { // a building near the circuit: its fronts, its roof with the satellite picture on it, and what stands out from the sides along the road
     const { h, look } = own; near.add(P, z, low, z + h, look, own.seed); P.forEach((a, i) => { const e = P[(i + 1) % P.length], l = Math.hypot(e[0] - a[0], e[1] - a[1]); if (l < 4.5 || h < 8 || own.blank) return; const m = [(a[0] + e[0]) / 2, (a[1] + e[1]) / 2], { d, q } = toRoad(...m), face = ((q[0] - m[0]) * (e[1] - a[1]) - (q[1] - m[1]) * (e[0] - a[0])) / l / (d || 1); if (d < 80 && (face > 0.2 || own.show)) relief(site.kitAt(...m), frame(a, e, z), l, own); }); };
   C.scenery.buildings.forEach((b, k) => {
-    if (drawn.has(b) || b.k === 'roof' || b.k === 'carport') return; if (SKIP.has(k)) { drawn.set(b, 'all'); return; }
+    if (drawn.has(b) || b.k === 'roof' || b.k === 'carport') return; if (REPLACED.has(k)) { drawn.set(b, 'all'); return; }
     const P = ringOf(b.p), [x, y] = middle(P), away = Math.hypot(x, y) > 1100 ? 1e4 : toRoad(x, y).d, close = away < 420 || !!KNOWN[k], own = character(b, k, P, close), zs = P.map((p) => C.groundZ(...p)), low = Math.min(...zs);
     if (!close) { const z = C.groundZ(b.p[0], b.p[1]); far.add(P, z, b.b ? z + b.b : low - 1, z + Math.max(b.h, (b.b || 0) + 2.5), own.look, own.seed); drawn.set(b, 'walls'); return; } // the shared code lays the roof on these, by the same rule for its height
-    const door = KNOWN[k]?.door, z = door ? C.groundZ(...door) : Math.min(Math.max(...zs), low + 14), hip = P.length < 9 && own.h < 26 && own.mode === OLD && own.area < 700 && own.area > Math.abs(THREE.ShapeUtils.area(hull(P))) * 0.93; drawn.set(b, 'all'); block(P, z, b.b ? z + b.b : low - 1.5, own); // the ground floor starts at the uphill side
+    const door = KNOWN[k]?.door, z = door ? C.groundZ(...door) : low, hip = P.length < 9 && own.h < 26 && own.mode === OLD && own.area < 700 && own.area > Math.abs(THREE.ShapeUtils.area(hull(P))) * 0.93; drawn.set(b, 'all'); if (!door) own.h += Math.min(Math.max(...zs) - low, 14); // on a slope the storeys start at the downhill side and are counted from the uphill one, as they are in this town
+    block(P, z, b.b ? z + b.b : low - 1.5, own);
     if (hip) tiled(site.kitAt(x, y), P, z + own.h, ['#c98a63', '#b9764f', '#cf9a72', '#a9694a'][own.seed % 4]); else lid(P, z + own.h);
   });
   for (const e of EXTRA) { const P = ringOf(e.p), zs = P.map((p) => C.groundZ(...p)), z = e.z ?? Math.max(...zs), own = { h: e.h, mode: e.mode, seed: e.seed ?? 3, show: true, look: { wall: e.wall, glow: e.trim, bay: e.mode === OLD ? 3.1 : e.mode === BALCONIES ? 4.2 : 1.6, glass: e.mode, lit: 0.35, strip: 3.2, shops: e.shops ?? 0 } }; block(P, z, e.over ? z : Math.min(...zs) - 1.5, own); lid(P, z + e.h); if (e.over) lid([...P].reverse(), z); }
@@ -219,7 +222,7 @@ export const EXTRA = [
   { name: 'Garden wing', p: [299, 349, 311, 347, 297, 325, 303, 302, 292, 296, 285, 318, 290, 335], h: 13, mode: BALCONIES, wall: WHITE, trim: '#cfd6d2', seed: 5 },
   { name: 'Monte Carlo Star', p: [268, 241, 240, 202, 218, 178, 184, 153, 170, 143, 177, 129, 209, 124, 216, 128, 252, 126, 276, 152, 265, 176, 294, 215, 282, 214], h: 24, z: 6.8, over: true, mode: BALCONIES, wall: '#f0ece2', trim: '#c9b48a', seed: 34 },
   { name: 'Portier, south', p: [339, 426, 356, 426, 356, 472, 339, 472], h: 12, mode: BANDS, wall: '#ece8de', trim: '#41618a' },
-  { name: 'Portier, over the road', p: [339, 472, 357, 472, 357, 505, 339, 505], h: 5.5, z: 6.8, over: true, mode: BANDS, wall: '#ece8de', trim: '#41618a' },
+  { name: 'Portier, over the road', p: [339, 472, 357, 472, 357, 505, 339, 505], h: 5, z: 8.6, over: true, mode: BANDS, wall: '#ece8de', trim: '#41618a' },
   { name: 'Portier, north', p: [339, 505, 358, 505, 358, 547, 339, 547], h: 12, mode: BANDS, wall: '#ece8de', trim: '#41618a' },
 ];
 /** Heights the map has wrong, and colours worth having right. */
@@ -227,7 +230,7 @@ const KNOWN = { 0: { h: 27, mode: OLD, wall: '#efe9da', trim: '#a9a392', shops: 
 /** The Yacht Club, long and white with decks like a ship. Its outline, from the satellite picture. */
 export const CLUB = [109, 54, 175, 71, 214, 81, 222, 100, 204, 110, 178, 103, 140, 83, 113, 73];
 /** The road on arches in front of Sainte-Dévote, from the map: its two ends and its width. How high it stands is judged. */
-export const VIADUCT = { from: [-392, 50], to: [-303, 91], wide: 9, deck: 8.6 };
+export const VIADUCT = { from: [-393.4, 53], to: [-304.4, 94], wide: 8.4, deck: 8.6 };
 
 /** A roof block of old green copper: steep sides, a flat top with a crest. */
 function copper(K, x, y, u, [l, w], z, rise, lean = 0.24) { const F = frame([x - (u[0] * l) / 2 - (u[1] * w) / 2, y - (u[1] * l) / 2 + (u[0] * w) / 2], [x + (u[0] * l) / 2 - (u[1] * w) / 2, y + (u[1] * l) / 2 + (u[0] * w) / 2], z), a = [[0, 0], [l, 0], [l, w], [0, w]], P = (q, h, k) => F.at(l / 2 + (q[0] - l / 2) * k, w / 2 + (q[1] - w / 2) * k, h); a.forEach((q, i) => { const e = a[(i + 1) % 4]; K.face('ribbed', [P(q, 0, 1.03), P(e, 0, 1.03), P(e, rise, 1 - lean), P(q, rise, 1 - lean)], ['#bfe3d2', '#cdeedd'][i % 2]); K.line('paint', [P(q, rise, 1 - lean), P(e, rise, 1 - lean)], 0.12, 4, '#9db3a4'); K.pipe('paint', P(q, 0, 1.03), P(q, rise, 1 - lean), 0.14, 4, '#86a394'); }); K.face('ribbed', a.map((q) => P(q, rise, 1 - lean)), '#d3eee0'); K.box('white', F, [-0.5, l + 0.5], [-0.5, w + 0.5], [-0.6, 0], '#efe4ca'); }
@@ -268,8 +271,8 @@ function devote(C, site) {
 
 /** Decks stacked like those of a ship, each shorter than the one below, all glass behind white rails. */
 function yachtClub(C, site) {
-  const K = site.near, base = ringOf(CLUB), z = Math.max(...base.map((p) => C.groundZ(...p))), [cx, cy] = middle(base), lay = (f, slide) => base.map(([x, y]) => [cx + (x - cx) * f + slide, cy + (y - cy) * (0.4 + 0.6 * f) + slide * 0.27]); let h = 0;
-  for (let k = 0; k < 5; k++) { const P = lay(1 - 0.085 * k, k * 3), I = lay(0.955 - 0.085 * k, k * 3), H = k ? 3.5 : 4.4; P.forEach((p, i) => { const j = (i + 1) % P.length, q = P[j], G = frame(I[i], I[j], z), E = frame(p, q, z); if (k < 4) { K.box('glass', G, [0, G.l], [-0.1, 0], [k ? h : -2, h + H - 0.35], null, 'tb'); for (let s = 0; s < G.l; s += 3.4) K.box('white', G, [s, s + (s % 6.8 < 1 ? 1.1 : 0.2)], [0, 0.25], [k ? h : -2, h + H - 0.35], WHITE, 'tb'); } if (k) { K.box('white', E, [0, E.l], [-0.25, 0], [h - 0.55, h + 0.75], WHITE); K.pipe('steel', E.at(0, -0.15, h + 1), E.at(E.l, -0.15, h + 1), 0.035, 4); K.face('pane', [E.at(0, -0.15, h + 0.75), E.at(E.l, -0.15, h + 0.75), E.at(E.l, -0.15, h + 1), E.at(0, -0.15, h + 1)]); } }); if (k) { const S = P.map(([x, y]) => new THREE.Vector2(x, y)); for (const t of THREE.ShapeUtils.triangulateShape(S, [])) K.face('white', t.map((i) => new THREE.Vector3(P[i][0], z + h, -P[i][1])), WHITE); } h += H; }
+  site.M.tint = new THREE.MeshStandardMaterial({ color: 0x3c5661, roughness: 0.09, metalness: 0.2, side: THREE.DoubleSide }); const K = site.near, base = ringOf(CLUB), z = Math.max(...base.map((p) => C.groundZ(...p))), [cx, cy] = middle(base), lay = (f, slide) => base.map(([x, y]) => [cx + (x - cx) * f + slide, cy + (y - cy) * (0.4 + 0.6 * f) + slide * 0.27]); let h = 0;
+  for (let k = 0; k < 5; k++) { const P = lay(1 - 0.085 * k, k * 3), I = lay(0.915 - 0.085 * k, k * 3), H = k ? 3.5 : 4.4; P.forEach((p, i) => { const j = (i + 1) % P.length, q = P[j], G = frame(I[i], I[j], z), E = frame(p, q, z); if (k < 4) { K.box('tint', G, [0, G.l], [-0.1, 0], [k ? h : -2, h + H - 0.35], null, 'tb'); for (let s = 0; s < G.l; s += 3.4) K.box('white', G, [s, s + 0.2], [0, 0.25], [k ? h : -2, h + H - 0.35], WHITE, 'tb'); } if (k) { K.box('white', E, [0, E.l], [-0.25, 0], [h - 0.7, h + 0.8], WHITE); K.pipe('steel', E.at(0, -0.15, h + 1), E.at(E.l, -0.15, h + 1), 0.035, 4); K.face('pane', [E.at(0, -0.15, h + 0.75), E.at(E.l, -0.15, h + 0.75), E.at(E.l, -0.15, h + 1), E.at(0, -0.15, h + 1)]); } }); if (k) { const S = P.map(([x, y]) => new THREE.Vector2(x, y)); for (const t of THREE.ShapeUtils.triangulateShape(S, [])) K.face('white', t.map((i) => new THREE.Vector3(P[i][0], z + h, -P[i][1])), WHITE); } h += H; }
   const M = frame([cx + 2, cy + 1], [cx + 10, cy + 3], z + h - 3.4); K.pipe('white', M.at(0, 0, 0), M.at(-3, 0, 16), 0.45, 8, WHITE, 0.12); K.pipe('white', M.at(-6, 0, 8), M.at(2, 0, 9.5), 0.12, 5, WHITE); for (const s of [-6, 2]) K.pipe('steel', M.at(-3, 0, 16), M.at(s * 2.4, 0, 0), 0.03, 4);
 }
 
@@ -290,14 +293,15 @@ function palace(C, site) {
 }
 
 /** Palms, which the shared trees of this circuit don't include: round the fountain, along the port and by the beach. */
-const palmGeometry = () => { const p = [], c = [], put = (V, col) => { const q = new THREE.Color(col); for (let i = 1; i + 1 < V.length; i++) for (const v of [V[0], V[i], V[i + 1]]) { p.push(...v); c.push(q.r, q.g, q.b); } }, H = 7.4; for (let k = 0; k < 6; k++) for (let j = 0; j < 4; j++) { const a = (k / 6) * 6.2832, b = ((k + 1) / 6) * 6.2832, y0 = (j / 4) * H, y1 = ((j + 1) / 4) * H, R = (y) => 0.27 - 0.012 * y + (y < 0.1 ? 0.1 : 0) + (y > H - 0.1 ? 0.16 : 0), bend = (y) => 0.012 * y * y, P = (t, y) => [Math.cos(t) * R(y) + bend(y), y, Math.sin(t) * R(y)]; put([P(a, y0), P(a, y1), P(b, y1), P(b, y0)], j % 2 ? '#7a6a54' : '#6a5b48'); }
-  for (let k = 0; k < 26; k++) { const a = k * 2.4, tilt = 1.15 - (k / 26) * 1.55, L = 2.5 + 0.6 * Math.sin(k * 5.1), x0 = 0.012 * H * H, spine = (t) => { const e = tilt - t * 1.5, q = L * t; return [x0 + Math.cos(a) * q * Math.cos(e * 0.6), H + 0.1 + L * (Math.sin(tilt) * t - 0.62 * t * t), Math.sin(a) * q * Math.cos(e * 0.6)]; }, n = [-Math.sin(a), 0, Math.cos(a)]; for (let j = 0; j < 4; j++) { const t0 = j / 4, t1 = (j + 1) / 4, s0 = spine(t0), s1 = spine(t1), W = (t) => 0.06 + 0.42 * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.9)); for (const e of [1, -1]) { const o = (s, t) => [s[0] + n[0] * W(t) * e, s[1] - 0.45 * W(t), s[2] + n[2] * W(t) * e]; put([s0, s1, o(s1, t1), o(s0, t0)], tilt < 0 ? '#6f6a3a' : ['#4a6630', '#567238', '#3f5a2a'][k % 3]); } } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); return g; };
+const leafPicture = () => canvasTexture(256, 64, (c) => { c.clearRect(0, 0, 256, 64); c.fillStyle = '#fff'; c.fillRect(0, 60, 4, 4); c.lineCap = 'round'; for (let k = 0; k < 62; k++) { const x = 10 + k * 3.8, l = 31 * Math.sin(Math.PI * Math.min(1, 0.16 + (k / 62) * 0.86)) ** 0.7; for (const e of [-1, 1]) { const v = 150 + 80 * r(); c.strokeStyle = `rgb(${v * 0.86},${v},${v * 0.6})`; c.lineWidth = 2.1; c.beginPath(); c.moveTo(x, 32); c.lineTo(x + 9 + 5 * r(), 32 + e * l); c.stroke(); } } c.strokeStyle = '#c9c48a'; c.lineWidth = 3; c.beginPath(); c.moveTo(4, 32); c.lineTo(250, 32); c.stroke(); }, { wrap: false });
+const palmGeometry = () => { const p = [], c = [], t = [], put = (V, col, U) => { const q = new THREE.Color(col); for (let i = 1; i + 1 < V.length; i++) for (const j of [0, i, i + 1]) { p.push(...V[j]); c.push(q.r, q.g, q.b); t.push(...(U ? U[j] : [0.006, 0.03])); } }, H = 7.4; for (let k = 0; k < 7; k++) for (let j = 0; j < 6; j++) { const a = (k / 7) * 6.2832, b = ((k + 1) / 7) * 6.2832, y0 = (j / 6) * H, y1 = ((j + 1) / 6) * H, R = (y, e) => 0.25 - 0.012 * y + e + (y > H - 0.1 ? 0.12 : 0), bend = (y) => 0.012 * y * y, P = (q, y, e) => [Math.cos(q) * R(y, e) + bend(y), y, Math.sin(q) * R(y, e)]; put([P(a, y0, 0), P(a, y1, 0.05), P(b, y1, 0.05), P(b, y0, 0)], j % 2 ? '#8a7860' : '#76664f'); }
+  for (let k = 0; k < 34; k++) { const a = k * 2.4, tilt = 1.2 - (k / 34) * 1.6, L = 2.9 + 0.5 * Math.sin(k * 5.1), x0 = 0.012 * H * H, spine = (f) => [x0 + Math.cos(a) * L * f * Math.cos((tilt - f * 1.5) * 0.6), H + 0.15 + L * (Math.sin(tilt) * f - 0.62 * f * f), Math.sin(a) * L * f * Math.cos((tilt - f * 1.5) * 0.6)], n = [-Math.sin(a), 0, Math.cos(a)], col = k > 30 ? '#8f8250' : ['#6f8f47', '#7c9a50', '#5f8040'][k % 3]; for (let j = 0; j < 4; j++) { const f0 = j / 4, f1 = (j + 1) / 4, s0 = spine(f0), s1 = spine(f1); for (const e of [1, -1]) { const o = (s) => [s[0] + n[0] * 0.55 * e, s[1] - 0.24, s[2] + n[2] * 0.55 * e]; put([s0, s1, o(s1), o(s0)], col, [[0.02 + f0 * 0.98, 0.5], [0.02 + f1 * 0.98, 0.5], [0.02 + f1 * 0.98, 0.5 + 0.5 * e], [0.02 + f0 * 0.98, 0.5 + 0.5 * e]]); } } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(t, 2)); g.computeVertexNormals(); return g; };
 function palms(C, site, rings) {
   const T = C.track, L = C.lane, o = {}, at = [], add = (x, y) => { T.wall(x, y, o); if (o.d > -1.5 || rings.some((P) => inside(P, x, y))) return; for (let i = 0; i < L.n; i += 3) if (Math.hypot(L.x[i] - x, L.y[i] - y) < 6) return; at.push([x, y, 0.75 + 0.5 * r()]); };
-  for (const rad of [8, 14, 20]) for (let k = 0; k < rad * 0.7; k++) { const a = (k / (rad * 0.7)) * 6.2832 + rad; add(141 + Math.cos(a) * rad, 299 + Math.sin(a) * rad); } const beside = (from, to, step, side, gap) => { for (let s = from; s < to; s += step) { const c = T.posAt(s), nx = -Math.sin(c.hd) * side, ny = Math.cos(c.hd) * side; if (STANDS.some((q) => q.side === side && s > q.from - 5 && s < q.to + 5)) continue; let w = 0; for (; w < 40; w += 0.5) { T.wall(c.x + nx * w, c.y + ny * w, o); if (o.d < -gap) break; } add(c.x + nx * w, c.y + ny * w); } };
+  for (const [rad, n] of [[9, 6], [16, 9]]) for (let k = 0; k < n; k++) { const a = (k / n) * 6.2832 + rad; add(141 + Math.cos(a) * rad, 299 + Math.sin(a) * rad); } const beside = (from, to, step, side, gap) => { for (let s = from; s < to; s += step) { const c = T.posAt(s), nx = -Math.sin(c.hd) * side, ny = Math.cos(c.hd) * side; if (STANDS.some((q) => q.side === side && s > q.from - 5 && s < q.to + 5)) continue; let w = 0; for (; w < 40; w += 0.5) { T.wall(c.x + nx * w, c.y + ny * w, o); if (o.d < -gap) break; } add(c.x + nx * w, c.y + ny * w); } };
   beside(2160, 2360, 11, LEFT, 3); beside(1890, 2030, 12, LEFT, 2.5); beside(2300, 2540, 13, RIGHT, 2.2); beside(640, 780, 14, RIGHT, 2.6); beside(1440, 1500, 10, LEFT, 2.5); for (let k = 0; k < 9; k++) add(-322 + k * 1.1, -205 - k * 6.5);
-  const m = new THREE.InstancedMesh(palmGeometry(), flooded(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), site.flood, 0.4), at.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0); at.forEach(([x, y, e], i) => { m.setMatrixAt(i, M.compose(new THREE.Vector3(x, C.groundZ(x, y) - 0.1, -y), q.setFromAxisAngle(up, r() * 6.28), new THREE.Vector3(e, e, e))); m.setColorAt(i, new THREE.Color().setScalar(0.8 + 0.3 * r())); }); m.computeBoundingSphere(); m.castShadow = m.receiveShadow = true; site.group.add(m);
+  const m = new THREE.InstancedMesh(palmGeometry(), flooded(new THREE.MeshStandardMaterial({ map: leafPicture(), alphaTest: 0.4, vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }), site.flood, 0.4), at.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0); at.forEach(([x, y, e], i) => { m.setMatrixAt(i, M.compose(new THREE.Vector3(x, C.groundZ(x, y) - 0.1, -y), q.setFromAxisAngle(up, r() * 6.28), new THREE.Vector3(e, e, e))); m.setColorAt(i, new THREE.Color().setScalar(0.8 + 0.3 * r())); }); m.computeBoundingSphere(); m.castShadow = m.receiveShadow = true; site.group.add(m);
 }
 
 export function build(C, flood, time) {
