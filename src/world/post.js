@@ -49,6 +49,7 @@ const lensMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWri
       }
       float ao = mix(1.0, texture2D(tAo, vUv).r, uAo * (1.0 - 0.7 * smoothstep(0.12, 0.7, max(col.r, max(col.g, col.b))))); col *= ao; // only light from the sky is blocked by near things, so what stands in the sun keeps its colour
       if (dep < 1.0 && uHaze > 0.0) { vec4 v = uInvP * vec4(vec3(uv, dep) * 2.0 - 1.0, 1.0); v.xyz /= v.w; float far_ = length(v.xyz), k = 1.0 - exp(-far_ * uHaze), sunward = pow(max(dot(v.xyz / far_, uSun), 0.0), 4.0); col = mix(col, uAir + uGlow * sunward, k); } // haze: thicker with distance, brighter towards the sun
+      if (car > 0.5) col = min(col, vec3(3.2)); // a lamp is a broad panel, not a point: its glint on the paint must not flare over the whole car
       gl_FragColor = vec4(col, 1.0);
     }` });
 

@@ -63,6 +63,7 @@ def closed(o):
     n = grow(mask(d + 'sat.jpg', int(wide), int(high), o['dark'], 0.035), g['x0'], g['y0'], wide, high, 11, 5.5, byTrack); r = 2 * far['r']; m = grow(mask(d + 'far.jpg', 1536, 1536, o['farDark'], 0.0), far['x'] - far['r'], far['y'] - far['r'], r, r, 19, 13, beyond); return n, m
 if id_ in FOREST:
     near, away = closed(FOREST[id_]); out = np.concatenate([near, away])
+    for shore in FOREST[id_].get('clear', []): out = out[[cv2.pointPolygonTest(np.float32(shore), (float(x), float(y)), True) < -1 for x, y in out[:, :2]]]  # lakes: taken out last, so every other tree keeps its place
 else:
     near = plant(d + 'sat.jpg', g['x0'], g['y0'], wide, high, 3, 5.5, 0.47, 0.17, nearOk)
     away = plant(d + 'far.jpg', far['x'] - far['r'], far['y'] - far['r'], 2 * far['r'], 2 * far['r'], 9.2, 14, 0.36, 0.06, farOk)

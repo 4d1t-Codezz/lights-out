@@ -138,19 +138,27 @@ function pitFront(T, R) {
   return pts.length > 10 ? polyline(pts.flat()) : null; // travelling along the lap, "outward" is to the right, away from the track
 }
 /** draws(building) says what a circuit's own file has drawn of it already: 'all', 'walls', or nothing. */
+/** A rectangle that stands where the outline P stands, along its longest wall and with the same area. */
+export function plainOutline(P) {
+  let u = [1, 0], long = 0, area = 0; P.forEach(([x, y], i) => { const [q, v] = P[(i + 1) % P.length], l = Math.hypot(q - x, v - y); area += x * v - q * y; if (l > long) { long = l; u = [(q - x) / l, (v - y) / l]; } });
+  const a = P.map(([x, y]) => x * u[0] + y * u[1]), c = P.map(([x, y]) => y * u[0] - x * u[1]), a0 = Math.min(...a), a1 = Math.max(...a), c0 = Math.min(...c), c1 = Math.max(...c), k = Math.sqrt(Math.min(1, Math.abs(area) / 2 / ((a1 - a0) * (c1 - c0) || 1))) / 2, am = (a0 + a1) / 2, cm = (c0 + c1) / 2, l = (a1 - a0) * k, w = (c1 - c0) * k;
+  return [[-l, -w], [l, -w], [l, w], [-l, w]].map(([e, f]) => [u[0] * (am + e) - u[1] * (cm + f), u[1] * (am + e) + u[0] * (cm + f)]);
+}
+const PLAIN = { beyond: 700, below: 9 }; // m: low houses this far past the detailed ground stand as plain rectangles, because their corners are smaller than a pixel from the road
+
 function buildings(C, flood, draws) {
   const g = new THREE.Group(), B = STYLES.map(() => ({ p: [], uv: [], c: [] })), pit = { p: [], uv: [] }, roof = { near: { p: [], uv: [] }, far: { p: [], uv: [] } };
   const col = new THREE.Color(), G = C.json.ground, F = C.scenery.far; let front = null;
   for (const b of C.scenery.buildings) {
     const done = draws?.(b); if (done === 'all') continue; if (b.k === 'shell' || b.name === 'Sphere' || b.name === 'Hard Rock Stadium') continue; /* the Sphere in Las Vegas is drawn as a ball by sphere(), Miami's stadium by stadium.js */
     const own = b.k === 'pit' ? pitBuilding(C) : null, n = own ? own.ring.length : b.p.length / 2, P = own ? own.ring : []; let a2 = 0; if (!own) for (let i = 0; i < n; i++) P.push([b.p[2 * i], b.p[2 * i + 1]]);
-    P.forEach(([x, y], i) => { const [u, v] = P[(i + 1) % n]; a2 += x * v - u * y; }); const R = a2 > 0 ? P : P.slice().reverse();
+    P.forEach(([x, y], i) => { const [u, v] = P[(i + 1) % n]; a2 += x * v - u * y; }); const away = Math.max(G.x0 - P[0][0], P[0][0] - G.x0 - G.w * G.g, G.y0 - P[0][1], P[0][1] - G.y0 - G.h * G.g), R = !b.k && n > 4 && b.h < PLAIN.below && away > PLAIN.beyond ? plainOutline(P) : a2 > 0 ? P : P.slice().reverse();
     const g0 = C.groundZ(P[0][0], P[0][1]), L = C.lane, z = b.k === 'pit' ? Math.max(g0, ...[...L.boxes].map((s) => L.z[Math.round(s)] - 0.02)) : g0, base = b.b || 0, y0 = base ? z + base : Math.min(...P.map(([x, y]) => C.groundZ(x, y))) - 1, /* on a slope the walls reach down to the lowest corner */ y1 = z + Math.max(b.h, base + 2.5), hash = Math.abs(Math.round(P[0][0] * 7 + P[0][1] * 3)), town = PLACE.town, /* what this city is built of; elsewhere anything tall is glass */ st = b.h > (town?.glass ?? 25) ? (hash % 4 ? 0 : 2) : b.k ? 1 : town ? (hash % 10 < town.balconies ? 3 : 1) : hash % 3, walls = town?.walls || TINT.wall;
     const isPit = b.k === 'pit', O = isPit ? pit : B[st]; col.set(b.k === 'storage_tank' ? '#dfe2e4' : st === 0 ? TINT.glass[hash % 5] : walls[hash % walls.length]);
     if (b.k !== 'roof' && b.k !== 'carport' && done !== 'walls') {
       let run = 0;
       R.forEach(([ax, ay], i) => {
-        const [bx, by] = R[(i + 1) % n], l = Math.hypot(bx - ax, by - ay), cut = isPit && own.ring.indexOf(R[i]) < 2 && own.ring.indexOf(R[(i + 1) % n]) < 2 ? 5.65 / (y1 - z) : 0, yb = cut ? z + 5.65 : y0, // pit.js builds real garages under the cut
+        const [bx, by] = R[(i + 1) % R.length], l = Math.hypot(bx - ax, by - ay), cut = isPit && own.ring.indexOf(R[i]) < 2 && own.ring.indexOf(R[(i + 1) % n]) < 2 ? 5.65 / (y1 - z) : 0, yb = cut ? z + 5.65 : y0, // pit.js builds real garages under the cut
           su = isPit ? 1 / 144 : 1 / (WIN * CELLS), V = isPit ? [cut ? (yb - y0) / (y1 - y0) : 0, 1] : [(y0 - z) / FLOOR / CELLS, (y1 - z) / FLOOR / CELLS], u0 = run * su, u1 = (run + l) * su; run += l;
         for (const [x, y, h, u, v] of [[ax, ay, yb, u0, V[0]], [bx, by, yb, u1, V[0]], [bx, by, y1, u1, V[1]], [ax, ay, yb, u0, V[0]], [bx, by, y1, u1, V[1]], [ax, ay, y1, u0, V[1]]]) { O.p.push(x, h, -y); O.uv.push(u, v); if (O.c) O.c.push(col.r, col.g, col.b); }
       });

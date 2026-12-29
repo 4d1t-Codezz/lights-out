@@ -52,14 +52,14 @@ export class Hud {
   }
   update(dt, car, lap, fps, ghost) {
     text('gear', String(car.gear)); on('kmh', Math.round(car.kmh), (v) => { $('speed').firstElementChild.textContent = v; });
-    on('revs', car.rpm < 9600 ? 0 : Math.min(LEDS, Math.ceil(((car.rpm - 9600) / 2100) * LEDS)), (n) => this.leds.forEach((l, i) => { l.style.background = i >= n ? '' : i < 5 ? '#27c46a' : i < 10 ? '#e8202a' : '#4d7dff'; }));
+    on('revs', car.rpm < 9600 ? 0 : Math.min(LEDS, Math.ceil(((car.rpm - 9600) / 2100) * LEDS)), (n) => this.leds.forEach((l, i) => { l.style.background = i >= n ? '' : i < 5 ? '#30d158' : i < 10 ? '#ff4245' : '#0091ff'; }));
     bar('thr', 'Y', car.thr); bar('brk', 'Y', car.brk); bar('soc', 'X', car.soc / 4); const kw = Math.round(car.ersKw / 10) * 10; cls('battery', kw > 0 ? 'use' : kw < 0 ? 'charge' : '');
     text('ers', `Battery ${Math.round(car.soc * 25)}%${kw > 0 ? `, using ${kw} kW` : kw < 0 ? `, charging ${-kw} kW` : ''}`); cls('aero', car.aeroOpen ? 'on' : car.modeZone && !car.inPit ? 'ready' : ''); cls('ot', car.in?.overtake && kw > 0 ? 'on' : car.overtakeOn && !car.inPit ? 'ready' : ''); show('pit', car.inPit); cls('pit', car.limiter ? 'on' : '');
     const C = COMPOUNDS[car.compound];
     on('comp', car.compound, () => { $('compound').textContent = C.name + ' · Life / temp'; $('compound').style.color = C.color; });
     this.tyres.forEach((e, i) => {
       const w = car.w[i], t = Math.round(w.temp), life = Math.max(0, Math.round(100 - w.wear * 100));
-      on('tyre'+i, life+'%\n'+t+'°', label => { e.textContent = label; e.style.borderColor = tyreColor(t); });
+      on('tyre'+i, life+'%\n'+t+'°', label => { e.textContent = label; e.style.setProperty('--heat', tyreColor(t)); });
     });
     const damaged = [];
     for (const [key, name] of [['front','Front wing'],['rear','Rear wing'],['left','Left pod'],['right','Right pod']]) {
