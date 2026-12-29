@@ -16,3 +16,6 @@ test('dials glow on every team\'s wheel, shift lights follow the engine, and not
 test('every hour, wet or dry, says how its picture is developed', () => {
   for (const [k, t] of [...Object.entries(TIMES), ...Object.entries(WET_TIMES)]) { for (const c of ['low', 'high', 'sheen']) assert.equal(t.grade[c].length, 3, `${k} ${c}`); assert.equal(t.grade.leaf.length, 2, k); for (const c of ['curve', 'edge', 'sat', 'glow']) assert.ok(Number.isFinite(t.grade[c]), `${k} ${c}`); }
 });
+test('every team has a race suit of its own', async () => {
+  const { SUITS } = await import('../src/world/hands.js'), { TEAMS } = await import('../src/world/car-models.js'), looks = new Set(TEAMS.map((t) => { assert.ok(SUITS[t], `${t} has no suit`); return JSON.stringify(SUITS[t]); })); assert.equal(looks.size, TEAMS.length);
+});

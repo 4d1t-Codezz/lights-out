@@ -221,6 +221,11 @@ function mergeShadows(into, groups) { // groups: [parent whose meshes cast, wher
 
 const templates = new Map();
 // Loads one team's car once and lines its axles up with the physics car. lod: the light version used for other cars.
+// The model's wheel carries an older car's tyre dial, a pie of bright colours. Today's is black with pale marks; the place is that of the dial on the sheet of stickers.
+const plainDial = (m) => patch(m, 'dial', { frag: { map_fragment: `@
+  { vec2 q = (vMapUv - vec2(0.3507, 0.5843)) / 0.119; float r = length(q), turn = r > 0.0 ? atan(q.y, q.x) / 6.2832 * 14.0 : 0.0, mark = (1.0 - smoothstep(0.05, 0.09, abs(fract(turn) - 0.5) * r)) * step(0.80, r) * step(r, 0.97);
+    if (r < 1.03) diffuseColor.rgb = mix(vec3(0.010), vec3(0.42), mark); }` } });
+
 async function template(base, team, P, lod) {
   const gltf = await loader.parseAsync(await (await grab(carFile(base, team, lod), lod ? 'low' : 'high')).arrayBuffer(), `${base}cars/`), root = splitWheels(flatten(gltf.scene)), body = new THREE.Group(), pivots = {};
   if (REPAINT[team]) repaint(root, REPAINT[team]);
@@ -240,6 +245,7 @@ async function template(base, team, P, lod) {
   nose.name = 'part_nose';
   body.add(nose);
   const wheel = cutOut(body, [[0.5, 0.42, -0.24], [1.0, 0.78, 0.24]], (b) => { const s = find(b); return s.z < 0.36 && s.x < 0.3 && s.y < 0.32; }, /sw[_ ]|_sw|steeringwheel|lcd|clearled|indicator|kers|^black$/i);
+  if (FILE_FOR_TEAM[team] === 'redbull') wheel.traverse((o) => { if (/sw_decals/.test(o.material?.name || '')) o.material = plainDial(o.material.clone()); });
   const parts = {}; for (const [k, g] of Object.entries({ rear, front, wheel })) { if (!g.children.length) continue; const b = new THREE.Box3().setFromObject(g); parts[k] = hinge(g, k === 'wheel' ? b.getCenter(new V3()) : new V3(b.min.x + 0.02, b.min.y + 0.02, 0)); body.add(parts[k]); } if (parts.wheel) parts.wheel.userData.wheel = true; const seat = (parts.wheel?.position.x ?? 0.82) - 0.6; eyes.cockpit = [seat + 0.06, 0.795, 0]; // every team seats its driver in a slightly different place, always the same reach from the wheel
   if (lod) { for (const o of [...body.children]) if (o.isMesh) { if (/lcd|clearled|indicator|sw_|_sw|kers|chrome|cinture|glass|cockpit_metal|mirror_right/i.test(o.material?.name || '')) body.remove(o); else o.castShadow = /paint|carbon|chas|color/i.test(o.material?.name || ''); } if (parts.wheel) body.remove(parts.wheel); }
   for (const [k, o] of Object.entries(parts)) o.name = 'part_' + k;
@@ -262,7 +268,7 @@ export async function loadCar(base, team, P, { lod = false, color = '#ddd' } = {
   }
   const nose = part('nose');
   const man = driver(color); if (lod) man.traverse((o) => { o.castShadow = false; }); /* lost in the shadow of the car */ man.position.set(T.seat, 0.74, 0); body.add(man); const rain = addRearLights(body, T.box.min.x + 0.06, 0.95); g.add(body, contactShadow()); g.rotation.order = 'YZX';
-  const rear = part('rear'), front = part('front'), wheel = part('wheel'); let limbs = null; if (wheel) { wheel.rotation.order = 'ZXY'; limbs = addLimbs(body, wheel, T.seat, color); }
+  const rear = part('rear'), front = part('front'), wheel = part('wheel'); let limbs = null; if (wheel) { wheel.rotation.order = 'ZXY'; limbs = addLimbs(body, wheel, T.seat, color, team); }
   g.traverse((o) => { if (o.isMesh && !o.material.isMeshBasicMaterial) o.receiveShadow = true; }); // every part: a wing, wheel or driver left out glows in the sun when the car is in the shade
   g.userData = { team, body, pivots, rain, discs, driver: man, box: T.box, wheelbase: T.wheelbase, eyes: T.eyes, parts: T.parts };
   const small = []; if (lod) g.traverse((o) => { if (!o.isMesh || o.castShadow || o.name === 'shadow') return; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const r = o.geometry.boundingSphere.radius; if (r < 0.6) small.push([o, r]); });

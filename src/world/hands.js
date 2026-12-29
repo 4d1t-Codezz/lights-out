@@ -36,7 +36,7 @@ function sculpt() {
   return { pos, nor, ix };
 }
 let shape = null; const gloves = new Map();
-// team colour over the back, dark grip on the palm and fingertips, a white cuff; drawn per pixel so the edges are clean
+// the team's colour over the back, dark grip on the palm and fingertips, a white cuff; drawn per pixel so the edges are clean
 function gloveMaterial(color) {
   return patch(new THREE.MeshStandardMaterial({ name: 'glove', color: 0xffffff, roughness: 0.88 }), 'glove', { uniforms: { uTeam: { value: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.05).multiplyScalar(0.5) } }, vertHead: 'attribute float aSide; varying vec3 vG;', vert: { begin_vertex: '@\nvG = vec3(position.xy, position.z * aSide); ' }, fragHead: 'varying vec3 vG; uniform vec3 uTeam;', frag: { map_fragment: `
     vec3 dk = vec3(0.028, 0.029, 0.033), lt = vec3(0.45), g = dk; float e = 0.0006; float thumb = smoothstep(0.004, 0.0, distance(vG, vec3(-0.0225, clamp(vG.y, 0.02, 0.07), mix(0.004, -0.02, clamp((vG.y - 0.02) / 0.046, 0.0, 1.0)))) - 0.0125);
@@ -64,17 +64,27 @@ function grip(wheel) {
   if (!pts.length) return V(0, 0, 0.125); const near = pts.filter((q) => q[1] > zm - 0.034); let a = 9, b = -9; for (const q of near) { a = Math.min(a, q[0]); b = Math.max(b, q[0]); } return V((a + b) / 2, 0.004, zm - 0.021);
 }
 
-// Race suits are dark, with bands of the team's colour along the outside of the arm and a pale one beside them.
-function sleeveMaterial(m, color) {
-  const team = new THREE.Color(color); return patch(m, 'sleeve', { uniforms: { uCloth: { value: team.clone().lerp(new THREE.Color(0x0c0d12), 0.86).multiplyScalar(0.55) }, uBand: { value: team.clone().multiplyScalar(0.62) } }, vertHead: 'varying vec3 vArm;', vert: { begin_vertex: '@\nvArm = position;' }, fragHead: 'varying vec3 vArm; uniform vec3 uCloth, uBand;',
-    frag: { map_fragment: `float round_ = atan(vArm.z, vArm.x), side = abs(abs(round_) - 1.5708), e = fwidth(side) + 0.01, along = smoothstep(0.1, 0.12, vArm.y);
-      diffuseColor.rgb = mix(uCloth, uBand, smoothstep(0.30 + e, 0.30 - e, side) * along); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42), smoothstep(0.07 + e, 0.07 - e, abs(side - 0.42)) * along);` } });
+// Each team's race suit: cloth, the panel along the outside of the arm, the line beside it, and the gloves. three: thin stripes down from the shoulder in place of the panel.
+// Reported for 2026: Ferrari red with more white, Mercedes black with three white stripes, Audi black and silver with red, Racing Bulls white and blue. The others follow the car's own colours, judged by eye.
+export const SUITS = {
+  McLaren: { cloth: '#e87a08', panel: '#15161a', line: '#e6e2da', glove: '#e87a08' }, Mercedes: { cloth: '#0e0f12', panel: '#e4e6e8', line: '#0e0f12', glove: '#1a1c20', three: true }, 'Red Bull Racing': { cloth: '#0c1530', panel: '#152456', line: '#b3122a', glove: '#15234f' },
+  Ferrari: { cloth: '#a30c16', panel: '#e9e3dc', line: '#121214', glove: '#a30c16' }, Williams: { cloth: '#0a1c54', panel: '#1c62cc', line: '#e8ecf4', glove: '#0e2a78' }, 'Racing Bulls': { cloth: '#d4d8e0', panel: '#1b3aa6', line: '#7f97dc', glove: '#1b3aa6' },
+  'Aston Martin': { cloth: '#00382e', panel: '#005748', line: '#b9d000', glove: '#00443a' }, 'Haas F1 Team': { cloth: '#d2d4d8', panel: '#17181b', line: '#b80f26', glove: '#1b1c1f' }, Audi: { cloth: '#111215', panel: '#aeb2b8', line: '#c30f1d', glove: '#15161a' },
+  Alpine: { cloth: '#0a2a7c', panel: '#0a0f28', line: '#e874b4', glove: '#0a2a7c' }, Cadillac: { cloth: '#111214', panel: '#d2d4d8', line: '#6c7076', glove: '#1a1b1e' },
+};
+const suitOf = (team, color) => SUITS[team] || { cloth: '#121318', panel: color, line: '#b0b0b0', glove: color };
+function sleeveMaterial(m, { cloth, panel, line, three }) {
+  const dye = (c) => ({ value: new THREE.Color(c).multiplyScalar(0.62) }); return patch(m, 'sleeve', { uniforms: { uCloth: dye(cloth), uBand: dye(panel), uLine: dye(line), uThree: { value: three ? 1 : 0 } }, vertHead: 'varying vec3 vArm;', vert: { begin_vertex: '@\nvArm = position;' }, fragHead: 'varying vec3 vArm; uniform vec3 uCloth, uBand, uLine; uniform float uThree;',
+    frag: { map_fragment: `float round_ = atan(vArm.z, vArm.x), side = abs(abs(round_) - 1.5708), e = fwidth(side) + 0.01, along = smoothstep(0.1, 0.12, vArm.y); diffuseColor.rgb = uCloth;
+      if (uThree > 0.5) { float s = min(side, abs(side - 0.26)); diffuseColor.rgb = mix(uCloth, uBand, smoothstep(0.065 + e, 0.065 - e, s)); }
+      else { diffuseColor.rgb = mix(uCloth, uBand, smoothstep(0.30 + e, 0.30 - e, side) * along); diffuseColor.rgb = mix(diffuseColor.rgb, uLine, smoothstep(0.05 + e, 0.05 - e, abs(side - 0.40)) * along); }` } });
 }
 
 // Adds hands to the wheel, and arms and legs to the car. Returns a function that bends the arms each frame.
-export function addLimbs(body, wheel, seat, color) {
+export function addLimbs(body, wheel, seat, color, team) {
+  const kit = suitOf(team, color);
   geo.fore ||= sleeve(0.041, 0.0362, 1, 0.4); geo.upper ||= sleeve(0.052, 0.042, 1, 2.1, 1); geo.leg ||= sleeve(0.082, 0.062, 1, 1.2); geo.joint ||= new THREE.SphereGeometry(0.0425, 20, 14);
-  const suit = sleeveMaterial(new THREE.MeshStandardMaterial({ name: 'suit', roughness: 0.95 }), color), trousers = new THREE.MeshStandardMaterial({ name: 'suit', color: 0x1b1c20, roughness: 0.95 }), cloth = gloveMaterial(color), at = grip(wheel), mesh = (g, m = suit) => { const o = new THREE.Mesh(g, m); o.castShadow = true; body.add(o); return o; };
+  const suit = sleeveMaterial(new THREE.MeshStandardMaterial({ name: 'suit', roughness: 0.95 }), kit), trousers = new THREE.MeshStandardMaterial({ name: 'suit', color: 0x1b1c20, roughness: 0.95 }), cloth = gloveMaterial(kit.glove), at = grip(wheel), mesh = (g, m = suit) => { const o = new THREE.Mesh(g, m); o.castShadow = true; body.add(o); return o; };
   const lay = (o, a, b) => { o.position.copy(a); d.subVectors(b, a); o.scale.set(1, d.length(), 1); o.quaternion.setFromUnitVectors(Y, d.normalize()); }, d = V(0, 0, 0), w = V(0, 0, 0), e = V(0, 0, 0), bend = V(0, 0, 0);
   const arms = [-1, 1].map((s) => { const h = new THREE.Mesh(glove(s), cloth); h.position.set(at.x, at.y, s * at.z); h.castShadow = true; wheel.add(h); return { s, cuff: V(at.x + CUFF.x, at.y + CUFF.y, s * (at.z + CUFF.z)), shoulder: V(seat - 0.02, 0.5, s * 0.195), fore: mesh(geo.fore), upper: mesh(geo.upper), joint: mesh(geo.joint) }; });
   for (const s of [-1, 1]) { const hip = V(seat + 0.14, 0.27, s * 0.085), knee = V(wheel.position.x + 0.02, 0.43, s * 0.115); lay(mesh(geo.leg, trousers), hip, knee); lay(mesh(geo.leg, trousers), V(knee.x + 0.42, 0.3, s * 0.1), knee); }
