@@ -14,7 +14,7 @@ export function woods(C, bin, flood) {
     if (d < NEAR * NEAR) { if (!forest) { close.push(x, y); continue; } C.track.wall(x, y, wall); if (wall.d > -2.5) continue; }
     const key = `${Math.floor(x / SIDE)},${Math.floor(y / SIDE)}`; if (!cells.has(key)) cells.set(key, []); cells.get(key).push([x, y, h, kind]);
   }
-  const mat = flooded(new THREE.MeshStandardMaterial({ map: loadTexture(`${import.meta.env.BASE_URL}tex/${PLACE.forest || 'trees'}.webp`, { srgb: true, wrap: false }), alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.9 }), flood, 0.05), r = rng(31), M = new THREE.Matrix4(), tint = new THREE.Color();
+  const mat = flooded(new THREE.MeshStandardMaterial({ map: loadTexture(`${import.meta.env.BASE_URL}tex/${PLACE.forest || 'trees'}.webp`, { srgb: true, wrap: false }), color: new THREE.Color(...(PLACE.woodTint || [1, 1, 1])), alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.9 }), flood, 0.05), r = rng(31), M = new THREE.Matrix4(), tint = new THREE.Color();
   const face = {
     vertHead: 'attribute float aKind; varying vec2 vLeaf; varying vec3 vRight, vToward;',
     vert: {
