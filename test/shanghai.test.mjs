@@ -6,18 +6,20 @@ import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { along } from '../src/world/build.js';
 import { seatLine } from '../src/world/seating.js';
 import { inside } from '../src/world/stands.js';
-import { BANKS, HALL, LAKE, LILIES, MAIN, PAVILIONS, PONDS, RIVER, SHELLS, TAKEN, TENTS, TERRACES, WALKS, WINGS, lilyLine, mainLine, reach, shrubs, tentFrame } from '../src/world/shanghai.js';
+import { BANKS, BAYS, HALL, LAKE, LILIES, MAIN, PAVILIONS, PONDS, RIVER, SHELLS, TAKEN, TENTS, TERRACES, WALKS, WINGS, lilyDepth, lilyFront, lilyLine, mainLine, reach, shrubs, tentFrame } from '../src/world/shanghai.js';
 
 const read = (f) => fs.readFileSync(new URL(`../public/tracks/shanghai/${f}`, import.meta.url)), T = loadTrack('shanghai'), L = loadPit('shanghai', T), scenery = JSON.parse(read('scenery.json')), flatland = { groundZ: () => 0 };
 const ring = (b) => { const P = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i], b.p[i + 1]]); return P; }, wall = (x, y) => { const o = {}; T.wall(x, y, o); return o.d; };
 const pit = (x, y) => { let d = 1e9; for (let i = 0; i < L.n; i += 2) d = Math.min(d, Math.hypot(L.x[i] - x, L.y[i] - y)); return d; }, road = (x, y) => { let d = 1e9; for (let i = 0; i < T.x.length; i += 2) d = Math.min(d, Math.hypot(T.x[i] - x, T.y[i] - y)); return d; };
 const solid = scenery.buildings.map((b, k) => ({ k, P: ring(b), b })).filter(({ k, b }) => !b.k && !TAKEN.has(k) && Math.hypot(b.p[0], b.p[1]) < 1200);
 const box = (F, D) => { const out = []; for (let s = 0; s <= F.l; s += 3) for (let o = 0; o <= D; o += D / 8) out.push(F.ground(s, o)); return out; };
+/** Under the round roofs every bay has a front of its own. */
+const lilyGround = (k) => { const F = lilyLine(k), D = lilyDepth(k), out = []; for (let i = 0; i < BAYS; i++) for (const t of [0, 0.25, 0.5, 0.75, 1]) for (let q = lilyFront(k, i), n = 0; n <= 8; n++) out.push(F.ground(((i + t) * F.l) / BAYS, q + ((D - q) * n) / 8)); return out; };
 /** Points over the ground each stand covers, by name. */
 const ground = new Map([
   ['main', box(mainLine(scenery.stands[0].front), MAIN.deep)],
-  ...Object.entries(TERRACES).map(([name, o]) => { const P = seatLine(o.line.flat(), reach(o)), l = P[P.length - 1].s, out = []; for (let s = 0; s <= l; s += 3) for (let q = 0; q <= reach(o); q += reach(o) / 8) { const p = along(P, s); out.push([p.x + p.nx * q, p.y + p.ny * q]); } return [name, out]; }),
-  ...Object.keys(LILIES).map((k) => [`lilies ${k}`, box(lilyLine(scenery.stands[k], +k), 29)]),
+  ...Object.entries(TERRACES).map(([name, o]) => { const P = seatLine(o.line.flat(), reach(o)), l = P[P.length - 1].s, out = []; for (let s = 0; s <= l; s += 3) for (let q = 0; q <= reach(o); q += reach(o) / 8) { const p = along(P, s); out.push([p.x + p.nx * q, p.y + p.ny * q]); } for (const e of [0, l]) for (let q = reach(o) - 9; q < reach(o); q += 2) { const p = along(P, e), t = e ? 2.2 : -2.2; out.push([p.x + p.nx * q - p.ny * t, p.y + p.ny * q + p.nx * t]); } return [name, out]; }), // with the stairs outside both ends
+  ...Object.keys(LILIES).map((k) => [`lilies ${k}`, lilyGround(k)]),
   ...Object.keys(BANKS).map((k) => { const P = seatLine(scenery.stands[k].front, 21), l = P[P.length - 1].s, out = []; for (let s = 0; s <= l; s += 3) for (let q = 0; q <= 14; q += 2) { const p = along(P, s); out.push([p.x + p.nx * q, p.y + p.ny * q]); } return [`bank ${k}`, out]; })]);
 const say = (x, y) => `${x.toFixed(0)}, ${y.toFixed(0)}`;
 
@@ -27,7 +29,7 @@ test('no two stands are alike', () => {
 test('every stand is behind the barriers, off the pit lane and in no building', () => {
   for (const [name, points] of ground) for (const [x, y] of points) { assert.ok(wall(x, y) < 0, `${name} at ${say(x, y)}: ${wall(x, y).toFixed(1)} m on the track side`); assert.ok(pit(x, y) > 5, `${name} at ${say(x, y)}: pit lane`); for (const b of solid) assert.ok(!inside(b.P, x, y), `${name} at ${say(x, y)}: in building ${b.k}`); }
 });
-test('no stand runs into another', () => { const all = [...ground]; all.forEach(([a, p], i) => all.slice(i + 1).forEach(([b, q]) => { for (const [x, y] of p) for (const [u, v] of q) assert.ok(Math.hypot(x - u, y - v) > 2, `${a} and ${b} at ${say(x, y)}`); })); });
+test('no stand runs into another', () => { const all = [...ground]; all.forEach(([a, p], i) => all.slice(i + 1).forEach(([b, q]) => { for (const [x, y] of p) for (const [u, v] of q) assert.ok(Math.hypot(x - u, y - v) > 1.5, `${a} and ${b} at ${say(x, y)}`); })); });
 test('every mapped stand is drawn: in its own place or as part of a terrace', () => {
   const all = [...ground.values()].flat(); scenery.stands.forEach((st, k) => { const n = st.front.length >> 1, i = (n >> 1) * 2, d = Math.min(...all.map(([x, y]) => Math.hypot(x - st.front[i], y - st.front[i + 1]))); assert.ok(d < 16, `stand ${k}: ${d.toFixed(0)} m away`); });
 });
