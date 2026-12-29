@@ -31,7 +31,7 @@ function split(o) {
 export class Cockpit {
   constructor(scene, renderer) {
     this.scene = scene; this.renderer = renderer; this.car = null; this.was = []; this.halo = []; this.tick = 0; this.lcdT = 1;
-    this.rear = new THREE.WebGLRenderTarget(920, 200, { type: THREE.HalfFloatType, samples: 4 }); this.cam = new THREE.PerspectiveCamera((2 * Math.atan(Math.tan((HFOV * Math.PI) / 360) / ASPECT) * 180) / Math.PI, ASPECT, 0.25, 900);
+    this.rear = new THREE.WebGLRenderTarget(644, 140, { type: THREE.HalfFloatType, samples: 4 }); this.cam = new THREE.PerspectiveCamera((2 * Math.atan(Math.tan((HFOV * Math.PI) / 360) / ASPECT) * 180) / Math.PI, ASPECT, 0.25, 450);
     const c = document.createElement('canvas'); c.width = 512; c.height = 288; this.g = c.getContext('2d'); this.lcd = new THREE.CanvasTexture(c); this.lcd.colorSpace = THREE.SRGBColorSpace; this.lcd.anisotropy = 8;
   }
   attach(model) {
@@ -57,7 +57,7 @@ export class Cockpit {
   }
   // before the main picture. on: is the cockpit or T-cam in use
   update(dt, on, car, laps, delta, hide) {
-    if (!on || !this.car) return; if ((this.lcdT += dt) > 0.06) { this.lcdT = 0; this.draw(car, laps, delta); } if (this.tick++ % 2) return; // every other frame is plenty for a mirror
+    if (!on || !this.car) return; if ((this.lcdT += dt) > 0.06) { this.lcdT = 0; this.draw(car, laps, delta); } if (this.tick++ % 3) return; // twenty times a second is plenty for a mirror
     const r = this.renderer, c = this.cam, b = this.car.userData.body, tone = r.toneMapping, shadows = r.shadowMap.autoUpdate, seen = hide.map((o) => o.visible); b.updateWorldMatrix(true, false); b.localToWorld(c.position.set(0.75, 0.86, 0)); const q = b.localToWorld(new THREE.Vector3(-9, 0.5, 0)); c.up.set(0, 1, 0).applyQuaternion(this.car.quaternion); c.lookAt(q);
     for (const o of hide) o.visible = false; r.toneMapping = THREE.NoToneMapping; r.shadowMap.autoUpdate = false; const rt = r.getRenderTarget(); this.busy = true; r.setRenderTarget(this.rear); r.clear(); r.render(this.scene, c); this.busy = false; r.setRenderTarget(rt); r.shadowMap.autoUpdate = shadows; r.toneMapping = tone; hide.forEach((o, i) => { o.visible = seen[i]; });
   }

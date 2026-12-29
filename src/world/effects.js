@@ -1,13 +1,14 @@
 // Tyre smoke, dust, gravel, sparks and the black marks tyres leave. Everything lives in three fixed-size buffers, so it never slows down.
 import * as THREE from 'three';
+import { GRAIN, noiseMap } from './util.js';
 const PUFFS = 1100, SPARKS = 260, MARKS = 5000, rnd = Math.random;
 
 // soft round puffs that grow, drift and fade
 class Puffs {
   constructor(scene) {
     const n = PUFFS, g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); this.a = new Float32Array(n * 4); this.b = new Float32Array(n * 4); g.setAttribute('aPos', (this.A = new THREE.InstancedBufferAttribute(this.a, 4).setUsage(THREE.DynamicDrawUsage))); g.setAttribute('aCol', (this.B = new THREE.InstancedBufferAttribute(this.b, 4).setUsage(THREE.DynamicDrawUsage))); g.instanceCount = 0;
-    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uLight: { value: 1 } }, vertexShader: 'attribute vec4 aPos, aCol; varying vec4 vC; varying vec2 vU; varying float vK; void main() { vU = position.xy; vC = aCol; vK = fract(aPos.x * 3.7 + aPos.w); vec4 p = viewMatrix * vec4(aPos.xyz, 1.0); p.xy += position.xy * aPos.w; gl_Position = projectionMatrix * p; }',
-      fragmentShader: `varying vec4 vC; varying vec2 vU; varying float vK; uniform float uLight; float h(vec2 p) { return fract(sin(dot(p, vec2(12.9, 78.2))) * 43758.5); } float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uLight: { value: 1 }, uGrain: { value: noiseMap() } }, vertexShader: 'attribute vec4 aPos, aCol; varying vec4 vC; varying vec2 vU; varying float vK; void main() { vU = position.xy; vC = aCol; vK = fract(aPos.x * 3.7 + aPos.w); vec4 p = viewMatrix * vec4(aPos.xyz, 1.0); p.xy += position.xy * aPos.w; gl_Position = projectionMatrix * p; }',
+      fragmentShader: `varying vec4 vC; varying vec2 vU; varying float vK; uniform float uLight; ${GRAIN} float n(vec2 p) { return tNoise(p + 0.5).r; }
         void main() { float r = length(vU); if (r > 1.0) discard; float c = 0.55 * n(vU * 2.2 + vK * 40.0) + 0.45 * n(vU * 5.0 + vK * 90.0), a = vC.a * smoothstep(1.0, 0.15, r + (0.5 - c) * 0.55); if (a < 0.003) discard; gl_FragColor = vec4(vC.rgb * uLight * (0.82 + 0.25 * vU.y + 0.2 * c), a); }` });
     this.m = new THREE.Mesh(g, m); this.m.frustumCulled = false; this.m.renderOrder = 4; scene.add(this.m); this.p = []; this.spare = Array.from({ length: n }, () => ({}));
   }
@@ -15,8 +16,8 @@ class Puffs {
   update(dt, light, cam) {
     const P = this.p; let k = 0; for (const q of P) { q.t += dt; if (q.t >= q.life) { this.spare.push(q); continue; } const d = Math.exp(-2.2 * dt); q.vx *= d; q.vz *= d; q.vy *= Math.exp(-0.9 * dt); q.x += (q.vx + 0.7) * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.size += q.grow * dt * (1 - (0.6 * q.t) / q.life); P[k++] = q; } P.length = k;
     for (const q of P) q.d = (q.x - cam.x) ** 2 + (q.z - cam.z) ** 2; P.sort((a, b) => b.d - a.d); // far ones first
-    P.forEach((q, i) => { const f = q.t / q.life, near = Math.min(1, Math.max(0, (Math.sqrt(q.d) - 1.2) / 3)); this.a[i * 4] = q.x; this.a[i * 4 + 1] = q.y + q.size * 0.35; this.a[i * 4 + 2] = q.z; this.a[i * 4 + 3] = q.size; this.b[i * 4] = q.r; this.b[i * 4 + 1] = q.g; this.b[i * 4 + 2] = q.b; this.b[i * 4 + 3] = q.alpha * Math.min(1, f * 12) * (1 - f) ** 1.5 * near; });
-    const g = this.m.geometry; g.instanceCount = P.length; this.m.visible = P.length > 0; this.A.needsUpdate = this.B.needsUpdate = true; this.m.material.uniforms.uLight.value = light;
+    let i = 0; for (const q of P) { const f = q.t / q.life, near = Math.min(1, Math.max(0, (Math.sqrt(q.d) - 1.2) / 3)), alpha = q.alpha * Math.min(1, f * 12) * (1 - f) ** 1.5 * near; if (alpha < 0.006) continue; /* too faint to see, but it would cost as much as any other */ this.a[i * 4] = q.x; this.a[i * 4 + 1] = q.y + q.size * 0.35; this.a[i * 4 + 2] = q.z; this.a[i * 4 + 3] = q.size; this.b[i * 4] = q.r; this.b[i * 4 + 1] = q.g; this.b[i * 4 + 2] = q.b; this.b[i * 4 + 3] = alpha; i++; }
+    const g = this.m.geometry; g.instanceCount = i; this.m.visible = i > 0; this.A.needsUpdate = this.B.needsUpdate = true; this.m.material.uniforms.uLight.value = light;
   }
   clear() { this.spare.push(...this.p); this.p.length = 0; this.m.geometry.instanceCount = 0; }
 }

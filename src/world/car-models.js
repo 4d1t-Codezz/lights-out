@@ -201,6 +201,12 @@ function wheelLook(m, tyre, { color, rain }) {
 }
 
 // A car is dozens of meshes, and drawing each one again for its shadow was a third of all the work of a frame. One merged shape casts the shadow instead; it is empty in the picture itself.
+// A shadow is painted in dots of 3 cm, so corners closer than that are one corner to it: far fewer triangles, the same shadow.
+export function coarse(g, grid = 0.02) {
+  const p = g.attributes.position, ids = new Map(), P = [], I = [], kept = new Set(), id = Array.from({ length: p.count }, (_, i) => { const c = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v / grid)), k = c.join(); let n = ids.get(k); if (n === undefined) { n = ids.size; ids.set(k, n); P.push(...c.map((v) => v * grid)); } return n; });
+  for (let k = 0; k < g.index.count; k += 3) { const t = [0, 1, 2].map((j) => id[g.index.getX(k + j)]); if (t[0] === t[1] || t[1] === t[2] || t[0] === t[2]) continue; const f = t.indexOf(Math.min(...t)), turned = [t[f], t[(f + 1) % 3], t[(f + 2) % 3]], key = turned.join(); if (kept.has(key)) continue; kept.add(key); I.push(...turned); }
+  const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setIndex(I); return q;
+}
 class ShadowShape extends THREE.Mesh { onBeforeShadow() { this.geometry.setDrawRange(0, Infinity); } onAfterShadow() { this.geometry.setDrawRange(0, 0); } }
 function mergeShadows(into, groups) { // groups: [parent whose meshes cast, where that parent stands]
   const bySide = new Map();
@@ -209,7 +215,7 @@ function mergeShadows(into, groups) { // groups: [parent whose meshes cast, wher
     const q = new THREE.BufferGeometry(), p = m.geometry.attributes.position; q.setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: p.count * 3 }, (_, i) => p.getComponent((i / 3) | 0, i % 3)), 3)); q.setIndex(m.geometry.index ? [...m.geometry.index.array] : Array.from({ length: p.count }, (_, i) => i)); q.translate(at.x, at.y, at.z);
     const side = m.material.side; if (!bySide.has(side)) bySide.set(side, []); bySide.get(side).push(q);
   });
-  for (const [side, list] of bySide) { const m = new ShadowShape(mergeGeometries(list), new THREE.MeshBasicMaterial({ side, colorWrite: false, depthWrite: false })); m.geometry.setDrawRange(0, 0); m.name = 'shadowshape'; m.castShadow = true; into.add(m); }
+  for (const [side, list] of bySide) { const m = new ShadowShape(coarse(mergeGeometries(list)), new THREE.MeshBasicMaterial({ side, colorWrite: false, depthWrite: false })); m.geometry.setDrawRange(0, 0); m.name = 'shadowshape'; m.castShadow = true; into.add(m); }
 }
 
 const templates = new Map();
@@ -258,6 +264,9 @@ export async function loadCar(base, team, P, { lod = false, color = '#ddd' } = {
   const rear = part('rear'), front = part('front'), wheel = part('wheel'); let limbs = null; if (wheel) { wheel.rotation.order = 'ZXY'; limbs = addLimbs(body, wheel, T.seat, color); }
   g.traverse((o) => { if (o.isMesh && !o.material.isMeshBasicMaterial) o.receiveShadow = true; }); // every part: a wing, wheel or driver left out glows in the sun when the car is in the shade
   g.userData = { team, body, pivots, rain, discs, driver: man, box: T.box, wheelbase: T.wheelbase, eyes: T.eyes, parts: T.parts };
+  const small = []; if (lod) g.traverse((o) => { if (!o.isMesh || o.castShadow || o.name === 'shadow') return; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const r = o.geometry.boundingSphere.radius; if (r < 0.6) small.push([o, r]); });
+  g.userData.trim = (d) => { for (const [o, r] of small) o.visible = r > d * 0.004; }; // d: how far it looks from here, in metres. A car is some 45 pieces, and the little ones are a few dots wide from here on
+  const inside = []; for (const q of [wheel, man]) q?.traverse((o) => { if (o.castShadow) inside.push(o); }); body.traverse((o) => { if (o.castShadow && o.material?.name === 'suit' && !inside.includes(o)) inside.push(o); }); g.userData.seen = (on) => { for (const o of inside) o.castShadow = on; }; // gloves, suit and steering wheel: their shadows are lost in the car's own unless you sit there
   let heave = 0, pitch = 0, roll = 0, lift = 0, comp = null;
   g.userData.update = (car, dt, time, jack = 0) => {
     const L = car.loc, ex = car.acc || 0, c = Math.cos(car.hd), s = Math.sin(car.hd), along = c * L.tx + s * L.ty, across = -s * L.tx + c * L.ty, climb = L.slope * along - (L.bank || 0) * across, cant = L.slope * across + (L.bank || 0) * along; // climb, cant: how the road rises ahead of the car and to its left; ex carries the pose on to the exact frame time

@@ -1,7 +1,7 @@
 // How sharp the picture is drawn: 1 is every pixel of the screen. A Retina screen has more pixels than a laptop's graphics chip can fill 60 times a second,
 // so the game starts at a sharpness the chip is likely to manage instead of finding it by running slowly first.
-export const LEAST = 0.55;
-const LIMITS = [[/Apple M\d+ (Max|Ultra)/, Infinity], [/Apple M\d+ Pro/, 4.2e6], [/Apple|Intel|Iris|UHD|Radeon\(?T?M?\)? (Graphics|Vega)|Adreno|Mali/, 2.3e6]]; // pixels a frame
+export const LEAST = 0.5;
+const LIMITS = [[/Apple M\d+ (Max|Ultra)/, Infinity], [/Apple M\d+ Pro/, 4.2e6], [/Apple|Intel|Iris|UHD|Radeon\(?T?M?\)? (Graphics|Vega)|Adreno|Mali/, 1.6e6]]; // pixels a frame
 export function firstDetail(gpu, pixels) { const limit = LIMITS.find(([name]) => name.test(gpu || ''))?.[1] ?? Infinity; return Math.max(LEAST, Math.min(1, Math.sqrt(limit / pixels))); }
 // The next sharpness to try after running too slowly. The time a frame takes goes with the number of pixels, the square of this.
 export const nextDetail = (detail, fps) => Math.max(LEAST, detail * Math.min(0.94, Math.max(0.72, Math.sqrt(fps / 60))));
@@ -19,7 +19,7 @@ export class Pace {
       this.detail = t.detail; this.fast = t.fast; if (t.up) this.wait = Math.min(240, this.wait * 2); else this.stuck = true; return true; // stuck: the limit is the processor or the screen, not the number of pixels
     }
     this.slow = fps < 57 ? this.slow + 1 : 0; this.good = fps >= 59 ? this.good + 1 : 0;
-    if (this.slow > 5 && this.detail > LEAST && !this.stuck) return this.start(false, fps, nextDetail(this.detail, fps), this.fast);
+    if (this.slow > 3 && this.detail > LEAST && !this.stuck) return this.start(false, fps, nextDetail(this.detail, fps), this.fast);
     if (this.slow > 8 && fps < 45 && mayFast && !this.fast) return this.start(false, fps, this.detail, true);
     if (this.good >= this.wait) { this.stuck = false; if (this.detail < this.top) return this.start(true, fps, Math.min(this.top, this.detail * 1.18), this.fast); if (this.fast) return this.start(true, fps, this.detail, false); }
     return false;

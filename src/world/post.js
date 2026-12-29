@@ -62,11 +62,11 @@ const irisMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWri
       float seen = exp(sum / n), want = clamp(pow(uKey / seen, 0.6), 0.8, 2.1); gl_FragColor = vec4(uDt < 0.0 ? want : mix(was.r, want, 1.0 - exp(-uDt * (want > was.r ? 1.6 : 3.2))), seen, 0.0, 1.0);
     }` });
 
-const filmMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tColor: { value: null }, uTime: { value: 0 }, uPx: { value: new THREE.Vector2() }, uGrain: { value: 0.012 }, uSat: { value: 1.06 }, uVisor: { value: 0 }, tIris: { value: null } }, vertexShader: VERT,
-  fragmentShader: `varying vec2 vUv; uniform sampler2D tColor, tIris; uniform float uTime, uGrain, uSat, uVisor; uniform vec2 uPx;
+const filmMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tColor: { value: null }, uTime: { value: 0 }, uPx: { value: new THREE.Vector2() }, uGrain: { value: 0.012 }, uSat: { value: 1.06 }, uSharp: { value: 0.35 }, uVisor: { value: 0 }, tIris: { value: null } }, vertexShader: VERT,
+  fragmentShader: `varying vec2 vUv; uniform sampler2D tColor, tIris; uniform float uTime, uGrain, uSat, uSharp, uVisor; uniform vec2 uPx;
     void main() {
       vec2 q = vUv - 0.5; float r2 = dot(q, q); vec3 c = texture2D(tColor, vUv).rgb, around = (texture2D(tColor, vUv + vec2(uPx.x, 0.0)).rgb + texture2D(tColor, vUv - vec2(uPx.x, 0.0)).rgb + texture2D(tColor, vUv + vec2(0.0, uPx.y)).rgb + texture2D(tColor, vUv - vec2(0.0, uPx.y)).rgb) * 0.25;
-      c = max(vec3(0.0), c + clamp(c - around, -0.06, 0.06) * 0.35); // a touch of lens sharpness
+      c = max(vec3(0.0), c + clamp(c - around, -0.06, 0.06) * uSharp); // a touch of lens sharpness, and more for a picture that is enlarged to fill the screen
       c.r = mix(c.r, texture2D(tColor, vUv - q * r2 * 0.006).r, 0.8); c.b = mix(c.b, texture2D(tColor, vUv + q * r2 * 0.006).b, 0.8); // and of colour fringing in the corners
       c *= (1.0 - 0.75 * r2 * r2 - 0.28 * r2) * texture2D(tIris, vec2(0.5)).r;
       if (uVisor > 0.0) { // looking out of a helmet: the visor's opening, out of focus, and the sun strip along its top
@@ -93,7 +93,8 @@ export class Lens {
     this.q = { ao: new FullScreenQuad(aoMaterial()), soft: new FullScreenQuad(aoBlurMaterial()), lens: new FullScreenQuad(lensMaterial()), film: new FullScreenQuad(filmMaterial()), iris: new FullScreenQuad(irisMaterial()) }; this.glass = new Glass(); this.key = 0.2; this.iris = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }));
     this.was = new THREE.Matrix4(); this.vp = new THREE.Matrix4(); this.eye = new THREE.Vector3(); this.fresh = true; this.v = new THREE.Vector3();
   }
-  setSize(w, h) { this.main.setSize(w, h); this.mid.setSize(w, h); const a = Math.ceil(w / 2), b = Math.ceil(h / 2); for (const t of this.ao) t.setSize(a, b); this.bloom.setSize(w, h); this.glass.setSize(w, h); this.w = w; this.h = h; this.fresh = true; }
+  setSize(w, h) { this.main.setSize(w, h); this.mid.setSize(w, h); const a = Math.ceil(w / 2), b = Math.ceil(h / 2); for (const t of this.ao) t.setSize(a, b); this.bloom.setSize(Math.ceil(a / 2), Math.ceil(b / 2)); /* a blur needs no fine detail */ this.glass.setSize(w, h); this.w = w; this.h = h; this.fresh = true; }
+  sharpen(shown) { this.q.film.material.uniforms.uSharp.value = 0.35 + 0.75 * Math.max(0, 1 - shown); } // shown: how many of the screen's pixels are really drawn, along one side
   pass(quad, target) { this.renderer.setRenderTarget(target); quad.render(this.renderer); }
   // heat: places where hot air leaves the cars, as world positions with a size
   render(dt) {
