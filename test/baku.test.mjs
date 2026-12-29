@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { inside } from '../src/world/stands.js';
-import { EXTRA, SPECIAL, STANDS, WALL, clearTrees, oldHouses, railOf } from '../src/world/baku.js';
+import { EXTRA, SPECIAL, STANDS, WALL, cityWall, clearTrees, oldHouses, railOf } from '../src/world/baku.js';
 
 const T = loadTrack('baku'), L = loadPit('baku', T), scenery = JSON.parse(fs.readFileSync(new URL('../public/tracks/baku/scenery.json', import.meta.url)));
 const pairs = (p) => { const P = []; for (let i = 0; i < p.length; i += 2) P.push([p[i], p[i + 1]]); return P; }, solid = (b) => !['roof', 'carport'].includes(b.k);
@@ -40,6 +40,10 @@ test('the houses filled in between the real ones of the Old City keep clear of t
 });
 test('the city wall stands beside the road, never on it', () => {
   const o = {}, hit = new Set(); for (const line of WALL) line.slice(1).forEach(([u, v], i) => { const [x, y] = line[i], n = Math.ceil(Math.hypot(u - x, v - y)); for (let k = 0; k <= n; k++) { const p = [x + ((u - x) * k) / n, y + ((v - y) * k) / n]; T.wall(...p, o); assert.ok(o.d < 0, `${o.d.toFixed(1)} m over the barrier at ${p.map(Math.round)}`); for (const b of rings) if (!SPECIAL.walls.includes(b.k)) if (inside(b.P, ...p)) hit.add(`${b.name} at ${p.map(Math.round)}`); } }); assert.deepEqual([...hit], []);
+});
+test('the stone of the city wall stays behind the barrier: its walk and its towers do not lean over the road', () => {
+  const o = {}, wrong = new Set(), check = (V) => { for (const v of V) { T.wall(v.x, -v.z, o); if (o.d > -0.4) wrong.add(`${o.d.toFixed(1)} m at ${Math.round(v.x)}, ${Math.round(-v.z)}`); } };
+  const kit = { face: (m, V) => check(V), box: (m, F, S, O, H) => { for (const s of S) for (const u of O) check([F.at(s, u, H[0])]); } }; cityWall({ track: T, groundZ: () => 0 }, { kitAt: () => kit }); assert.deepEqual([...wrong], []);
 });
 test('no tree grows through a stand or an added building', () => {
   const kept = clearTrees({ track: T, scenery }, [...EXTRA, ...oldHouses({ track: T, scenery }, scenery.buildings)].map((b) => pairs(b.p))), o = {}; assert.ok(kept.length > scenery.trees.length * 0.7); for (let k = 0; k < kept.length; k += 2) { T.wall(kept[k], kept[k + 1], o); assert.ok(o.d < 0, 'a tree on the road'); for (const e of EXTRA) assert.ok(!inside(pairs(e.p), kept[k], kept[k + 1])); }
