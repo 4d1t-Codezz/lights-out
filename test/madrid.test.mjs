@@ -3,9 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
-import { CRANES, FLAG, HALLS, LOT, OUTDOORS, SHELLS, SITE, SOUTH, STANDS, TENTS, YARD, corners, extraTrees, pairs, sortTrees, standAt } from '../src/world/madrid.js';
+import { CRANES, FLAG, HALLS, LOT, OUTDOORS, PIT_FLOORS, PIT_PARTS, PIT_TOP, SHELLS, SITE, SOUTH, STANDS, TENTS, YARD, corners, extraTrees, pairs, sortTrees, standAt } from '../src/world/madrid.js';
 import { frame } from '../src/world/build.js';
 import { inside } from '../src/world/stands.js';
+import { pitBuilding } from '../src/world/util.js';
 
 const T = loadTrack('madrid'), L = loadPit('madrid', T), scenery = JSON.parse(fs.readFileSync(new URL('../public/tracks/madrid/scenery.json', import.meta.url))), B = scenery.buildings;
 const F = frame(SOUTH.a, SOUTH.b, 0), south = [[0, 0], [F.l, 0], [F.l, SOUTH.deep], [0, SOUTH.deep]].map((q) => F.ground(...q)), P = frame(LOT.a, LOT.b, 0), lot = [[0, LOT.from], [P.l, LOT.from], [P.l, LOT.to], [0, LOT.to]].map((q) => P.ground(...q));
@@ -35,4 +36,10 @@ test('no tree grows in a hall, a stand, a tent or the car park, and none is lost
   for (const t of all) for (const a of [...added, ...halls]) if (a.name !== 'yard' && !a.name.startsWith('crane') && a.name !== 'flag') assert.ok(!inside(a.P, ...t), `a tree at ${t} stands in ${a.name}`);
   const o = {}, roads = pairs(extraTrees()); for (const [x, y] of roads) { T.wall(x, y, o); assert.ok(o.d < -3, `a street tree at ${x.toFixed(0)}, ${y.toFixed(0)} stands on the track`); }
   for (const s of stands) for (const p of s.out) assert.ok(!all.some(([x, y]) => Math.hypot(x - p[0], y - p[1]) < 1.5), `a tree stands in ${s.name}`); assert.ok(all.length > 0.93 * (scenery.trees.length / 2), `${all.length} of ${scenery.trees.length / 2} trees left`); assert.ok(pines.length > 200);
+});
+test('the pit building keeps to what is published: three floors, at most 18.5 m, two halves with the entrance between them', () => {
+  const b = pitBuilding({ track: T, lane: L, scenery }), [east, west] = [PIT_PARTS.slice(0, 3), PIT_PARTS.slice(3)]; assert.equal(1 + PIT_FLOORS.length, 3); assert.ok(PIT_TOP <= 18.5); assert.ok(PIT_FLOORS[1] < PIT_TOP - 3);
+  for (const half of [east, west]) { half.slice(1).forEach((p, i) => assert.equal(p[1], half[i][2], 'no hole between two parts')); assert.deepEqual(half.map((p) => p[0]).sort(), ['frame', 'light', 'stairs']); }
+  const G = frame(b.a, b.b, 0), gates = L.boxes.map((s) => { const p = L.posAt(s, L.garages - L.fastLane); return (p.x - b.a[0]) * G.ux + (p.y - b.a[1]) * G.uy; }); assert.ok(Math.min(...gates) - b.gap / 2 >= -0.5 && Math.max(...gates) + b.gap / 2 <= east[2][2] + 0.5, 'every team garage lies under the east half'); assert.ok(west[2][2] <= b.l + 0.01);
+  const door = [SOUTH.a, SOUTH.b].map(([x, y]) => (x - b.a[0]) * G.ux + (y - b.a[1]) * G.uy); assert.ok(east[2][2] < Math.min(...door) && west[0][1] > Math.max(...door), 'the entrance stays free');
 });
