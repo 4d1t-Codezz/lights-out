@@ -40,7 +40,7 @@ function rows(K, put, face, folk, a, b, { o, h, n, deep, rise, tint, full, gate 
 const curve = (C, line, depth) => { const P = seatLine(flat(line), depth), z0 = Math.max(...P.map((p) => C.groundZ(p.x, p.y))) - 0.05, L = P[P.length - 1].s; for (const p of P) p.z0 = z0; return { P, L, z0, put: (s, o, h) => { const p = along(P, Math.max(0, Math.min(L, s))), w = s - Math.max(0, Math.min(L, s)); return V(p.x + p.nx * o - p.ny * w, z0 + h, -(p.y + p.ny * o + p.nx * w)); }, face: (s) => { const p = along(P, s); return Math.atan2(-p.nx, p.ny); } }; };
 
 /** An open concrete terrace with everything behind it: a clad back, a promenade with a parapet, stair blocks reaching out, suites on the corner stand. */
-function terrace(C, site, o) {
+export function terrace(C, site, o) {
   const { P, L, put, face } = curve(C, o.line, reach(o)), n = Math.round(L / o.block), w = L / n, top = o.base + o.rows * o.rise, D0 = 1.4 + o.rows * o.deep, D = reach(o), low = -3, deck = top + 0.1; let folk = [];
   for (let k = 0; k < n; k++) {
     const a = k * w, b = a + w, m = along(P, a + w / 2), K = site.kitAt(m.x, m.y), t = (k + 0.5) / n; if (k % 2 === 0) site.blocks.push((folk = []));
@@ -55,7 +55,7 @@ function terrace(C, site, o) {
   }
   for (const e of [0, L]) { const p = along(P, e), K = site.kitAt(p.x, p.y); K.face('concrete', [put(e, 0, low), put(e, D, low), put(e, D, top + 1), put(e, D0, top + 1), put(e, 1.4, o.base + 1), put(e, 0, o.base + 0.9)], '#bdb2a2');
     const d = e ? 1 : -1, G = { at: (t, q, h) => put(e + d * t, q, h) }, high = (q) => Math.min(top + 0.9, o.base + 0.8 + Math.max(0, (q - 1.4) / o.deep) * o.rise); for (let q = 2.2; q < D; q += 4.4) K.box('concrete', G, [0, 0.35], [q, q + 0.5], [low, high(q)], '#d2c9ba'); // piers, a long banner and a flight of stairs on the open end
-    if (D > 20) { const q0 = D * 0.42, q1 = D * 0.86, h = Math.min(high(q0) - 0.7, 7.5); banner(site.cloths, (u, q, y) => put(e + d * (0.5 + q * 0.3), d > 0 ? q0 + q1 - u : u, y), q0, q1, h - 2.6, h, o.prints[0], true); } { const a = D - 1, b = D - 9, t = 0.5; K.face('steel', [put(e + d * t, b, 0), put(e + d * (t + 1.6), b, 0), put(e + d * (t + 1.6), a, top), put(e + d * t, a, top)], '#8d9294'); for (const u of [t, t + 1.6]) { K.pipe('paint', put(e + d * u, b, -0.1), put(e + d * u, a, top - 0.1), 0.14, 4, PIPE); K.pipe('steel', put(e + d * u, b, 1), put(e + d * u, a, top + 1), 0.035, 4); } } }
+    if (D > 20) { const q0 = D * 0.42, q1 = D * 0.86, h = Math.min(high(q0) - 0.7, 7.5); banner(site.cloths, (u, q, y) => put(e + d * (0.5 + q * 0.3), d < 0 ? q0 + q1 - u : u, y), q0, q1, h - 2.6, h, o.prints[0], true); } { const a = D - 1, b = D - 9, t = 0.5; K.face('steel', [put(e + d * t, b, 0), put(e + d * (t + 1.6), b, 0), put(e + d * (t + 1.6), a, top), put(e + d * t, a, top)], '#8d9294'); for (const u of [t, t + 1.6]) { K.pipe('paint', put(e + d * u, b, -0.1), put(e + d * u, a, top - 0.1), 0.14, 4, PIPE); K.pipe('steel', put(e + d * u, b, 1), put(e + d * u, a, top + 1), 0.035, 4); } } }
 }
 
 // ---------- the main straight

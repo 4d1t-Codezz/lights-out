@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
-import { BANKS, LAKE, MAIN, TENTS, WHEEL } from '../src/world/suzuka.js';
+import { BANKS, LAKE, MAIN, TENTS, WHEEL, crossover } from '../src/world/suzuka.js';
 import { inside } from '../src/world/stands.js';
 import { seatLine } from '../src/world/seating.js';
 
@@ -37,4 +37,9 @@ test('woods line a good part of the lap', () => {
 test('the lake by Spoon is water: no road and no tree in it', () => {
   for (const [x, y] of trees) assert.ok(!inside(LAKE, x, y), `a tree at ${x}, ${y} stands in the lake`);
   for (let i = 0; i < T.n; i += 4) assert.ok(!inside(LAKE, T.x[i], T.y[i]), `the road runs through the lake at ${T.x[i]}, ${T.y[i]}`);
+});
+test('every board on the bridge shows one whole word: none starts or ends in the middle of the lettering', () => {
+  const VERTICES = 36, WORD = 0.5, cloths = { p: [], u: [], c: [], i: [] }; // of one board: 4 rows of 9; the sheet of prints has every word twice side by side
+  crossover({ track: T, json: JSON.parse(read('track.json')), groundZ: () => 0 }, { cloths }); assert.equal(cloths.u.length, 6 * VERTICES * 2);
+  for (let b = 0; b < cloths.u.length; b += VERTICES * 2) { const us = cloths.u.slice(b, b + VERTICES * 2).filter((_, k) => k % 2 === 0), a = Math.min(...us), e = Math.max(...us); assert.ok(e - a >= WORD, 'narrower than the word'); const middle = (((a + e) / 2) % WORD + WORD) % WORD; assert.ok(Math.abs(middle - WORD / 2) < 0.01, `board ${b / VERTICES / 2}: the word is ${((middle - WORD / 2) * 16).toFixed(1)} m off its middle`); }
 });
