@@ -4,6 +4,7 @@ import { OWN } from './own.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { W, canvasTexture, loadTexture, geometry, patch, flooded, rng, NOISE, pitBuilding, simplerFar, swapShapes, reindexed, sunThrough } from './util.js';
+import { outsideLane } from '../sim/pit.js';
 import { makeCrowd } from './crowd.js';
 import { oaks } from './oaks.js';
 import { crossings } from './structures.js';
@@ -224,7 +225,7 @@ function bridges(C, flood) {
     if (PLACE.own) for (const e of [-1, 1]) { // a printed sheet along each side, a little weathered
       const print = flooded(new THREE.MeshStandardMaterial({ roughness: 0.75, side: THREE.DoubleSide, map: canvasTexture(2048, 128, (c, q, y) => { c.fillStyle = '#14203f'; c.fillRect(0, 0, q, y); c.fillStyle = '#b3121c'; c.fillRect(0, y * 0.86, q, y * 0.14); c.fillStyle = '#f0eee8'; c.font = `700 76px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(C.json.name.toUpperCase(), q * 0.28, y * 0.47); c.fillText('FORMULA 1', q * 0.77, y * 0.47); for (let k = 0; k < 260; k++) { c.fillStyle = `rgba(${k % 2 ? '20,18,14' : '230,225,215'},${0.03 + rand() * 0.05})`; c.fillRect(rand() * q, 0, 2 + rand() * 14, y * (0.2 + 0.8 * rand())); } }) }), flood, 0.35), geo = sweep(P, [[e * (w + 0.03), -1.1], [e * (w + 0.03), 1.05]], 1), u = geo.attributes.uv; for (let k = 0; k < u.count; k++) u.setXY(k, (e * u.getX(k)) / 34, u.getY(k) / 2.15); g.add(new THREE.Mesh(geo, print)); }
     if (b.w < 5) g.add(new THREE.Mesh(sweep(P, [[-w, 1.1], [-w, 2.8], [w, 2.8], [w, 1.1]]), glass));
-    for (let s = 2; s < P[P.length - 1].s; s += 14) { const p = along(P, s); T.wall(p.x, p.y, o); if (o.d > -1.5) continue; const z = C.groundZ(p.x, p.y), c = new THREE.Mesh(new THREE.CylinderGeometry(b.w / 10 + 0.15, b.w / 10 + 0.2, h - z, 10), deck); c.position.set(p.x, (h + z) / 2 - 0.6, -p.y); c.castShadow = true; g.add(c); } // legs, outside the walls only
+    for (let s = 2; s < P[P.length - 1].s; s += 14) { const p = along(P, s); T.wall(p.x, p.y, o); if (o.d > -1.5 || outsideLane(C.lane, p.x, p.y) < 1.5) continue; const z = C.groundZ(p.x, p.y), c = new THREE.Mesh(new THREE.CylinderGeometry(b.w / 10 + 0.15, b.w / 10 + 0.2, h - z, 10), deck); c.position.set(p.x, (h + z) / 2 - 0.6, -p.y); c.castShadow = true; g.add(c); } // legs, outside the walls only
   }
   return g;
 }
@@ -250,7 +251,7 @@ function palms(C, flood, more = []) {
   }, { wrap: false });
   const bark = canvasTexture(128, 512, (c, w, h) => { c.fillStyle = '#6f5f4a'; c.fillRect(0, 0, w, h); for (let r = 0; r < 26; r++) for (let q = -1; q < 5; q++) { const x = (q + (r % 2) / 2) * 32, y = r * 20, v = 78 + ((r * 31 + q * 17) % 40); c.fillStyle = `rgb(${v + 26},${v + 8},${v - 16})`; c.beginPath(); c.moveTo(x, y + 18); c.lineTo(x + 16, y - 4); c.lineTo(x + 32, y + 18); c.closePath(); c.fill(); c.strokeStyle = 'rgba(30,22,14,.75)'; c.lineWidth = 3; c.stroke(); } });
   const wood = flooded(new THREE.MeshStandardMaterial({ map: bark, roughness: 1 }), flood, 0.1), green = flooded(new THREE.MeshStandardMaterial({ map: leaf, vertexColors: true, alphaTest: 0.32, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.62 }), flood, 0.1), crown = mergeGeometries(fronds), distant = reindexed(crown, far), g = new THREE.Group();
-  patch(green, 'palm', { frag: { normal_fragment_begin: 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;' } }); sunThrough(green, 0.4); // light the crown as one soft ball, whichever side of a leaf faces us
+  patch(green, 'palm', { frag: { normal_fragment_begin: 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;', aomap_fragment: '@\nreflectedLight.directSpecular *= 0.2; reflectedLight.indirectSpecular *= 0.4;' } }); /* the ball is smooth but leaves are not: its shine burnt the whole crown white */ sunThrough(green, 0.4); // light the crown as one soft ball, whichever side of a leaf faces us
   const t = [...C.scenery.trees, ...more], cells = new Map(), q = new THREE.Quaternion(), e = new THREE.Euler(), tint = new THREE.Color(); // planted in 250 m squares, so the ones out of view cost nothing
   for (let k = 0; k < t.length; k += 2) { const x = t[k], y = t[k + 1], s = between(0.7, 1.2), key = `${Math.floor(x / 250)},${Math.floor(y / 250)}`; if (!cells.has(key)) cells.set(key, []); cells.get(key).push(new THREE.Matrix4().compose(W(x, y, C.groundZ(x, y) - 0.1), q.setFromEuler(e.set(between(-0.035, 0.035), rand() * 6.28, between(-0.035, 0.035))), new THREE.Vector3(s, s * between(0.85, 1.15), s))); }
   for (const list of cells.values()) for (const [geo, mat] of [[trunk, wood], [crown, green]]) { const m = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((M, k) => { m.setMatrixAt(k, M); const v = 0.82 + ((k * 37) % 23) / 60; m.setColorAt(k, tint.setRGB(v * (1 + ((k * 13) % 7) * 0.02), v, v * 0.94)); }); m.computeBoundingSphere(); m.castShadow = true; g.add(m); if (geo === crown) simplerFar(m, distant, 130); }

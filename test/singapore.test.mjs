@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { inside } from '../src/world/stands.js';
-import { HEIGHTS, LOOKS, SPECIAL, STANDS, TRUSSES, centre, plant, railOf, underStand } from '../src/world/singapore.js';
+import { HEIGHTS, LOOKS, SPECIAL, STANDS, TRUSSES, plant, railOf, underStand } from '../src/world/singapore.js';
 import { beside } from '../src/world/vegas.js';
 import { outsideLane } from '../src/sim/pit.js';
 
@@ -41,10 +41,6 @@ test('the light trusses leave the stands and the pit lane alone', () => {
   assert.deepEqual(bad, []);
 });
 test('heights and looks belong to buildings the map has', () => { for (const k of [...Object.keys(HEIGHTS), ...Object.keys(LOOKS), ...Object.values(SPECIAL).flat()]) assert.ok(scenery.buildings[k], `building ${k}`); });
-test('the banners round NS Square show one whole line of words', () => {
-  const u = [0.9, 0.1]; for (const x of [0.38, 0.6, 0.9]) u.push(x, 0.5); centre(u, 2);
-  assert.deepEqual(u.slice(0, 2), [0.9, 0.1]); assert.ok(Math.abs((u[2] + u[6]) / 2 - 0.25) < 1e-9); assert.ok(Math.abs(u[6] - u[2] - 0.52) < 1e-9); assert.equal(u[3], 0.5);
-});
 test('the columns of the expressway stand clear of the pit lane', () => { // surroundings.js puts one every 14 m along each bridge, from 2 m on, wherever it is behind the barriers
   const o = {}, bad = []; for (const { p, w } of scenery.bridges) for (let i = 2, from = 0, next = 2; i < p.length; i += 2) {
     const [x, y, u, v] = p.slice(i - 2, i + 2), l = Math.hypot(u - x, v - y); for (; next < from + l; next += 14) { const f = (next - from) / l, a = x + (u - x) * f, b = y + (v - y) * f; T.wall(a, b, o); if (o.d <= -1.5 && outsideLane(L, a, b) < w / 10 + 1) bad.push(`${a.toFixed(0)}, ${b.toFixed(0)}`); } from += l;

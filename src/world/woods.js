@@ -5,6 +5,7 @@ import { jungle } from './jungle.js';
 import { loadTexture, flooded, patch, rng, sunThrough } from './util.js';
 
 const SHAPE = [0.5, 0.5, 0.66, 0.66, 1, 1, 1, 1]; // how wide each picture in ardennes.webp is for its height: two old firs, two young ones, two beeches, two broad crowns
+const FOOT = { ardennes: [0, 0, 0, 0, 0.146, 0, 0, 0], trees: [0, 0, 0, 0, 0.189, -0.203, 0, 0] }; // how far from the middle of its picture a leaning tree has its foot, as a share of the width: it turns on that, or the trunk swings metres aside as a car passes
 const KINDS = 8, NEAR = 70; // metres from the road within which a tree gets a real trunk and branches (oaks.js)
 
 export function woods(C, bin, flood) {
@@ -18,10 +19,10 @@ export function woods(C, bin, flood) {
   }
   const mat = flooded(new THREE.MeshStandardMaterial({ map: own?.map || loadTexture(`${import.meta.env.BASE_URL}tex/${PLACE.forest || 'trees'}.webp`, { srgb: true, wrap: false }), color: new THREE.Color(...(PLACE.woodTint || [1, 1, 1])), alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.9 }), flood, 0.05), r = rng(31), M = new THREE.Matrix4(), tint = new THREE.Color();
   const face = {
-    vertHead: 'attribute float aKind; varying vec2 vLeaf; varying vec3 vRight, vToward;',
+    uniforms: { uFoot: { value: own ? new Array(KINDS).fill(0) : FOOT[PLACE.forest || 'trees'] } }, vertHead: 'attribute float aKind; uniform float uFoot[8]; varying vec2 vLeaf; varying vec3 vRight, vToward;',
     vert: {
       uv_vertex: `@\nvMapUv = vec2((uv.x + aKind) / ${KINDS}.0, uv.y); vLeaf = uv;`,
-      begin_vertex: `vec3 stand = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; vec2 to = normalize(cameraPosition.xz - stand.xz + 1e-4); vec3 transformed = vec3(to.y * position.x, position.y, -to.x * position.x);
+      begin_vertex: `vec3 stand = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; vec2 to = normalize(cameraPosition.xz - stand.xz + 1e-4); float wide = position.x - uFoot[int(aKind + 0.5)]; vec3 transformed = vec3(to.y * wide, position.y, -to.x * wide);
         vRight = (viewMatrix * vec4(to.y, 0.0, -to.x, 0.0)).xyz * sign(instanceMatrix[0][0]); vToward = (viewMatrix * vec4(to.x, 0.0, to.y, 0.0)).xyz;`,
     },
   };
