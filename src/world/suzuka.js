@@ -2,7 +2,10 @@
 // Plans, colours, rows and roofs are read off the satellite picture and the map. No heights are published there: storeys, roof heights and the wheel (about 50 m across,
 // from its slanted outline in the picture) are judged by eye, and so are the number of its cabins, how full each stand is, the cloths on the rails and the colours of the park's small houses.
 import * as THREE from 'three';
-import { NOISE, flooded, patch, pitBuilding } from './util.js';
+import { NOISE, flooded, geometry, patch, pitBuilding, smooth, toWall } from './util.js';
+import { outsideLane } from '../sim/pit.js';
+import { outlines } from './barriers.js';
+import { wettable } from './wet.js';
 import { Kit, SCALE, along, frame } from './build.js';
 import { seatLine } from './seating.js';
 import { makeLake } from './lake.js';
@@ -42,7 +45,87 @@ export const WHEEL = { x: 558, y: 255, r: 25, hub: 28.5, cabins: 32, ux: -0.6, u
 
 /** Mown grass on the banks the stands are cut into; the ground itself has no such banks in the height data. */
 const turf = (flood) => flooded(patch(new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide }), 'suzukaTurf', { vertHead: 'varying vec3 vT;', vert: { begin_vertex: '@\nvT = position;' }, fragHead: `varying vec3 vT; ${NOISE}`,
-  frag: { color_fragment: '@\n{ vec2 q = vT.xz; float n = 0.5 * nNoise(q * 0.9) + 0.3 * nNoise(q * 4.1) + 0.2 * nNoise(vec2(q.x + q.y, vT.y) * 11.0); diffuseColor.rgb = mix(vec3(0.050, 0.086, 0.024), vec3(0.135, 0.118, 0.050), smoothstep(0.38, 0.75, n)) * (0.72 + 0.5 * nNoise(q * 0.13)); }' } }), flood, 0.08);
+  frag: { color_fragment: '@\n{ vec2 q = vT.xz; float n = 0.5 * nNoise(q * 0.9) + 0.3 * nNoise(q * 4.1) + 0.2 * nNoise(vec2(q.x + q.y, vT.y) * 11.0); diffuseColor.rgb = mix(vec3(0.072, 0.074, 0.022), vec3(0.150, 0.118, 0.046), smoothstep(0.3, 0.68, n)) * (0.66 + 0.6 * nNoise(q * 0.13)); }' } }), flood, 0.08);
+
+/** The kerbs as they are painted here, over the plain ones of circuit.js. Where cars run wide: a white edge, a thin blue line, a row of short red and white stripes, a row of green with white wedges, a white line and a broad green band. On the inside of a corner only a strip of green behind the kerb.
+ * Every row ends so many metres from the road, as read off pictures against the width the kerbs have in the data. */
+const ROWS = { white: 0.27, blue: 0.36, red: 0.94, green: 1.72, line: 1.83 }, WIDE = 1.45, STRIPE = 0.3, REACH = 3.4; // WIDE: kerbs at least this wide are the ones cars run out over. REACH: as far from the road as the paint goes; the tall grass begins behind it
+export function kerbRuns(T) {
+  const runs = []; for (const side of [1, -1]) { const k = side > 0 ? T.kerbL : T.kerbR; let a = -1; for (let i = 0; i <= T.n; i++) { const on = i < T.n && k[i] > 0.5; if (on && a < 0) a = i; if (on || a < 0) continue; const w = Math.max(...k.slice(a, i)); if (i - a > 4) runs.push({ side, from: a, to: i - 1, w, out: w > WIDE }); a = -1; } } return runs;
+}
+function kerbs(C, flood) {
+  const T = C.track, pos = [], row = [], idx = []; for (const { side, from, to, w, out } of kerbRuns(T)) {
+    const more = out ? 5 : 3, edge = side > 0 ? T.wl : T.wr, n = to - from + 2 * more, steps = out ? [0, ROWS.white, w * 0.5, w, w + 0.1, w + 0.42, w + 0.9, w + 1.35] : [w - 0.04, w + 0.1, w + 0.42, w + 0.75], cols = steps.length + 1; let last = false; // the green runs on a little past both ends of the kerb and tapers off there
+    for (let q = 0; q <= n; q++) {
+      const i = (from - more + q + T.n) % T.n, a = edge[i], end = Math.min(q, n - q), room = toWall(T, i, side, true) - a - 0.5, full = out ? REACH : w + 1.05 + 0.12 * Math.sin(i * 0.9) + 0.09 * Math.sin(i * 2.3), far = Math.max(w + 0.06, Math.min(room, w + (full - w) * smooth(0, out ? 7 : 9, end))), on = q >= more && q <= n - more, b = pos.length / 3; let clear = room > w && (on || !out);
+      const top = (d) => (!on ? 0.012 : d < w * 0.25 ? 0.002 + 0.102 * (d / w) : 0.0275 + 0.0275 * Math.min(1, (d / w - 0.25) / 0.75)); // the kerb of circuit.js, which this lies on
+      for (const s of [...steps, far]) { const d = Math.min(s, far), x = T.x[i] - T.ty[i] * side * (a + d), y = T.y[i] + T.tx[i] * side * (a + d), land = C.groundZ(x, y) + 0.03, own = T.heightAt(i, side * (a + d)) + top(d) + 0.007, f = smooth(w, w + 0.55, d); if (outsideLane(C.lane, x, y) < 0.4) clear = false; pos.push(x, d <= w ? own : Math.max(land, own * (1 - f) + land * f), -y); row.push(d, i * T.step, out ? w : -w, far - d); }
+      if (clear && last) for (let c = 0; c + 1 < cols; c++) { const p = b - cols + c, e = b + c; idx.push(...(side > 0 ? [p, p + 1, e, p + 1, e + 1, e] : [p, e, p + 1, p + 1, e, e + 1])); } last = clear;
+    }
+  }
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.66, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -8, side: THREE.DoubleSide }), at = (v) => v.toFixed(2); patch(mat, 'suzukaKerbs', { vertHead: 'attribute vec4 aRow; varying vec4 vRow; varying vec2 vG;', vert: { begin_vertex: '@\nvRow = aRow; vG = position.xz;' }, fragHead: `varying vec4 vRow; varying vec2 vG; ${NOISE}`,
+    frag: { color_fragment: `@
+      { float d = vRow.x, s = vRow.y, aa = fwidth(d) + 0.004, as = fwidth(s) / ${at(2 * STRIPE)}, ph = fract(s / ${at(2 * STRIPE)}), blur = clamp(as * 1.3 - 0.25, 0.0, 1.0);
+        vec3 white = vec3(0.80, 0.79, 0.765), red = vec3(0.60, 0.030, 0.055), green = vec3(0.022, 0.30, 0.135), c = green;
+        if (vRow.z > 0.0) {
+          float mid_ = abs(ph - 0.5), stripe = mix(smoothstep(0.25 - as, 0.25 + as, mid_), 0.5, blur), u = clamp((d - ${at(ROWS.red)}) / ${at(ROWS.green - ROWS.red)}, 0.0, 1.0), wedge = mix(smoothstep(0.27 * u + as, 0.27 * u - as, mid_), 0.54 * u, blur); // a wedge starts as a point at a white stripe and widens to the line
+          c = mix(white, vec3(0.055, 0.30, 0.56), smoothstep(${at(ROWS.white)} - aa, ${at(ROWS.white)} + aa, d)); c = mix(c, mix(white, red, stripe), smoothstep(${at(ROWS.blue)} - aa, ${at(ROWS.blue)} + aa, d)); c = mix(c, mix(green, white, wedge), smoothstep(${at(ROWS.red)} - aa, ${at(ROWS.red)} + aa, d)); c = mix(c, white, smoothstep(${at(ROWS.green)} - aa, ${at(ROWS.green)} + aa, d)); c = mix(c, green, smoothstep(${at(ROWS.line)} - aa, ${at(ROWS.line)} + aa, d));
+        }
+        float broad = nNoise(vG * 0.35), mid = nNoise(vG * 1.9), fine = mix(0.5, nNoise(vG * 31.0), 1.0 - smoothstep(0.02, 0.2, aa)), skid = smoothstep(0.62, 0.9, nNoise(vec2(s * 0.09, d * 3.1))) * smoothstep(2.4, 0.6, d);
+        c *= (0.80 + 0.16 * broad + 0.12 * mid) * (0.90 + 0.2 * fine); c = mix(c, vec3(0.045), 0.42 * skid); c = mix(c, vec3(0.20, 0.17, 0.12), smoothstep(0.75, 0.0, vRow.w) * smoothstep(0.3, 0.75, mid) * 0.75); diffuseColor.rgb = c; }`, // rubber where tyres cross it, dust from the gravel at its outer edge
+      lights_physical_fragment: '@\nmaterial.specularF90 *= mix(0.3, 1.0, uWet);' } });
+  wettable(mat, 'edge'); flooded(mat, flood, 0.35); const m = new THREE.Mesh(geometry(pos, idx, { aRow: [row, 4] }), mat); m.name = 'kerbs'; m.receiveShadow = true; m.renderOrder = 1; return m;
+}
+
+/** Where the barrier is wrapped in sheets of red, white and green, as [from, to, side], in metres along the lap. Spoon, the S curves, Dunlop and the chicane are seen on pictures from the cars; the outside of the hairpin is a guess. */
+export const WRAPPED = [[1395, 1478, 1], [1885, 2085, -1], [2868, 2970, -1], [4105, 4215, 1], [5396, 5421, 1]];
+const BLOCK = 1.7; // m of each colour
+/** The barrier's own line along these stretches only: working out all of it a second time would take too long. */
+export function wrappedLines(C) {
+  const T = C.track, all = []; for (const [from, to, side] of WRAPPED) {
+    const spots = []; for (let s = from; s <= to; s += 12) { const p = T.posAt(s); spots.push([p.x, p.y]); }
+    const near = (x, y) => spots.some(([a, b]) => (a - x) ** 2 + (b - y) ** 2 < 75 * 75), bits = C.json.walls.flatMap((w) => { const out = []; let run = []; for (let k = 0; k <= w.length; k += 2) if (k < w.length && near(w[k], w[k + 1])) run.push(w[k], w[k + 1]); else { if (run.length > 12) out.push(run); run = []; } return out; });
+    for (const P of outlines({ ...C, json: { ...C.json, walls: bits } })) { let run = []; P.forEach((p, k) => { const s = p.i * T.step, on = p.side === side && !p.cut && s >= from && s <= to && k > 2 && k < P.length - 3; if (on) run.push(p); if (!on || k === P.length - 1) { if (run.length > 4) all.push(run); run = []; } }); }
+  }
+  return all;
+}
+function wraps(C, flood) {
+  const pos = [], uv = [], idx = [], shape = [[-0.06, -0.12], [-0.09, 0.5], [-0.05, 1.05], [0.06, 1.1], [0.46, 1.09], [0.48, 0.6]], m = shape.length; // [away from the track, up]: over the front and the top of the barrier, a hand in front of it
+  wrappedLines(C).forEach((P, q) => { const b = pos.length / 3; P.forEach((p, k) => {
+    let up = 0; shape.forEach(([o, h], j) => { if (j) up += Math.hypot(o - shape[j - 1][0], h - shape[j - 1][1]); const out = o + (j && j < 4 ? 0.025 * Math.sin(k * 2.7 + j) : 0); pos.push(p.x + p.nx * out, p.z + h + (j > 1 ? 0.02 * Math.sin(k * 1.9) : 0), -(p.y + p.ny * out)); uv.push(p.s + q * 340, up); });
+    if (k) for (let j = 0; j + 1 < m; j++) { const a = b + (k - 1) * m + j, e = a + m; idx.push(a, e, a + 1, a + 1, e, e + 1); }
+  }); });
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.62, side: THREE.DoubleSide }); patch(mat, 'suzukaWraps', { vertHead: 'varying vec2 vW;', vert: { begin_vertex: '@\nvW = uv;' }, fragHead: `varying vec2 vW; ${NOISE}
+      vec3 sheet(float k) { float m = mod(k, 3.0), h = nHash(vec2(k, 7.0)); vec3 c = m < 0.5 ? vec3(0.74, 0.715, 0.66) : m < 1.5 ? vec3(0.50, 0.028, 0.026) : vec3(0.014, 0.125, 0.060); if (nHash(vec2(k, 3.0)) > 0.965) c = vec3(0.62, 0.16, 0.03); return c * (0.74 + 0.36 * h); }`, // one in thirty has been replaced by an orange one
+    frag: { color_fragment: `@
+      { float b = vW.x / ${BLOCK.toFixed(2)}, k = floor(b), f = b - k, aa = fwidth(b) + 0.004, near_ = 1.0 - smoothstep(0.03, 0.2, fwidth(vW.x)); vec3 c = mix(sheet(k), sheet(k + 1.0), smoothstep(1.0 - aa, 1.0, f));
+        float dirt = nNoise(vec2(vW.x * 0.9, vW.y * 2.5)), fold = nNoise(vec2(vW.x * 5.0 + vW.y, vW.y * 0.8)); c *= mix(1.0, 0.86 + 0.28 * fold, near_) * (0.86 + 0.18 * dirt); c = mix(c, vec3(0.115, 0.10, 0.075), smoothstep(0.42, 0.02, vW.y) * (0.35 + 0.5 * dirt)); c = mix(c, vec3(0.03), smoothstep(0.66, 0.86, nNoise(vec2(vW.x * 0.35, vW.y * 6.0))) * 0.35);
+        c *= 1.0 - 0.4 * near_ * smoothstep(0.02, 0.0, min(f, 1.0 - f) * ${BLOCK.toFixed(2)}); diffuseColor.rgb = c; }` } }); // folds, mud from below, black marks and the seams
+  flooded(mat, flood, 0.35); const o = new THREE.Mesh(geometry(pos, idx, { uv: [uv, 2] }), mat); o.name = 'wraps'; o.castShadow = o.receiveShadow = true; return o;
+}
+
+/** The two earth banks the road drops between on the way out of Spoon: the height data is too coarse for them. On the left the land the corner lies on, cut off steeply beside the road; on the right a wooded hill with a bare face.
+ * crest: height of its top above the sea of the data; steep: metres up for every metre away from the road; top: metres of crest; back: how it falls away behind; reach: where it has to end; ease: metres it takes to rise at either end. */
+export const BANKS_AT_SPOON = [{ from: 4052, to: 4432, side: 1, crest: 8.4, steep: 0.74, top: 9, back: 0.16, reach: 62, ease: [70, 60] }, { from: 4206, to: 4356, side: -1, crest: 5.6, steep: 1.05, top: 5, back: 0.42, reach: 33, ease: [34, 46] }];
+const FOOT = 0.9; // m from the face of the barrier to the foot of the bank
+/** How high such a bank stands above the road, o metres behind its foot, at s metres along the lap where the road is `road` high. */
+export function bankHeight(b, s, o, road) {
+  const lumps = 0.5 * Math.sin(s * 0.071 + 1) + 0.35 * Math.sin(s * 0.19 + o * 0.11) + 0.16 * Math.sin(s * 0.53 + o * 0.4), full = Math.max(0, (b.crest + lumps - road) * smooth(0, b.ease[0], s - b.from) * smooth(0, b.ease[1], b.to - s)), wide = full / b.steep, rise = o < wide ? full * (1 - (1 - o / wide) ** 1.35) : full;
+  return Math.max(0, rise - Math.max(0, o - wide - b.top) * b.back) * smooth(0, 6, b.reach - o);
+}
+function spoonBanks(C, flood) {
+  const T = C.track, pos = [], idx = [], bare = [], O = [0, 1, 2.2, 3.6, 5.2, 7, 9, 11.5, 14.5, 18, 23, 28, 33, 42, 52, 62]; for (const b of BANKS_AT_SPOON) {
+    const cols = O.filter((o) => o <= b.reach), m = cols.length, base = pos.length / 3, foot = Array.from({ length: Math.round((b.to - b.from) / 4) + 1 }, (_, k) => { const s = b.from + 4 * k, i = Math.round(s / T.step) % T.n; return { s, i, d: toWall(T, i, b.side, true) + FOOT }; });
+    foot.forEach(({ s, i, d }, k) => { const about = foot.slice(Math.max(0, k - 2), k + 3), at = Math.max(d, about.reduce((v, q) => v + q.d, 0) / about.length); // the barrier is measured on a grid of half metres: without this the foot of the bank would be a saw
+      cols.forEach((o, j) => { const u = b.side * (at + o), x = T.x[i] - T.ty[i] * u, y = T.y[i] + T.tx[i] * u, land = C.groundZ(x, y) - 0.4, h = bankHeight(b, s, o, T.z[i]); pos.push(x, h < 0.05 ? land : Math.max(land, T.z[i] + h - 0.3), -y); bare.push(b.side < 0 ? 1 : 0.25); if (k && j) { const e = base + k * m + j, a = e - m; idx.push(...(b.side > 0 ? [a - 1, a, e - 1, a, e, e - 1] : [a - 1, e - 1, a, a, e - 1, e])); } }); });
+  }
+  const mat = new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide }); patch(mat, 'spoonBanks', { vertHead: 'attribute float aBare; varying float vBare, vSteep; varying vec3 vT;', vert: { begin_vertex: '@\nvT = position; vBare = aBare; vSteep = 1.0 - abs(normal.y);' }, fragHead: `varying float vBare, vSteep; varying vec3 vT; ${NOISE}`,
+    frag: { color_fragment: `@
+      { vec2 q = vT.xz; float n = 0.5 * nNoise(q * 0.31) + 0.3 * nNoise(q * 1.3) + 0.2 * nNoise(vec2(q.x + q.y, vT.y * 1.7) * 3.7), fine = nNoise(vec2(q.x - q.y, vT.y * 2.0) * 9.0), tuft = smoothstep(0.52, 0.8, nNoise(q * 0.55 + 7.0));
+        vec3 c = mix(vec3(0.062, 0.058, 0.018), vec3(0.150, 0.112, 0.044), smoothstep(0.3, 0.66, n)); c = mix(c, vec3(0.070, 0.088, 0.018), smoothstep(0.5, 0.8, nNoise(q * 0.12 + 3.0)) * 0.7); c = mix(c, vec3(0.034, 0.031, 0.016), tuft * 0.75);
+        c = mix(c, vec3(0.098, 0.070, 0.042) * (0.6 + 0.7 * nNoise(vec2(q.x + q.y, vT.y * 3.0) * 0.8)), vBare * smoothstep(0.14, 0.34, vSteep)); diffuseColor.rgb = c * (0.66 + 0.62 * fine); }` } }); // tussocks of old grass, some green coming through, dark scrub, and bare earth where it is steep
+  flooded(mat, flood, 0.08); const o = new THREE.Mesh(geometry(pos, idx, { aBare: [bare, 1] }), mat); o.name = 'spoon'; o.receiveShadow = o.castShadow = true; return o;
+}
 
 /** A frame whose floor runs downhill with the straight: za at its start, zb at its end. */
 const tilted = (a, b, za, zb) => { const F = frame(a, b, 0); return { ...F, at: (s, o, h) => F.at(s, o, h + za + (zb - za) * (s / F.l)) }; };
@@ -197,5 +280,5 @@ export function build(C, flood, time) {
     K.box('white', F, [0, l], [0, w], [lo, h], guest ? '#ded6c6' : '#b4c3d8', 'tb'); K.box('ribbed', F, [-0.5, l + 0.5], [-0.5, w + 0.5], [h, h + 0.5], guest ? '#5f8791' : '#8d908e'); for (let q = 0; q < floors; q++) for (const o of [[-0.18, 0.02], [w - 0.02, w + 0.18]]) if (guest) for (let s = 1.2; s < l - 2; s += 3.7) K.box('glass', F, [s, s + 2.3], o, [q * 3.3 + 0.9, q * 3.3 + 2.5]); else K.box('glass', F, [0.6, l - 0.6], o, [q * 3.3 + 1, q * 3.3 + 2.5]); return true;
   };
   small(C, site, { taken: new Set(B.flatMap((b, k) => (b.k === 'pit' ? [k] : []))), special });
-  lighten(site); const chunks = site.finish(time); site.group.traverse((m) => { if (FLUSH.has(m.name)) m.castShadow = false; }); return { group: site.group, chunks, update: (night) => site.update(night) };
+  lighten(site); const chunks = site.finish(time); site.group.add(kerbs(C, flood), wraps(C, flood), spoonBanks(C, flood)); site.group.traverse((m) => { if (FLUSH.has(m.name)) m.castShadow = false; }); return { group: site.group, chunks, update: (night) => site.update(night) };
 }
