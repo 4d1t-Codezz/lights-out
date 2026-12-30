@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { inside } from '../src/world/stands.js';
-import { HOTELS, STANDS, standFront } from '../src/world/vegas.js';
+import { HOTELS, LEDS, STANDS, TRUSSES, standFront } from '../src/world/vegas.js';
 
 const T = loadTrack('las-vegas'), L = loadPit('las-vegas', T), scenery = JSON.parse(fs.readFileSync(new URL('../public/tracks/las-vegas/scenery.json', import.meta.url)));
 const rings = scenery.buildings.map((b) => { const P = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i], b.p[i + 1]]); return { name: b.name || b.k, k: b.k, P }; }).filter(({ P: [[x, y]] }) => Math.abs(x + 100) < 1100 && Math.abs(y) < 1300);
@@ -32,4 +32,9 @@ test('each hotel sign hangs on the hotel of that name', () => {
 });
 test('the pit wall stands between the road and every garage', () => { // barriers.js opens the track's barrier wherever the lane reaches more than 0.9 m past it
   const o = {}; for (let i = Math.round(L.boxes[0]) - 20; i <= L.boxes.at(-1) + 5; i++) { const d = -L.wr[i]; T.wall(L.x[i] - L.ty[i] * d, L.y[i] + L.tx[i] * d, o); assert.ok(o.d < 0.8, `the lane reaches ${o.d.toFixed(1)} m over the pit wall, ${i} m into it`); }
+});
+test('lamps hang along the whole lap, and every wall of screens faces a truss', () => { // the wall under the lamps is the dark one, so screens stand opposite
+  const on = (s, side) => TRUSSES.some(([from, to, q]) => q === side && (((s - from) % T.length) + T.length) % T.length <= to - from);
+  for (let s = 0; s < T.length; s += 5) assert.ok([0, 10].some((d) => on(s + d, 1) || on(s + d, -1)), `no lamps at ${s}`);
+  for (const [from, to, side] of LEDS) for (let s = from; s <= to; s += 5) assert.ok(on(s, -side), `screens at ${s} face no lamps`);
 });
