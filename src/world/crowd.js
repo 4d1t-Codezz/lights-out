@@ -30,7 +30,8 @@ function crowdMaterial(time) {
     frag: {
       map_fragment: `vec4 who = texture2D(uPeople, vCell), shape = texture2D(uShape, vCell); vec2 px = fwidth(vCell) * vec2(6048.0, 3072.0); float small = clamp(log2(max(px.x, px.y)), 0.0, 5.0); who.a = clamp((who.a * (1.0 + small * 0.22) - 0.4) / max(fwidth(who.a), 0.12) + 0.4, 0.0, 1.0); // keeps far-off people from thinning away
         float shirt = shape.b * (vTint.a > 1.5 ? 1.0 : step(mix(0.43, 0.40, vSit), vUp)), lum = dot(who.rgb, vec3(0.3, 0.6, 0.1)); vec3 cloth = vTint.rgb * clamp(0.35 + lum * 3.2, 0.3, 1.25); diffuseColor = vec4(mix(who.rgb, cloth, shirt * min(vTint.a, 1.0)), who.a);
-        diffuseColor.rgb *= mix(1.0, mix(0.42, 1.0, smoothstep(0.1, 0.62, vUp)), vSit); // legs and laps sit in the shade of the row in front`,
+        diffuseColor.rgb *= mix(1.0, mix(0.42, 1.0, smoothstep(0.1, 0.62, vUp)), vSit); // legs and laps sit in the shade of the row in front
+        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.78) * vec3(0.98, 0.91, 1.04); // measured on pictures of eight circuits, a stand full of people is a pinkish grey: red 1, green 0.83, blue 0.84`,
       normal_fragment_maps: 'vec3 bent = vec3(shape.xy * 2.0 - 1.0, 0.0); bent.z = sqrt(max(0.05, 1.0 - dot(bent.xy, bent.xy))); normal = normalize((viewMatrix * vec4(vRight * bent.x + vec3(0.0, bent.y, 0.0) + vFace * bent.z, 0.0)).xyz);',
     } });
   mat.userData.uniforms = uniforms; return mat;
