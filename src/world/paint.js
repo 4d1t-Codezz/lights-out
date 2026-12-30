@@ -1,6 +1,7 @@
 // Paint on the ground beyond the kerbs: coloured run-off, sponsor fields, stripes. Every circuit lists its own as `fields` in src/world/look/<id>.js, read off pictures of the real place.
 //   [from, to, side, near, far, colour, colour2, block]: along the lap from and to (metres), side 1 left or -1 right, near and far in metres from the white line; colour2: a second colour in turns with the first, block metres each
 //   { p: [x, y, x, y, ...], c: colour }: any other shape, in the circuit's own metres
+// Where two overlap, the later one covers the earlier: they are drawn in this order and leave the depth of the ground alone, so nothing flickers.
 import * as THREE from 'three';
 import { NOISE, geometry, patch } from './util.js';
 import { heightUnit } from './land.js';
@@ -22,6 +23,12 @@ export function pieces(T, list) {
   }
   return out;
 }
+/** Which cells of the ground map lie under paint: 255 there, 0 elsewhere. No grass grows through paint. */
+export function painted(T, list, { x0, y0, g, w, h }) {
+  const out = new Uint8Array(w * h); for (const { P } of pieces(T, list || [])) { const X = P.map((p) => p[0]), Y = P.map((p) => p[1]), cell = (v, o, n) => Math.max(0, Math.min(n - 1, Math.floor((v - o) / g)));
+    for (let j = cell(Math.min(...Y), y0, h); j <= cell(Math.max(...Y), y0, h); j++) for (let i = cell(Math.min(...X), x0, w); i <= cell(Math.max(...X), x0, w); i++) { const x = x0 + i * g, y = y0 + j * g; if (clip(P, [[x, y], [x + g, y], [x + g, y + g], [x, y + g]]).length > 2) out[j * w + i] = 255; } }
+  return out;
+}
 /** One flat mesh of all the painted fields, cut along the triangles of the ground so that it lies on them exactly. */
 export function paintedFields(C, asphalt) {
   const list = PLACE.fields; if (!list?.length) return null;
@@ -36,7 +43,7 @@ export function paintedFields(C, asphalt) {
         for (const [q, r, s] of THREE.ShapeUtils.triangulateShape(Q.map(([px, py]) => new THREE.Vector2(px, py)), [])) { const up = (Q[r][0] - Q[q][0]) * (Q[s][1] - Q[q][1]) - (Q[r][1] - Q[q][1]) * (Q[s][0] - Q[q][0]) > 0; idx.push(k + q, k + (up ? r : s), k + (up ? s : r)); }
       } }
   }
-  if (!idx.length) return null; const mat = patch(new THREE.MeshStandardMaterial({ map: asphalt, vertexColors: true, roughness: 0.78, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -6 }), 'fields', {
+  if (!idx.length) return null; const mat = patch(new THREE.MeshStandardMaterial({ map: asphalt, vertexColors: true, roughness: 0.78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -6 }), 'fields', {
     vertHead: 'varying vec2 vP; varying float vWhole; uniform sampler2D map;', vert: { begin_vertex: '@\nvP = position.xz; vWhole = max(dot(textureLod(map, vec2(0.5), 11.0).rgb, vec3(0.333)), 0.001);' }, fragHead: `varying vec2 vP; varying float vWhole; ${NOISE}`,
     frag: { map_fragment: 'float stone = clamp(dot(texture2D(map, vMapUv).rgb, vec3(0.333)) / vWhole, 0.4, 1.8), worn = 0.80 + 0.22 * nNoise(vP * 0.21) - 0.16 * smoothstep(0.55, 0.9, nNoise(vP * 1.3)); diffuseColor.rgb *= worn * mix(1.0, stone, 0.35);', lights_physical_fragment: '@\nmaterial.specularF90 *= mix(0.3, 1.0, uWet);' } }); // thin paint on rough asphalt: scuffed, and the stones show through
   const m = new THREE.Mesh(geometry(pos, idx, { uv: [uv, 2], color: [col, 3] }), mat); m.receiveShadow = true; m.renderOrder = 1; m.name = 'fields'; return m;
