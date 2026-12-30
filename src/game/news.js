@@ -3,6 +3,16 @@ import pkg from '../../package.json';
 export const VERSION = pkg.version;
 export const NEWS = [
   {
+    version: '0.17.0', title: 'Hands on the wheel',
+    items: [
+      ['Real hands', 'Gloved fingers close round the grips, sleeves crease and fold, and light falls across the wheel.'],
+      ['A truer view', 'The cockpit camera sees what a driver sees, with the whole wheel in the picture.'],
+      ['Damage at a glance', 'Your car from above, redrawn: wings, floor and tyres each show their own wear and hurt.'],
+      ['Clear pit lanes', 'Nothing stands in the way in or out any more, and the walls run all the way through.'],
+      ['Every circuit gone over', 'All 23 laps were checked and put right, from the pit wall at Las Vegas to the bridge at Suzuka.'],
+    ],
+  },
+  {
     version: '0.16.1', title: 'Out of the fog',
     items: [
       ['Fuller trees', 'Woods are thick and green, without white holes where the sky showed through.'],
