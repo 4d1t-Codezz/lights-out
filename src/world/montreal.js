@@ -1,6 +1,6 @@
 // Circuit Gilles-Villeneuve on its mapped spots: the 2019 pit building under its timber roof, the paddock on the quay of the rowing basin, the aluminium race stands, the casino, the Biosphere and the bridges over the St Lawrence.
 // Real: outlines are the map's; what the map misses (the suites opposite the pit exit, the long tent, the team houses, the bridge decks) is measured on the satellite picture, which was taken while the race was being set up. The dome is 76 m across and 62 m high (map), the pit building has three storeys, a timber roof structure and a white covering, the Jacques Cartier Bridge has a main span of 334 m.
-// Guessed: heights of storeys and of the casino, seat colours, rows, prints, how full each stand is, what the tents hold, the number of the casino's fins, the exact stacking of Habitat 67 and the shape of the bridge's steelwork. "Bienvenue au Québec" on the wall at the last chicane is how it was for many years, not how it is painted today.
+// Guessed: heights of storeys and of the casino, seat colours, rows, prints, how full each stand is, what the tents hold, the number of the casino's fins, the exact stacking of Habitat 67 and the shape of the bridge's steelwork. The prints on the walls follow the onboard pictures of 2026.
 import * as THREE from 'three';
 import { GRAIN, NOISE, flooded, geometry, loadTexture, noiseMap, patch, pitBuilding, sunThrough, toWall } from './util.js';
 import { outlines } from './barriers.js';
