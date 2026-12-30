@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { SURFACE } from '../src/sim/params.js';
+import { levelGarages } from '../src/world/data.js';
+import { gradeVerges, levelLane, nearLand } from '../src/world/land.js';
 
 const TRUNK = 0.16, WIDEST = 1.45; // the picture of kind 5 has its trunk this share of its width off the middle; the widest a tree is drawn for its height (woods.js)
 
@@ -27,4 +29,9 @@ test('mexico: the run-off in the stadium and outside Turn 8 is asphalt, as on th
   const T = loadTrack('mexico'), o = {}, q = {}; for (const [from, to, side] of [[3790, 3930, 1], [3850, 3930, -1], [2860, 2920, -1]]) for (let s = from; s <= to; s += 3) for (let d = (side > 0 ? T.wl : T.wr)[T.posAt(s).i] + 1; ; d += 1) {
     const { x, y } = T.posAt(s, side * d); T.wall(x, y, o); if (o.d < 0.7) break; T.locate(x, y, T.nearest(x, y), q); if (q.s < from - 20 || q.s > to + 20) break; assert.notEqual(T.surfaceAt(x, y, q.d, q), SURFACE.grass, `grass at ${s} m, ${side * d.toFixed(0)} m from the centre`);
   }
+});
+for (const [id, from, to, most] of [['monaco', 165, 285, 0.05]]) test(`${id}: the ground stays under the pit lane from ${from} to ${to} m along it`, () => {
+  const read = (f) => fs.readFileSync(new URL(`../public/tracks/${id}/${f}`, import.meta.url)), json = JSON.parse(read('track.json')), b = read('terrain.bin'), heights = new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), T = loadTrack(id), L = loadPit(id, T), groundZ = nearLand(json, heights, null), C = { lane: L, json, track: T, scenery: JSON.parse(read('scenery.json')), groundZ, heights };
+  gradeVerges(T, json.terrain, heights); levelLane(C, json.terrain); levelGarages(C, json.terrain);
+  for (let i = from; i <= to; i++) for (let d = -L.wr[i]; d <= L.wl[i]; d += 0.25) { const over = groundZ(L.x[i] - L.ty[i] * d, L.y[i] + L.tx[i] * d) - L.z[i]; assert.ok(over <= most, `the ground stands ${over.toFixed(2)} m above the lane at ${i} m along it, ${d.toFixed(1)} m from its middle`); }
 });
