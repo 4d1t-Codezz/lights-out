@@ -66,7 +66,7 @@ export const CROSSINGS = [862, 1012, 1306, 1952, 2476, 3022, 3546, 3902, 4306, 4
 export function streetPaint(T) {
   const rand = rng(613), out = [], edge = (s, side) => (side > 0 ? T.wl : T.wr)[Math.round(s / T.step) % T.n], near = (s) => CROSSINGS.some((c) => Math.abs(c - s) < 9);
   for (const [from, to, n] of LANES) for (let k = 1; k < n; k++) for (let s = from + 5 * rand(); s + 3 < to; s += 9.5) { if (near(s + 1.5) || rand() < 0.1) continue; const d = edge(s, 1) - ((edge(s, 1) + edge(s, -1)) * k) / n; out.push([s, s + 2.6 + 0.6 * rand(), d + 0.06, d - 0.06, 0.24 + 0.26 * rand(), 0.2 + 0.25 * rand()]); }
-  for (const c of CROSSINGS) for (let d = edge(c, 1) - 0.7; d - 0.55 > 0.6 - edge(c, -1); d -= 1.12) out.push([c - 2, c + 2, d, d - 0.55, 0.15 + 0.05 * rand(), 0.3 + 0.2 * rand()]);
+  for (const c of CROSSINGS) for (let d = edge(c, 1) - 0.7; d - 0.55 > 0.6 - edge(c, -1); d -= 1.12) out.push([c - 2, c + 2, d, d - 0.55, 0.125 + 0.05 * rand(), 0.34 + 0.2 * rand()]);
   for (let s = 6; s < 262; s += 2) out.push([s, s + 2, 0.31, 0.2, 0.17, 0.12]); for (const [from, to] of [[724, 1290], [5130, 5690]]) for (let s = from; s < to; s += 2) if (!near(s)) out.push([s, s + 2, 1.08 - edge(s, -1), 0.96 - edge(s, -1), 0.2, 0.42]); // the seam of the start straight, and an older edge line half worn away
   return out;
 }
@@ -95,22 +95,22 @@ export const OVERHEAD = [[486, 6], [1008, 3], [2440, 6], [3066, 3]];
 function overhead(C, site) {
   const T = C.track; for (const [s, row] of OVERHEAD) {
     const a = beside(T, s, 1, 0.95), b = beside(T, s, -1, 0.95), z = T.posAt(s).z, F = frame(a, b, z), K = site.kitAt(...a), l = F.l; for (const e of [0, l]) for (const o of [-0.35, 0.35]) K.pipe('paint', F.at(e, o, -1.2), F.at(e, o, 7.9), 0.09, 6, '#3c4043');
-    K.box('paint', F, [0, l], [-0.42, 0.42], [6.35, 7.95], '#26292c'); for (const o of [-1, 1]) banner(site.cloths, (u, e, h) => F.at(u, o * (0.47 + 0.25 * e), h), 0.4, l - 0.4, 6.42, 7.92, row, o > 0); }
+    K.box('paint', F, [0, l], [-0.42, 0.42], [6.35, 7.95], '#26292c'); for (const o of [-1, 1]) banner(site.cloths, (u, e, h) => F.at(u, o * (0.47 + 0.25 * e), h), 0.4, l - 0.4, 6.42, 7.92, row, o < 0); }
 }
 /** By the Old City the low wall in front of the castle is wrapped in a print of its own stones, a shade redder: metres along the lap, on the left. */
 const WRAPPED = [2745, 2882], FOOT = [0.62, 0.15];
-/** The faces of the barriers up close: that print, and the two slots for a forklift at the foot of every four-metre block, black on every picture. */
-function wallFaces(C, site, flood) {
+/** The faces of the barriers up close: that print, and the two slots for a forklift at the foot of every four-metre block, black on every picture whatever the light, so they take none. */
+function wallFaces(C, site) {
   const pos = [], nor = [], idx = [], bit = new THREE.Vector3(); for (const P of outlines(C)) P.forEach((q, k) => {
     const p = P[k + 1]; if (!p || q.cut || p.cut) return; const s = q.i * C.track.step, out = 0.035, at = (e, f, h) => bit.set(e.x + (f.x - e.x) * h[0] - e.nx * h[1], e.z + (f.z - e.z) * h[0] + h[2], -(e.y + (f.y - e.y) * h[0] - e.ny * h[1])).clone();
     if (q.side > 0 && s > WRAPPED[0] && s < WRAPPED[1]) { const V4 = [at(q, p, [0, out, -0.1]), at(q, p, [1, out, -0.1]), at(q, p, [1, out, 1.055]), at(q, p, [0, out, 1.055])]; site.kitAt(q.x, q.y).face('castle', V4, '#a28669'); return; }
     if (hash(k, q.side) < 0.06) return; const w = FOOT[0] / 2 / 2, m = 0.5 + 0.06 * (hash(k, 3) - 0.5), o = pos.length / 3; for (const [f, h] of [[m - w, -0.1], [m + w, -0.1], [m + w * 0.86, FOOT[1]], [m - w * 0.86, FOOT[1]]]) { const v = at(q, p, [f, 0.012, h]); pos.push(v.x, v.y, v.z); nor.push(-q.nx, 0, q.ny); } idx.push(o, o + 1, o + 2, o, o + 2, o + 3); });
-  const slots = geometry(pos, idx); slots.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); const m = new THREE.Mesh(slots, flooded(new THREE.MeshStandardMaterial({ color: 0x0d0d0e, roughness: 1, side: THREE.DoubleSide }), flood, 0.3)); m.name = 'wall slots'; return m;
+  const slots = geometry(pos, idx); slots.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); const m = new THREE.Mesh(slots, new THREE.MeshBasicMaterial({ color: 0x0b0b0c, side: THREE.DoubleSide })); m.name = 'wall slots'; return m;
 }
 
 // ---------- the town
 const CARVED = 0, FLATS = 1, BANDS = 2, OLD = 3, CURTAIN = 4, GROUND = 5;
-const HONEY = ['#cdb68a', '#d9cdb2', '#c2ad86', '#dfd8c6', '#c9bba0', '#b9a88a', '#d6c398', '#cfc6b4', '#bfa77c', '#e2dccb', '#c4b698'], TILED = ['#d0bd97', '#c8b48d', '#d8c9a8', '#cbbca0', '#d9cdb4'], DUST = ['#bba47c', '#c4ae88', '#b29a74', '#c9b591', '#bfa988', '#a8926e'], WOODS = ['#4b3524', '#5b4632', '#33463f', '#3d3a34', '#6a5138'];
+const HONEY = ['#b6a583', '#beb49e', '#ae9e81', '#c4bcad', '#b1a58f', '#a4967d', '#bcab88', '#b5ac9d', '#aa9675', '#c6c0b1', '#ada089'], TILED = ['#d0bd97', '#c8b48d', '#d8c9a8', '#cbbca0', '#d9cdb4'], DUST = ['#bba47c', '#c4ae88', '#b29a74', '#c9b591', '#bfa988', '#a8926e'], WOODS = ['#4b3524', '#5b4632', '#33463f', '#3d3a34', '#6a5138'];
 
 /** The choices a front makes from its seed, the same here and in the shader: kind of window (0 plain, 1 round, 2 a pair of round lights, 3 wide under a gable), bays between two pillars, and how an office front is divided (0 ribbons, 1 piers, 2 panels). */
 const part = (seed, k, n) => Math.floor((((seed % 97) * k) % 1) * n), windows = (seed) => part(seed, 0.37, 4), rhythm = (seed) => 1 + part(seed, 0.61, 3), division = (seed) => part(seed, 0.43, 3);
@@ -323,7 +323,7 @@ export function build(C, flood, time) {
   Object.assign(M, { pale: glowing({ roughness: 0.9 }), hull: glowing({ roughness: 0.3 }), castle: glowing({ color: new THREE.Color(1.79, 2.18, 2.98), map: tex('limestone', true), normalMap: tex('limestone_n'), roughness: 0.95 }) }); for (const k of ['pale', 'hull', 'castle']) flooded(M[k], flood, 0.3);
   M.stone.color.setRGB(1.79, 2.18, 2.98); // the photographed stone is dark; the town's is pale and warm
   const rails = STANDS.map((st) => ({ st, f: railOf(st, T, S) })), front = town(C, site, drawn); S.trees = [...S.trees, ...avenueTrees(C)]; const green = clearTrees(C, S.buildings.filter((b) => b.own || b.filled).map((b) => ringOf(b.p)));
-  S.trees = []; g.add(greenery(C, flood, green)); pits(C, site, names); g.add(street(C, flood)); overhead(C, site); g.add(wallFaces(C, site, flood)); government(C, site); cityWall(C, site); maiden(C, site); domes(C, site); seaside(C, site); const fire = flames(C, site, flood, time);
+  S.trees = []; g.add(greenery(C, flood, green)); pits(C, site, names); g.add(street(C, flood)); overhead(C, site); g.add(wallFaces(C, site)); government(C, site); cityWall(C, site); maiden(C, site); domes(C, site); seaside(C, site); const fire = flames(C, site, flood, time);
   for (const { st, f } of rails) bleachers(C, site.kitAt(f[0], f[1]), { front: f, depth: st.depth }, st.style, site.blocks, site.cloths, site.flags);
   const chunks = site.finish(time); g.add(names.mesh());
   return { group: g, chunks, draws: (b) => drawn.get(b), update(night) { site.update(night); front.emissiveIntensity = 0.9 * night; fire.emissiveIntensity = 0.12 * night; M.pale.emissiveIntensity = 0.16 * night; M.castle.emissiveIntensity = 0.03 * night; M.hull.emissiveIntensity = 0.12 * night; names.mat.color.setScalar(0.8 + 0.6 * night); } };
