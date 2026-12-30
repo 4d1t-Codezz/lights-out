@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
-import { BLADES, PROW, SCREENS, STANDS, TENTS, TRACED, moved } from '../src/world/silverstone.js';
+import { BLADES, PEAKS, PROW, SCREENS, STANDS, TEETH, TENTS, TRACED, moved, sawteeth } from '../src/world/silverstone.js';
+import look from '../src/world/look/silverstone.js';
 import { inside } from '../src/world/stands.js';
 
 const read = (f) => fs.readFileSync(new URL(`../public/tracks/silverstone/${f}`, import.meta.url)), T = loadTrack('silverstone'), L = loadPit('silverstone', T), scenery = JSON.parse(read('scenery.json')), bin = read('woods.bin'), woods = new Int16Array(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length));
@@ -31,4 +32,17 @@ test('the prow of the Wing leaves the road into the pits free, and its blades ar
 });
 test('no tree grows through a stand or a building', () => {
   const solid = [...stands.map((s) => s.P), ...scenery.buildings.filter((b) => b.name !== 'Aston Martin Formula One Team' && Math.hypot(b.p[0], b.p[1]) < 1200).map(pairs)]; for (let k = 0; k < woods.length; k += 3) if (Math.abs(woods[k]) < 1000 && Math.abs(woods[k + 1]) < 1200) for (const P of solid) if (inside(P, woods[k], woods[k + 1])) assert.fail(`a tree at ${woods[k]}, ${woods[k + 1]}`);
+});
+test('white teeth stand behind the white blocks of the kerb on the start straight, off the road and in front of the wall', () => {
+  const b = look.paint.block, Q = sawteeth(T, b), o = {}, [[from, to]] = TEETH; assert.ok(Q.length > 30, `${Q.length} teeth`);
+  for (const P of Q) for (const [s, u] of P) {
+    assert.ok(s >= from - 0.01 || s <= to + 0.01, `a tooth at ${s.toFixed(1)} m is not on the start straight`); assert.ok((s / b) % 2 > 0.999 || (s / b) % 2 < 0.001, `the tooth at ${s.toFixed(1)} m stands behind a dark block`);
+    const i = Math.round(s / T.step) % T.n, p = T.posAt(s, T.wl[i] + u); assert.ok(u > T.kerbL[i], 'behind the kerb'); T.wall(p.x, p.y, o); assert.ok(o.d > 0.3, `the tooth at ${s.toFixed(1)} m runs into the wall`);
+  }
+});
+test('the tents with blue peaks stand outside the barriers and in no stand', () => {
+  const o = {}, { from, to, n, r } = PEAKS; for (let k = 0; k < n; k++) { const x = from[0] + ((to[0] - from[0]) * k) / (n - 1), y = from[1] + ((to[1] - from[1]) * k) / (n - 1); T.wall(x, y, o); assert.ok(o.d < -r, `peak ${k}`); for (const { name, P } of stands) for (let q = 0; q < 8; q++) assert.ok(!inside(P, x + r * Math.cos(q * 0.785), y + r * Math.sin(q * 0.785)), `peak ${k} in ${name}`); }
+});
+test('every painted wall names a board that exists, and the walls of the start straight are one colour on both sides', () => {
+  for (const [, , , k] of look.walls) assert.ok(k === -1 || look.boards[k], `board ${k}`); assert.ok(look.boards.length <= 10); const [from, to, side, k] = look.walls[0]; assert.ok(from > T.length - 200 && to > 200 && side === 0); assert.equal(look.boards[k][2], 'QATAR AIRWAYS');
 });

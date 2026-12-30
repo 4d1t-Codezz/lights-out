@@ -2,9 +2,11 @@
 // Real: places, outlines and most heights (OpenStreetMap, satellite picture), which stands have a roof (Silverstone's own list for 2026), the Wing's sawtooth roof up to 30 m, its solar panels, the podium at its pit entry end, the hotel's five floors with balconies over the track.
 // Guessed, by eye or from general knowledge: the exact slope of each blade, colours of facades, seats under the roofs, the number of rows, and where tents, big screens, small camping tents and motorhomes stand on race day; the look of the lodges, the Porsche centre and the Aston Martin factory. Abbey A and Vale are on the satellite picture but not among the map's stands.
 import * as THREE from 'three';
-import { NOISE, canvasTexture, flooded, patch, pitBuilding, sunThrough } from './util.js';
+import { NOISE, canvasTexture, flooded, geometry, patch, pitBuilding, sunThrough } from './util.js';
 import { along, frame } from './build.js';
 import { seatLine } from './seating.js';
+import { outsideLane } from '../sim/pit.js';
+import { wettable } from './wet.js';
 import { PIPE, Site, banner, facing, hash, lamps, marquee, r, rail, small } from './stands.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), WHITE = '#eceeed', CHAR = '#33383e';
@@ -226,6 +228,51 @@ function britishFlags(list, time, flood) {
   flooded(sunThrough(mat, 0.45, [1, 1, 1]), flood, 0.25); const m = new THREE.InstancedMesh(g, mat, list.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(); list.forEach((f, i) => { m.setMatrixAt(i, M.compose(f.at, q.setFromEuler(e.set(0, f.yaw, 0)), new THREE.Vector3(f.w, f.h, f.w))); m.setColorAt(i, new THREE.Color().setScalar(0.72 + 0.28 * r())); }); m.computeBoundingSphere(); m.castShadow = true; m.receiveShadow = true; return m;
 }
 
+// ---------- paint finer than the look file can say, read off pictures from the cars of 2024 and 2025
+/** Where a sky-blue line runs between the white line and the kerb, on the left: the exit of Luffield, and the start straight. [from, to] in metres along the lap. */
+export const BLUE_LINE = [[2272, 2372], [5807, 46]];
+/** Where white sawteeth stand on the green behind the white blocks of the kerb, on the left: the start straight only. */
+export const TEETH = [[5807, 46]];
+const RIM = 0.12, TOOTH = 0.95; // m from the kerb to the foot of a tooth, and from there to its tip
+const within = (s, [from, to], L) => (((s - from) % L) + L) % L <= (((to - from) % L) + L) % L;
+/** Every tooth as three points [metres along the lap, metres outside the white line]: two to a white block, the slope towards the coming cars and the tip at its far end. block: length of a kerb's block, which the kerb counts from the start line, dark first. */
+export function sawteeth(T, block) {
+  const out = []; for (let a = block; a + block < T.length; a += 2 * block) for (const k of [0, 1]) {
+    const s0 = a + (k * block) / 2, s1 = s0 + block / 2, kerb = (s) => T.kerbL[Math.round(s / T.step) % T.n]; if (!TEETH.some((r) => within(s0, r, T.length) && within(s1, r, T.length)) || kerb(s0) < 0.5 || kerb(s1) < 0.5) continue;
+    const foot = Math.max(kerb(s0), kerb(s1)) + RIM; out.push([[s0, foot], [s1, foot], [s1, foot + TOOTH]]);
+  }
+  return out;
+}
+function finePaint(C, flood) {
+  const T = C.track, pos = [], col = [], idx = [], white = new THREE.Color('#dcdcd7'), blue = new THREE.Color('#5fa3dc');
+  const put = (p, z, c) => { pos.push(p.x, z, -p.y); col.push(c.r, c.g, c.b); return pos.length / 3 - 1; }, clear = (p) => outsideLane(C.lane, p.x, p.y) > 0.1;
+  for (const side of [1, -1]) { // a line as broad as on the pictures runs along the inner foot of every kerb, which rises from the white line in two steps (circuit.js)
+    const w = side > 0 ? T.wl : T.wr, k = side > 0 ? T.kerbL : T.kerbR, up = (i, u) => (u < k[i] / 4 ? 0.002 + (0.0255 * u) / (k[i] / 4) : 0.0275 + (0.0275 * (u - k[i] / 4)) / (k[i] * 0.75)) + 0.004, at = (i, u) => ({ ...T.posAt(i * T.step, side * (w[i] + u)), u });
+    for (let i = 0; i < T.n; i++) { const j = (i + 1) % T.n; if (k[i] < 0.5 || k[j] < 0.5 || !clear(at(i, 0.3)) || !clear(at(j, 0.3))) continue;
+      const lined = side > 0 && BLUE_LINE.some((r) => within(i * T.step, r, T.length)); for (const [a, b, c] of [[0, 0.2, white], ...(lined ? [[0.2, 0.38, blue]] : [])]) { const [p, q, r, o] = [[i, a], [i, b], [j, a], [j, b]].map(([n, u]) => { const v = at(n, u); return put(v, v.z + up(n, u), c); }); idx.push(...(side > 0 ? [p, r, q, q, r, o] : [p, q, r, q, o, r])); } }
+  }
+  for (const tooth of sawteeth(T, C.scenery.paint.block)) { const P = tooth.map(([s, u]) => { const i = Math.round(s / T.step) % T.n; return T.posAt(s, T.wl[i] + u); }); if (!P.every(clear)) continue; const [a, b, c] = P.map((p) => put(p, Math.max(p.z, C.groundZ(p.x, p.y)) + 0.014, white)); idx.push(a, b, c); }
+  const m = new THREE.Mesh(geometry(pos, idx, { color: [col, 3] }), wettable(flooded(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }), flood, 0.35), 'edge')); m.receiveShadow = true; m.renderOrder = 1; m.name = 'fine paint'; return m;
+}
+
+/** A row of tall tents with blue peaks, seen over the stands from Stowe in 2025: middles of the first and the last, on the sandy ground behind Vale. That they stood there is a guess from the direction they are seen in. */
+export const PEAKS = { from: [-657, -855], to: [-595, -925], n: 9, r: 4.3, high: 13.5 };
+function bluePeaks(C, site) {
+  const { from, to, n, r: R, high } = PEAKS, K = site.town; for (let k = 0; k < n; k++) {
+    const f = k / (n - 1), x = from[0] + (to[0] - from[0]) * f, y = from[1] + (to[1] - from[1]) * f, z = C.groundZ(x, y), H = high * (0.93 + 0.1 * r()), ring = [[R, 0], [R, 3], [R * 0.52, 5.2], [R * 0.2, H * 0.68], [0.05, H]], turn = r();
+    for (let q = 0; q < 8; q++) { const [a, b] = [q, q + 1].map((e) => turn + (e * Math.PI) / 4), p = (u, e) => V(x + ring[u][0] * Math.cos(e), z + ring[u][1] - (u ? 0 : 0.6), -(y + ring[u][0] * Math.sin(e))); for (let u = 0; u < 4; u++) K.face('membrane', [p(u, a), p(u, b), p(u + 1, b), p(u + 1, a)], u ? (q % 4 ? '#2c56a0' : '#a9bfe0') : '#e7e8e6'); }
+  }
+}
+
+/** The stands at Stowe wear yellow and lime since 2025. */
+const LANDO = ['#d9d21c', '#d9d21c', '#c5d62a', '#b9c91f', '#e3dc3c', '#e06a12'], STOWE = [22, 26, 27];
+function yellowStowe(C, chunks) {
+  const c = new THREE.Color(), fronts = STOWE.map((k) => C.scenery.stands[k].front); for (const { group, center } of chunks) {
+    if (!fronts.some((f) => { for (let i = 0; i < f.length; i += 2) if (Math.hypot(f[i] - center.x, f[i + 1] + center.z) < 45) return true; return false; })) continue;
+    const a = group.geometry.attributes.iTint; for (let i = 0; i < a.count; i++) if (r() < 0.6) { c.set(LANDO[Math.floor(r() * LANDO.length)]); a.setXYZW(i, c.r, c.g, c.b, 0.92); } a.needsUpdate = true;
+  }
+}
+
 /** White event tents: middle, long side, short side, bearing of the long side in degrees. The first four are on the satellite picture (the long one stands on the old runway); the rest are made up, on paved ground. */
 export const TENTS = [[231.5, 281, 229, 21, 91], [-425.5, -762, 102, 12.5, 126.5], [-380.5, -21, 52, 13.5, 97.5], [-352, -73, 44, 13, -33.4], [-300, 690, 24, 14, 5], [-90, 690, 22, 12, 0], [-607, -868.5, 14, 13, -40], [-590, -844, 33, 8.5, -41], [330, 706, 20, 12, 0], [-340, -455, 26, 14, 55], [-300, -400, 26, 14, 55]];
 /** Mapped buildings with a design of their own here. 25 is the Vale stand, 320 the fence round Aston Martin's whole site, 134 and 73 to 75 car parks and gardens in the picture. */
@@ -235,10 +282,10 @@ export function build(C, flood, time) {
   const site = new Site(C, flood, PRINTS); site.jacks = []; site.M.sky = facade(flood); site.M.skin = site.M.paint; site.M.ribbed.metalness = 0.1; site.M.ribbed.color.multiplyScalar(1.3); // skin: paint on faces the sun only grazes, which would throw a pattern of shadow on themselves
  
   C.scenery.stands.forEach((st, k) => grandstand(C, site, st, STANDS[k])); for (const { front, depth, style } of TRACED) grandstand(C, site, { front, depth }, style);
-  const { z } = wing(C, site); motorhomes(C, site); hotel(C, site); bridges(C, site, z); nationalPits(C, site); ringHouse(C, site); factories(C, site); screens(C, site); campsites(C, site);
+  const { z } = wing(C, site); motorhomes(C, site); hotel(C, site); bridges(C, site, z); nationalPits(C, site); ringHouse(C, site); factories(C, site); screens(C, site); campsites(C, site); bluePeaks(C, site); site.group.add(finePaint(C, flood));
   TENTS.forEach(([x, y, l, w, deg], k) => { const a = (deg * Math.PI) / 180, u = [Math.cos(a), Math.sin(a)], c = [x - (u[0] * l) / 2 - (u[1] * w) / 2, y - (u[1] * l) / 2 + (u[0] * w) / 2]; marquee(site.town, frame(c, [c[0] + u[0] * l, c[1] + u[1] * l], C.groundZ(x, y)), l, w, -1.5, site.tents, k * 3 + 1); });
   small(C, site, { taken: TAKEN, special: (k, q) => { const e = k === 85 || (k >= 135 && k <= 202 && C.scenery.buildings[k].p[0] > 330); if (e) lodge(C, site, k, q); return e; } });
   for (const f of site.jacks) if (f.pole) site.kitAt(f.at.x, -f.at.z).pipe('steel', V(f.at.x, f.at.y - 4.6, f.at.z), V(f.at.x, f.at.y + 0.1, f.at.z), 0.05, 5);
-  const chunks = site.finish(time); site.group.traverse((o) => { if (o.name === 'skin' || o.name === 'sky') o.castShadow = false; if (o.name === 'skin') o.receiveShadow = false; }); const jacks = britishFlags(site.jacks, time, flood); site.group.add(jacks);
+  const chunks = site.finish(time); yellowStowe(C, chunks); site.group.traverse((o) => { if (o.name === 'skin' || o.name === 'sky') o.castShadow = false; if (o.name === 'skin') o.receiveShadow = false; }); const jacks = britishFlags(site.jacks, time, flood); site.group.add(jacks);
   return { group: site.group, chunks, update: (night) => { site.update(night); site.M.sky.emissiveIntensity = 0.42 * night; }, draws: (b) => (b.k === 'tower' ? null : 'all') };
 }
