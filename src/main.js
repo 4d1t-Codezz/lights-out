@@ -117,7 +117,7 @@ async function getModel(team, lod) {
 pits.loan = { take: (team) => getModel(team, true), back: (m) => freeModel(m) };
 function freeModel(m) { const p = pool.find((q) => q.model === m); if (p) { p.busy = false; m.visible = false; } }
 let model = null, myTeam = null, want = null, crewFor = null; // your car, also on show behind the menus
-async function setTeam(team) { want = team; if (team === myTeam && model) return; const m = await getModel(team, false); if (want !== team) return freeModel(m); if (model) freeModel(model); drawFirst(m); model = m; myTeam = team; m.visible = true; if (crewFor) readyCrew(); }
+async function setTeam(team) { want = team; if (team === myTeam && model) return model.userData.wear(seat().code); const m = await getModel(team, false); if (want !== team) return freeModel(m); if (model) freeModel(model); drawFirst(m); m.userData.wear(seat().code); model = m; myTeam = team; m.visible = true; if (crewFor) readyCrew(); }
 await Promise.all([setTeam(seat().team), setSky()]);
 
 // ---------- session
@@ -388,7 +388,7 @@ function frame(now) {
   if (sharpness.fast !== autoFast) { autoFast = sharpness.fast; S.quality = autoFast ? 'fast' : 'high'; if (autoFast) hud.note('Graphics on Fast for now, to keep the game smooth', 4); }
   resize();
 }
-window.LO = { SEAT, setSky, T, C, lane, cams, camera, scene, renderer, lens, sky, hud, input, draw, setOpt, begin, end, menu, sound, ghost, pits, fx, boosts, act, joinRoom, startOnline, openMenu, closeMenu, S, get car() { return car(); }, get model() { return model; }, get laps() { return laps; }, get ses() { return ses; }, get room() { return room; }, get paused() { return paused; }, get fps() { return fps; }, get globe() { return globe; }, get detail() { return sharpness.detail; } };
+window.LO = { SEAT, setSky, setTeam, T, C, lane, cams, camera, scene, renderer, lens, sky, hud, input, draw, setOpt, begin, end, menu, sound, ghost, pits, fx, boosts, act, joinRoom, startOnline, openMenu, closeMenu, S, get car() { return car(); }, get model() { return model; }, get laps() { return laps; }, get ses() { return ses; }, get room() { return room; }, get paused() { return paused; }, get fps() { return fps; }, get globe() { return globe; }, get detail() { return sharpness.detail; } };
 await step(0.9, 'Warming up'); $('hud').hidden = false; applyOpts(); await Promise.all([warm.compile(), arrived()]); warm.all(); await step(1, 'Ready'); openMenu('home');
 if (Q.get('go') || Q.has('shot')) await begin(Q.get('go') || 'practice'); else if (comeBack) joinRoom(comeBack.code, { seat: comeBack }); else if (joinCode && onlineReady()) menu.show('online'); else if (unseen() || Q.has('news')) menu.show('news'); else if (STARTS.includes(Q.get('menu'))) menu.show(Q.get('menu')); // a new circuit was chosen on that page
 draw(0.016); loading.finish(Q.has('shot')); requestAnimationFrame(frame);

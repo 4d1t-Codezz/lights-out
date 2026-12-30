@@ -3,7 +3,9 @@
 // wheel meshes are split into four wheels so they can spin and the fronts can steer.
 import * as THREE from 'three';
 import { SEAT } from './seat.js';
-import { addLimbs, loadLimbs } from './hands.js';
+import { addLimbs, loadLimbs, suitOf } from './hands.js';
+import { helmet } from './helmet.js';
+import { DRIVERS } from '../game/drivers.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -143,13 +145,10 @@ const _v = new THREE.Vector3(), V3 = THREE.Vector3;
 // puts a cut-out group on a hinge
 function hinge(g, at) { const h = new THREE.Group(); h.position.copy(at); for (const m of g.children) { m.geometry.deleteAttribute('tangent'); m.geometry.translate(-at.x, -at.y, -at.z); m.castShadow = true; } h.add(g); return h; }
 
-// The driver: helmet, visor, shoulders, and hands on the wheel.
-function driver(color) {
-  const g = new THREE.Group(), shell = new THREE.MeshPhysicalMaterial({ color, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.08 }), dark = new THREE.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 0.12, metalness: 0.5 }), suit = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.5), roughness: 0.85 }), white = new THREE.MeshStandardMaterial({ color: 0xe8e8ea, roughness: 0.4 });
-  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
-  const head = add(new THREE.SphereGeometry(0.135, 28, 20), shell, 0, 0, 0); head.scale.set(1.12, 1.06, 0.98); const chin = add(new THREE.SphereGeometry(0.1, 20, 14), shell, 0.055, -0.065, 0); chin.scale.set(1.05, 0.8, 0.98);
-  const visor = add(new THREE.SphereGeometry(0.138, 28, 14, -1.15 + Math.PI, 2.3, 1.22, 0.5), dark, 0.002, 0.004, 0); visor.scale.set(1.13, 1.06, 1); const band = add(new THREE.TorusGeometry(0.1365, 0.006, 8, 40), white, 0, 0.055, 0); band.rotation.x = Math.PI / 2; band.scale.set(1.04, 0.95, 1);
-  const sh = add(new THREE.CapsuleGeometry(0.1, 0.24, 6, 14), suit, -0.03, -0.22, 0); sh.rotation.x = Math.PI / 2; return g;
+// The driver: helmet and shoulders. The arms and the hands on the wheel come from hands.js.
+function driver(color, team, fine) {
+  const g = new THREE.Group(), { mesh, wear } = helmet(color, fine), shoulders = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.24, 6, 14), new THREE.MeshStandardMaterial({ color: suitOf(team, color).cloth, roughness: 0.85 })); shoulders.rotation.x = Math.PI / 2; shoulders.position.set(-0.03, -0.22, 0); shoulders.castShadow = true;
+  g.add(mesh, shoulders); wear(DRIVERS.find((d) => d.team === team)?.code || ''); return { man: g, wear };
 }
 
 // Spinning wheels: print smears the way the wheel turns, and only that way, so the tyre's edge and its coloured ring stay sharp. The tread is scrubbed grey rubber with fine grain, not flat black.
@@ -247,7 +246,7 @@ async function template(base, team, P, lod) {
   body.add(nose);
   const wheel = cutOut(body, [[0.5, 0.42, -0.24], [1.0, 0.78, 0.24]], (b) => { const s = find(b); return s.z < 0.36 && s.x < 0.3 && s.y < 0.32; }, /sw[_ ]|_sw|steeringwheel|lcd|clearled|indicator|kers|^black$/i);
   if (FILE_FOR_TEAM[team] === 'redbull') wheel.traverse((o) => { if (/sw_decals/.test(o.material?.name || '')) o.material = plainDial(o.material.clone(), !REPAINT[team]); });
-  const parts = {}; for (const [k, g] of Object.entries({ rear, front, wheel })) { if (!g.children.length) continue; const b = new THREE.Box3().setFromObject(g); parts[k] = hinge(g, k === 'wheel' ? b.getCenter(new V3()) : new V3(b.min.x + 0.02, b.min.y + 0.02, 0)); body.add(parts[k]); } if (parts.wheel) parts.wheel.userData.wheel = true; const seat = (parts.wheel?.position.x ?? 0.82) - 0.6; eyes.ahead = 0.07; eyes.cockpit = [seat + eyes.ahead, 0.79, 0]; eyes.down = 0.45 + Math.max(0, 0.68 - (parts.wheel?.position.y ?? 0.68)) * 6.5; // every team seats its driver in a slightly different place, always the same reach from the wheel
+  const parts = {}; for (const [k, g] of Object.entries({ rear, front, wheel })) { if (!g.children.length) continue; const b = new THREE.Box3().setFromObject(g); parts[k] = hinge(g, k === 'wheel' ? b.getCenter(new V3()) : new V3(b.min.x + 0.02, b.min.y + 0.02, 0)); body.add(parts[k]); } if (parts.wheel) parts.wheel.userData.wheel = true; const seat = (parts.wheel?.position.x ?? 0.82) - 0.6; eyes.ahead = 0.07; eyes.tcam = [seat - 0.2, 1.11, -0.07]; eyes.cockpit = [seat + eyes.ahead, 0.79, 0]; eyes.down = 0.45 + Math.max(0, 0.68 - (parts.wheel?.position.y ?? 0.68)) * 6.5; // every team seats its driver in a slightly different place, always the same reach from the wheel. The camera above the driver sits just behind the helmet, on the left of the air intake
   if (lod) { for (const o of [...body.children]) if (o.isMesh) { if (/lcd|clearled|indicator|sw_|_sw|kers|chrome|cinture|glass|cockpit_metal|mirror_right/i.test(o.material?.name || '')) body.remove(o); else o.castShadow = /paint|carbon|chas|color/i.test(o.material?.name || ''); } if (parts.wheel) body.remove(parts.wheel); }
   for (const [k, o] of Object.entries(parts)) o.name = 'part_' + k;
   // The nose can break off, so it keeps a shadow of its own. Your own wheels do too: their steering is seen from close by.
@@ -268,10 +267,10 @@ export async function loadCar(base, team, P, { lod = false, color = '#ddd' } = {
     g.add(o);
   }
   const nose = part('nose');
-  const man = driver(color); if (lod) man.traverse((o) => { o.castShadow = false; }); /* lost in the shadow of the car */ man.position.set(T.seat, 0.74, 0); body.add(man); const rain = addRearLights(body, T.box.min.x + 0.06, 0.95); g.add(body, contactShadow()); g.rotation.order = 'YZX';
+  const { man, wear } = driver(color, team, !lod); if (lod) man.traverse((o) => { o.castShadow = false; }); /* lost in the shadow of the car */ man.position.set(T.seat, 0.74, 0); body.add(man); const rain = addRearLights(body, T.box.min.x + 0.06, 0.95); g.add(body, contactShadow()); g.rotation.order = 'YZX';
   const rear = part('rear'), front = part('front'), wheel = part('wheel'); let limbs = null; if (wheel) { await loadLimbs(base); wheel.rotation.order = 'ZXY'; limbs = addLimbs(body, wheel, T.seat, color, team); }
   g.traverse((o) => { if (o.isMesh && !o.material.isMeshBasicMaterial) o.receiveShadow = true; }); // every part: a wing, wheel or driver left out glows in the sun when the car is in the shade
-  g.userData = { team, body, pivots, rain, discs, driver: man, box: T.box, wheelbase: T.wheelbase, eyes: T.eyes, parts: T.parts };
+  g.userData = { team, body, pivots, rain, discs, driver: man, wear, box: T.box, wheelbase: T.wheelbase, eyes: T.eyes, parts: T.parts };
   const small = []; if (lod) g.traverse((o) => { if (!o.isMesh || o.castShadow || o.name === 'shadow') return; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const r = o.geometry.boundingSphere.radius; if (r < 0.6) small.push([o, r]); });
   g.userData.trim = (d) => { for (const [o, r] of small) o.visible = r > d * 0.004; }; // d: how far it looks from here, in metres. A car is some 45 pieces, and the little ones are a few dots wide from here on
   const inside = []; for (const q of [wheel, man]) q?.traverse((o) => { if (o.castShadow) inside.push(o); }); body.traverse((o) => { if (o.castShadow && o.material?.name === 'suit' && !inside.includes(o)) inside.push(o); }); g.userData.seen = (on) => { for (const o of inside) o.castShadow = on; }; // gloves, suit and steering wheel: their shadows are lost in the car's own unless you sit there
