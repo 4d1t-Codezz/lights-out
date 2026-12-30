@@ -3,6 +3,14 @@ import pkg from '../../package.json';
 export const VERSION = pkg.version;
 export const NEWS = [
   {
+    version: '0.18.0', title: 'Light where it falls',
+    items: [
+      ['Lamps that light the road', 'At night every lamp lights the road, walls and cars beneath it. Monaco and Madrid have lit tunnels.'],
+      ['Tracks like on television', 'Skies, walls, kerbs and painted run-off matched to pictures from real cars, circuit by circuit.'],
+      ['The camera above the driver', 'Framed as in a broadcast, with a helmet for each of the 22 drivers and their number on top.'],
+    ],
+  },
+  {
     version: '0.17.2', title: 'No loose ends',
     items: [
       ['Walls that meet', 'By the pits, walls join the next barrier or end in tyres, and none stands in the lane.'],
