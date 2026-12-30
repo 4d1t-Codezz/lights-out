@@ -17,16 +17,16 @@ export const MAIN = {
   3: { name: 'Main stand, last corner', ahead: 2.5, rows: 13, rise: 0.4, base: 1.5, seat: '#8f3a34', other: '#8a8d8c', full: 0.88, print: 5, deep: 12, slabs: 2 },
   south: { name: 'Turns 4 to 6, roofed', line: [373, -529, 485, -449], ahead: 0, rows: 22, rise: 0.44, base: 2, seat: '#456a8c', other: '#8d9499', full: 0.93, print: 2, deep: 20.5, slabs: 1 } }; // the long white roof on the map's building 170; ticket guides describe roofed stands facing turns 4, 5 and 6
 const open = (name, blocks, more) => ({ name, base: 1.6, rise: 0.4, seat: 'bench', tint: '#b9bfc1', blocks, skirt: [0, 1], front: 'cloth', flags: 4, ...more });
-/** Stands of steel tubes on their mapped places. net: a roof of dark shade cloth over the whole stand, as the picture shows round the first corners; the others are bare aluminium benches. line: the straight part of the mapped front. */
+/** Stands of steel tubes on their mapped places, open to the sky: the dark shade cloth over some of them on the satellite picture is gone in every race picture from the cars. front 'black': plain black cloth hides the foot, as it does round the first corners. */
 export const TUBES = {
-  16: open('Turn 3 outside', [[0.5, 23, 0, 0.95], [0.5, 23, 0, 0.9]], { net: '#33403b', seat: 'bucket', tint: '#5a6b74', skirt: [3, 1], front: 'panel', flags: 5 }),
-  17: open('Turn 2 outside', [[1, 25, 0, 0.93]], { net: '#2f3b38', seat: 'bucket', tint: '#6d7478', base: 2, skirt: [2, 0], flags: 3 }),
-  18: open('Turn 1, second stand', [[0.4, 22, 0, 0.96], [0.6, 22, 0, 0.94]], { net: '#36433f', seat: 'bucket', tint: '#4f5e6a', rise: 0.42, skirt: [0, 5, 1], flags: 4 }),
-  19: open('Turn 1, first stand', [[1, 20, 0, 0.97]], { net: '#323e3b', seat: 'bucket', tint: '#7a8287', rise: 0.43, base: 1.8, front: 'panel', skirt: [1, 7], flags: 6 }),
-  20: open('Turn 3 exit', [[1, 12, 0, 0.9]], { net: '#38443f', skirt: [6, 4], tint: '#a4acb0', flags: 2 }),
-  22: open('Turn 2 inside', [[0.55, 20, 0, 0.94], [0.45, 20, 0, 0.88]], { skirt: [5, 0], flags: 6 }),
-  23: open('Turn 1 inside', [[1, 15, 0, 0.9]], { tint: '#aeb7bd', skirt: [4, 3], rise: 0.42, flags: 3 }),
-  24: open('Braking for turn 1', [[1, 30, 0, 0.92]], { tint: '#c4c7c4', base: 2.2, skirt: [2, 5], front: 'panel', flags: 7 }),
+  16: open('Turn 3 outside', [[0.5, 23, 0, 0.95], [0.5, 23, 0, 0.9]], { seat: 'bucket', tint: '#5a6b74', skirt: [3, 1], front: 'black', flags: 5 }),
+  17: open('Turn 2 outside', [[1, 25, 0, 0.93]], { seat: 'bucket', tint: '#6d7478', base: 2, skirt: [2, 0], front: 'black', flags: 3 }),
+  18: open('Turn 1, second stand', [[0.4, 22, 0, 0.96], [0.6, 22, 0, 0.94]], { seat: 'bucket', tint: '#4f5e6a', rise: 0.42, skirt: [0, 5, 1], front: 'black', flags: 4 }),
+  19: open('Turn 1, first stand', [[1, 20, 0, 0.97]], { seat: 'bucket', tint: '#7a8287', rise: 0.43, base: 1.8, front: 'black', skirt: [1, 7], flags: 6 }),
+  20: open('Turn 3 exit', [[1, 12, 0, 0.9]], { skirt: [6, 4], tint: '#a4acb0', front: 'black', flags: 2 }),
+  22: open('Turn 2 inside', [[0.55, 20, 0, 0.94], [0.45, 20, 0, 0.88]], { skirt: [5, 0], front: 'black', flags: 6 }),
+  23: open('Turn 1 inside', [[1, 15, 0, 0.9]], { tint: '#aeb7bd', skirt: [4, 3], rise: 0.42, front: 'black', flags: 3 }),
+  24: open('Braking for turn 1', [[1, 30, 0, 0.92]], { tint: '#c4c7c4', base: 2.2, skirt: [2, 5], front: 'black', flags: 7 }),
   25: open('Straight, middle', [[0.5, 9, 0, 0.8], [0.5, 9, 0, 0.9]], { tint: '#a9b4b9', skirt: [7, 1, 0], flags: 5 }),
   26: open('Straight, far end', [[0.3, 8, 0, 0.85], [0.4, 8, 0, 0.7], [0.3, 8, 0, 0.9]], { tint: '#bcb9ae', skirt: [0, 4, 5], rise: 0.38, flags: 3 }) };
 const LINE = { 16: [743, 161, 771, 236], 17: [775, 253, 782, 314], 18: [779, 330, 722, 351], 19: [702, 358.4, 650, 373.2], 20: [724, 111, 739, 153], 22: [658, 229, 688, 157], 23: [653, 283, 656.5, 241], 24: [626, 372, 592, 377.5], 25: [224, 433, 149, 440], 26: [322, 416, 228, 430] };
@@ -34,7 +34,8 @@ const DEPTH = { 24: 27, 22: 18, 16: 21.5 };
 /** The two little red stands beside the esses: not on the map, but their red seats show on the picture. */
 export const ADDED = [{ line: [-22, 145.5, -60, 158], depth: 6.5, style: open('Esses', [[1, 6, 0, 0.93]], { seat: 'bucket', tint: '#c4222b', base: 1, skirt: [1, 0], flags: 2 }) },
   { line: [45, 67, 13, 119], depth: 5.5, style: open('Esses, second', [[0.6, 5, 0, 0.9], [0.4, 5, 0, 0.8]], { seat: 'bucket', tint: '#b8242c', base: 1, skirt: [5, 3], flags: 2 }) },
-  { line: [288, -507, 347, -541], depth: 17, style: open('Turn 6 outside', [[0.5, 19, 0, 0.93], [0.5, 19, 0, 0.89]], { tint: '#8fa0ab', base: 1.8, skirt: [1, 6, 3], rise: 0.43, flags: 5 }) }]; // the last on the open steel frame that stands there on the picture
+  { line: [288, -507, 347, -541], depth: 17, style: open('Turn 6 outside', [[0.5, 19, 0, 0.93], [0.5, 19, 0, 0.89]], { tint: '#8fa0ab', base: 1.8, skirt: [1, 6, 3], rise: 0.43, flags: 5 }) }, // on the open steel frame that stands there on the picture
+  { line: [524.3, -220.8, 583.3, -123.1], depth: 17, style: open('Second straight', [[0.35, 21, 0, 0.94], [0.3, 21, 0, 0.88], [0.35, 21, 0, 0.92]], { tint: '#9aa3a6', base: 2.4, skirt: [6, 2, 0], front: 'black', flags: 9 }) }]; // on the bare field beside the road, where a picture from the car shows it
 /** Open concrete steps: the ball park, empty on race day, and the terraces of the athletics grounds. line: the front, going so that the steps rise to its right. */
 export const STEPS = {
   6: { name: 'Ball park, lower bowl', line: [[578, 222], [548, 236], [520, 243], [490, 250], [471, 251], [460, 241], [453, 212], [441, 166]], rows: 20, deep: 0.85, rise: 0.4, base: 0.9, seat: '#8f2f33' },
@@ -73,7 +74,7 @@ export function footprints(scenery) {
   for (const [k, o] of Object.entries(TUBES)) { const [a, b, c, d] = LINE[k]; out.push({ name: o.name, P: box4([a, b], [c, d], -0.3, DEPTH[k] ?? S[k].depth) }); } for (const q of ADDED) { const [a, b, c, d] = q.line; out.push({ name: q.style.name, P: box4([a, b], [c, d], -0.2, q.depth) }); }
   for (const o of Object.values(STEPS)) { const P = stepLine(o, S), C = cuts(P); for (let k = 0; k + 1 < C.length; k++) out.push({ name: o.name, deck: o.base > 8, P: piece(P, C[k], C[k + 1], 0).corners(-0.2, 0.6 + o.rows * o.deep) }); }
   const { P, S: C, g0, g1 } = foroPieces(); for (let k = 0; k + 1 < C.length; k++) if (C[k] < g0 - 0.01 || C[k] > g1 - 0.01) out.push({ name: 'Foro', P: piece(P, C[k], C[k + 1], 0).corners(-0.1, FORO.back + 0.6) });
-  TENTS.forEach((t, k) => out.push({ name: `tent ${k}`, P: tentBox(t) })); out.push({ name: 'Stage', P: box4(STAGE.a, STAGE.b, -STAGE.w, 0) }); return out;
+  TENTS.forEach((t, k) => out.push({ name: `tent ${k}`, P: tentBox(t) })); out.push({ name: 'Stage', P: box4(STAGE.a, STAGE.b, -STAGE.w, 0) }); { const [a, b, c, d] = DECKS.line; out.push({ name: 'Decks beside the straight', P: box4([a, b], [c, d], -0.2, DECKS.deep) }); } return out;
 }
 
 /** Painted plaster in the plain colour asked for: the shared one is tinted like old limestone. */
@@ -111,11 +112,11 @@ function mainStand(C, site, st, o) {
     for (let q = 0; q < 6; q++) K.pipe('paint', P(first + ((last - first) * q) / 6, h(0, q / 6) - 0.08), P(first + ((last - first) * (q + 1)) / 6, h(0, (q + 1) / 6) - 0.08), 0.09, 5, PIPE); if (k < n && k % 2) lamps(K, F, [[s + v / 2, first + 5, H - 0.6, 0.25]]); }
 }
 
-/** A roof of dark shade cloth on steel posts over a stand of tubes, in panels with a pale seam between them. */
-function net(C, site, st, style) {
-  const P = seatLine(st.front, st.depth + 5), L = P[P.length - 1].s, K = site.kitAt(P[0].x, P[0].y), z = Math.max(...P.map((p) => C.groundZ(p.x, p.y))) - 0.05, rows = Math.min(style.blocks[0][1], Math.floor((st.depth - 1) / 0.82)), D = rows * 0.82, top = style.base + rows * style.rise, n = Math.round(L / 8.4), at = (s, o, h) => { const p = walk(P, s); return V(p.x + p.nx * o, p.y + p.ny * o, z + h); }, H = (o) => top + 2.5 + (0.9 * (D - o)) / D;
-  for (let k = 0; k < n; k++) { const a = (k * L) / n, b = ((k + 1) * L) / n, c = shade(style.net, 0.85, 1.15); for (let q = 0; q < 3; q++) { const o0 = -0.8 + ((D + 1.6) * q) / 3, o1 = -0.8 + ((D + 1.6) * (q + 1)) / 3, m = (o0 + o1) / 2, e = 0.35; K.face('membrane', [at(b - e, o0, H(o0)), at(a + e, o0, H(o0)), at(a + e, m, H(m) - 0.22), at(b - e, m, H(m) - 0.22)], c); K.face('membrane', [at(b - e, m, H(m) - 0.22), at(a + e, m, H(m) - 0.22), at(a + e, o1, H(o1)), at(b - e, o1, H(o1))], c); } }
-  for (let k = 0; k <= n; k++) { const s = (k * L) / n; for (const o of [-0.6, D * 0.5, D + 0.6]) K.pipe('steel', at(s, o, o < 0 ? -0.3 : o > D ? -0.3 : style.base + o * (style.rise / 0.82)), at(s, o, H(o)), 0.07, 5); K.pipe('paint', at(s, -0.8, H(-0.8)), at(s, D + 0.8, H(D + 0.8)), 0.2, 4, '#8f9a94'); } for (const o of [-0.8, D * 0.33, D * 0.66, D + 0.8]) K.pipe('steel', at(0, o, H(o)), at(L, o, H(o)), 0.06, 4);
+/** The pale ribbed roof over the stand outside turn 6: two lengths with a gap between them, high over the seats and tipped up towards the road. Not on the satellite picture, but on every race picture since 2022. */
+function canopy(C, site, { line, depth, style }) {
+  const K = site.kitAt(line[0], line[1]), { F } = straight(C, line), l = F.l, rows = style.blocks[0][1], top = style.base + rows * style.rise, tip = -2.2, back = depth + 0.6, h = (o) => top + 5.9 - 2.4 * ((o - tip) / (back - tip)), n = 2 * Math.round(l / 9);
+  for (const [a, b] of [[-1, l * 0.52], [l * 0.55, l + 1]]) { K.face('ribbed', [F.at(a, tip, h(tip) + 0.22), F.at(b, tip, h(tip) + 0.22), F.at(b, back, h(back) + 0.22), F.at(a, back, h(back) + 0.22)], '#e4e2da'); K.face('ribbed', [F.at(b, tip, h(tip)), F.at(a, tip, h(tip)), F.at(a, back, h(back)), F.at(b, back, h(back))], '#b9b5aa'); K.box('paint', F, [a, b], [tip - 0.06, tip], [h(tip) - 0.25, h(tip) + 0.4], '#d9d7cf'); }
+  for (let k = 0; k <= n; k++) { const s = Math.min(l - 0.2, Math.max(0.2, (k * l) / n)); K.pipe('paint', F.at(s, tip, h(tip) - 0.1), F.at(s, back, h(back) - 0.1), 0.09, 5, '#c4c2ba'); if (k % 2 === 0) { K.pipe('paint', F.at(s, back, -0.5), F.at(s, back, h(back)), 0.2, 6, '#b9b7b0'); K.pipe('paint', F.at(s, back, top - 1.5), F.at(s, back * 0.45, h(back * 0.45) - 0.15), 0.11, 5, '#c4c2ba'); } }
 }
 
 /** Rows on a curved line, a piece at a time: steps, seats in blocks of two colours, and people where `full` says so. */
@@ -132,6 +133,7 @@ function steps(C, site, o, k) {
     K.box('concrete', W, [0, 1], [D, D + 0.25], [o.base > 8 ? top - 1.6 : -1.5, top + 1.1], shade('#b7b2a5')); for (const [t, on] of [[0, q === 0], [1, q === S.length - 2]]) if (on) K.face('concrete', [W.at(t, 0, o.base > 8 ? o.base - 0.4 : -1.2), W.at(t, D, o.base > 8 ? top - 1 : -1.2), W.at(t, D, top), W.at(t, 0, o.base + 0.4)], '#aaa69a'); }
 }
 
+const LINING = '#74392a', TRUSS = '#7d5a4c';
 /** The old Foro Sol, a horseshoe of two tiers. Its orange roof of tent cloth runs right round, also over the gap where the cars drive out. */
 function foro(C, site) {
   const { P, S, g0, g1 } = foroPieces(), z = C.groundZ(-600, 400), { lower: A, upper: B } = FORO, topA = A.h + A.rows * A.rise, D = B.o + B.rows * B.deep, topB = B.h + B.rows * B.rise, BACK = FORO.back, [R0, R1] = FORO.roof, roof = (o) => 31.2 - 5.6 * ((o - R0) / (R1 - R0)) ** 1.25, folks = new Map(), last = S.length - 2;
@@ -140,18 +142,21 @@ function foro(C, site) {
       const key = Math.floor(k / 3), folk = folks.get(key) || []; folks.set(key, folk); rowsOn(K, W, folk, { ...A }, { seat: '#8d9396', other: '#6f767b', full: 0.9 + 0.08 * r(), k }); rowsOn(K, W, folk, { ...B }, { seat: '#b5633a', other: '#7f8589', full: 0.9 + 0.09 * r(), k: k + 1 });
       K.box('concrete', W, [0, 1], [-0.1, 0.8], [-1, A.h + 0.95], '#a9a69c'); K.box('concrete', W, [0, 1], [A.o + A.rows * A.deep, B.o], [topA - 0.4, topA], '#a19e95'); K.box('concrete', W, [0, 1], [B.o - 0.25, B.o], [topA + 2.1, B.h + 1], '#d6d2c6'); K.box('dark', W, [0, 1], [B.o + 0.4, B.o + 0.5], [topA, B.h], '#1d1f21'); K.face('concrete', [at(1, B.o, B.h - 0.5), at(0, B.o, B.h - 0.5), at(0, D, topB - 1), at(1, D, topB - 1)], '#8b8880');
       K.box('concrete', W, [0, 1], [D, BACK], [topB - 0.4, topB], '#aaa79d'); K.box('concrete', W, [0, 1], [BACK - 0.2, BACK], [topB - 0.4, topB + 1.2], '#c9c5ba'); for (const h of [4.6, 9.4, 14.2, 18.8]) { K.box('concrete', W, [0, 1], [B.o + 6 + h, BACK], [h - 0.35, h], '#b5b1a6'); K.box('concrete', W, [0, 1], [BACK - 0.18, BACK], [h, h + 1.05], shade('#c9c4b7', 0.9, 1.05), 'b'); } K.box('dark', W, [0, 1], [36.4, 36.5], [-1, topB - 1.6], '#35383a', 'tb'); // open landings behind the seats, dark inside
-      if (k % 2) K.box('plaster', W, [0.18, 0.82], [36.2, BACK + 0.1], [-1, 4.2], pick(['#c56a3c', '#d9d5ca', '#8f9599']), 'b'); if (S[k + 1] - S[k] > 6 && r() < 0.9) banner(site.cloths, (u, q, h) => at(u, -0.18 - q * 0.3, h), 0.04, 0.96, 0.5, A.h + 0.85, k % 8, true); if (r() < 0.55) banner(site.cloths, (u, q, h) => at(u, B.o - 0.3 - q * 0.2, h), 0.08, 0.9, topA + 2.15, B.h + 0.95, (k * 3 + 1) % 8, true);
+      if (k % 2) K.box('plaster', W, [0.18, 0.82], [36.2, BACK + 0.1], [-1, 4.2], pick(['#c56a3c', '#d9d5ca', '#8f9599']), 'b'); if (S[k + 1] - S[k] > 6 && r() < 0.9) banner(site.cloths, (u, q, h) => at(u, -0.18 - q * 0.3, h), 0.04, 0.96, 0.5, A.h + 0.85, k % 8, true); site.signs.led(at(1, B.o - 0.32, topA + 2.05), at(0, B.o - 0.32, topA + 2.05), B.h + 0.95 - topA - 2.05, 'MSC', S[k + 1], S[k]); site.signs.led(at(1, 36.6, topB + 1.2), at(0, 36.6, topB + 1.2), 1.7, 'Heineken', S[k + 1], S[k]);
       if (r() < 0.6) site.wave.push({ p: at(0.3 + 0.3 * r(), -0.2, A.h + 0.9), yaw: W.yaw, w: 2, h: 1.2, hang: 1 }); if (k % 3 === 0) site.wave.push({ p: at(0.2, B.o - 0.35, B.h + 0.9), yaw: W.yaw, w: 3.2, h: 1.9, hang: 1 });
     }
     // closing walls at both ends and on both sides of the gap
     for (const [t, on] of [[0, k === 0 || Math.abs(S[k] - g1) < 0.01], [1, k === last || Math.abs(S[k + 1] - g0) < 0.01]]) if (on && !hole) { K.face('concrete', [at(t, 0, -1), at(t, BACK, -1), at(t, BACK, topB), at(t, D, topB), at(t, B.o, B.h), at(t, B.o, topA), at(t, 12, topA), at(t, 0, A.h + 0.3)], '#b9b5aa'); K.pipe('steel', at(t, B.o, B.h + 1.1), at(t, D, topB + 1.1), 0.05); K.pipe('steel', at(t, 0.8, A.h + 1.2), at(t, 12, topA + 1.1), 0.05); }
+    if (!hole) for (let s = 2.4; s < W.l; s += 5.2) { const p = at(s / W.l, -2.7 - 0.5 * r(), 0); if (site.C.track.wall(p.x, -p.z, {}).d < -1.9) site.shades.push(p); }
     // the steel and the cloth: two folds to a piece
-    const ribs = W.l > 7 ? 2 : 1; for (let i = 0; i < ribs; i++) { const t0 = i / ribs, t1 = (i + 1) / ribs, c = shade('#d9925f', 0.84, 1), N = 5; for (let q = 0; q < N; q++) { const o0 = R0 + ((R1 - R0) * q) / N, o1 = R0 + ((R1 - R0) * (q + 1)) / N, tm = (t0 + t1) / 2, sag = 0.75; K.face('tent', [at(tm, o0, roof(o0) - sag), at(t0, o0, roof(o0)), at(t0, o1, roof(o1)), at(tm, o1, roof(o1) - sag)], c); K.face('tent', [at(t1, o0, roof(o0)), at(tm, o0, roof(o0) - sag), at(tm, o1, roof(o1) - sag), at(t1, o1, roof(o1))], c); }
-      const rib = (o, h) => at(t0, o, h); K.pipe('paint', rib(R0, roof(R0) - 0.15), rib(R1, roof(R1) - 0.15), 0.16, 5, '#c9ccca'); K.pipe('paint', rib(R0 + 1, roof(R0) - 1), rib(BACK - 1, roof(R1) - 3), 0.13, 5, '#c9ccca'); for (let q = 0; q < 5; q++) { const o = (u) => R0 + 1 + ((BACK - 2 - R0) * u) / 5, lowH = (u) => roof(R0) - 1 + ((roof(R1) - 2 - roof(R0)) * u) / 5; K.pipe('paint', rib(o(q), lowH(q)), rib(o(q + 0.5), roof(o(q + 0.5)) - 0.2), 0.07, 4, '#c9ccca'); K.pipe('paint', rib(o(q + 0.5), roof(o(q + 0.5)) - 0.2), rib(o(q + 1), lowH(q + 1)), 0.07, 4, '#c9ccca'); }
-      if (!hole) { K.pipe('paint', rib(BACK + 0.4, -1), rib(BACK - 0.8, roof(BACK) - 0.3), 0.34, 7, '#b9bcba'); K.pipe('paint', rib(BACK + 0.2, 7), rib(BACK + 0.9, roof(R1) - 0.4), 0.13, 5, '#b9bcba'); } if (i === 0 && !hole) lamps(K, { at: (s, o, h) => at(0.5 + s / W.l, o, h) }, [[0, R0 + 2.5, roof(R0) - 1.3, 0.5], [0, R0 + 14, roof(R0 + 14) - 1.3, 0.4]]); } K.pipe('paint', at(0, R0, roof(R0) - 0.1), at(1, R0, roof(R0) - 0.1), 0.15, 5, '#c9ccca');
+    const ribs = W.l > 7 ? 2 : 1; for (let i = 0; i < ribs; i++) { const t0 = i / ribs, t1 = (i + 1) / ribs, c = shade('#d9925f', 0.84, 1), N = 5; for (let q = 0; q < N; q++) { const o0 = R0 + ((R1 - R0) * q) / N, o1 = R0 + ((R1 - R0) * (q + 1)) / N, tm = (t0 + t1) / 2, sag = 0.75; K.face('tent', [at(tm, o0, roof(o0) - sag), at(t0, o0, roof(o0)), at(t0, o1, roof(o1)), at(tm, o1, roof(o1) - sag)], c); K.face('tent', [at(t1, o0, roof(o0)), at(tm, o0, roof(o0) - sag), at(tm, o1, roof(o1) - sag), at(t1, o1, roof(o1))], c); const u = 0.14, d = q % 2 ? LINING : '#6d3527'; /* orange to the sky, dark red-brown to the people under it */ K.face('lining', [at(t0, o0, roof(o0) - u), at(tm, o0, roof(o0) - sag - u), at(tm, o1, roof(o1) - sag - u), at(t0, o1, roof(o1) - u)], d); K.face('lining', [at(tm, o0, roof(o0) - sag - u), at(t1, o0, roof(o0) - u), at(t1, o1, roof(o1) - u), at(tm, o1, roof(o1) - sag - u)], d); }
+      const rib = (o, h) => at(t0, o, h); K.pipe('paint', rib(R0, roof(R0) - 0.15), rib(R1, roof(R1) - 0.15), 0.16, 5, TRUSS); K.pipe('paint', rib(R0 + 1, roof(R0) - 1), rib(BACK - 1, roof(R1) - 3), 0.13, 5, TRUSS); for (let q = 0; q < 5; q++) { const o = (u) => R0 + 1 + ((BACK - 2 - R0) * u) / 5, lowH = (u) => roof(R0) - 1 + ((roof(R1) - 2 - roof(R0)) * u) / 5; K.pipe('paint', rib(o(q), lowH(q)), rib(o(q + 0.5), roof(o(q + 0.5)) - 0.2), 0.07, 4, TRUSS); K.pipe('paint', rib(o(q + 0.5), roof(o(q + 0.5)) - 0.2), rib(o(q + 1), lowH(q + 1)), 0.07, 4, TRUSS); }
+      if (!hole) { K.pipe('paint', rib(BACK + 0.4, -1), rib(BACK - 0.8, roof(BACK) - 0.3), 0.34, 7, '#b9bcba'); K.pipe('paint', rib(BACK + 0.2, 7), rib(BACK + 0.9, roof(R1) - 0.4), 0.13, 5, '#b9bcba'); } if (i === 0 && !hole) lamps(K, { at: (s, o, h) => at(0.5 + s / W.l, o, h) }, [[0, R0 + 2.5, roof(R0) - 1.3, 0.5], [0, R0 + 14, roof(R0 + 14) - 1.3, 0.4]]); } K.pipe('paint', at(0, R0, roof(R0) - 0.1), at(1, R0, roof(R0) - 0.1), 0.15, 5, TRUSS);
   }
   site.blocks.push(...folks.values());
+  { const W = piece(P, g0, g1, z), wide = W.wide(B.o); site.signs.led(W.at(1, B.o + 1, topB - 5.2), W.at(0, B.o + 1, topB - 5.2), 4, 'CDMX', wide, 0, wide); K0(W, site); } // the name of the city over the gap the cars leave by
 }
+const K0 = (W, site) => { const p = W.at(0.5, 0, 0), K = site.kitAt(p.x, -p.z); for (const t of [0.02, 0.98]) K.pipe('paint', W.at(t, FORO.upper.o + 1.2, 16), W.at(t, FORO.upper.o + 1.2, 29), 0.12, 5, TRUSS); };
 
 /** The grey vault beside the Foro, an open concert stage on the picture; on race day the podium looks out of it. */
 function stage(C, site) {
@@ -205,6 +210,57 @@ function town(C, site) {
   const tank = new THREE.CylinderGeometry(0.42, 0.6, 1.45, 8).translate(0, 1.15, 0), m = new THREE.InstancedMesh(tank, flooded(new THREE.MeshStandardMaterial({ color: 0x1d1e20, roughness: 0.55 }), site.flood, 0.12), tanks.length), M = new THREE.Matrix4(); tanks.forEach((p, k) => m.setMatrixAt(k, M.makeTranslation(p.x, p.y, p.z))); m.computeBoundingSphere(); site.group.add(m); // black water tanks, one on nearly every house
 }
 
+/** Printed and glowing signs, all from one picture. led: a band of light panels, bright by itself even in the shade of a roof; sheet: printed cloth on a bridge. */
+const ROWS = ['Heineken', 'MSC', 'PIRELLI', 'CDMX'], LOOP = 24; // LOOP: metres of ribbon until it repeats
+class Signs {
+  constructor() { this.sets = { led: { p: [], u: [], i: [] }, sheet: { p: [], u: [], i: [] } }; }
+  /** a and b: the lower corners, left and right as you read it. from, to: where they are along the ribbon, in metres; one name on the whole sign where long is given. */
+  add(kind, a, b, high, row, from, to, long = LOOP) { const q = this.sets[kind], k = q.p.length / 3, v = 1 - (ROWS.indexOf(row) + 0.98) / ROWS.length, w = 1 - (ROWS.indexOf(row) + 0.02) / ROWS.length; for (const [p, h, s] of [[a, 0, from], [b, 0, to], [b, high, to], [a, high, from]]) { q.p.push(p.x, p.y + h, p.z); q.u.push(-s / long, h ? w : v); } q.i.push(k, k + 1, k + 2, k, k + 2, k + 3); }
+  led(...o) { this.add('led', ...o); }
+  sheet(...o) { this.add('sheet', ...o); }
+  meshes(site) {
+    const H = 64, map = canvasTexture(1024, H * ROWS.length, (c, w) => { const print = (row, x0, x1, bg, fg, text, wide) => { c.fillStyle = bg; c.fillRect(x0, row * H, x1 - x0, H); c.save(); c.translate((x0 + x1) / 2, (row + 0.54) * H); c.scale(wide, 1); c.fillStyle = fg; c.font = `700 ${H * 0.66}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 0, 0); c.restore(); };
+      for (const x of [0, w / 2]) { print(0, x, x + w * 0.32, '#0d7f42', '#f4f4f0', 'Heineken', 1); print(0, x + w * 0.32, x + w / 2, '#1d50ab', '#f4f4f0', '0.0', 1); } for (let k = 0; k < 6; k++) print(1, (k * w) / 6, ((k + 1) * w) / 6, '#1a1f55', '#e9ecf6', 'MSC', 1.1); print(2, 0, w, '#efc80c', '#c8201c', 'PIRELLI', 2.4); print(3, 0, w, '#45182a', '#efe6e6', 'CDMX', 3); });
+    const led = new THREE.MeshStandardMaterial({ map, roughness: 0.5, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.55, side: THREE.DoubleSide }), sheet = flooded(new THREE.MeshStandardMaterial({ map, roughness: 0.75, side: THREE.DoubleSide }), site.flood, 0.35);
+    for (const [k, mat] of [['led', led], ['sheet', sheet]]) { const q = this.sets[k]; site.mesh(geometry(q.p, q.i, { uv: [q.u, 2] }), mat, k === 'sheet'); }
+  }
+}
+/** The sheets on two of the bridges: beer on the first one after the start, tyres on the last before turn 1, where the cameras in that corner see it. way: 1 on the side the cars leave by, -1 on the side they come from. */
+function sheets(C, site) {
+  for (const [k, way, row, long, high] of [[3, -1, 'Heineken', 24, 3.2], [1, 1, 'PIRELLI', 23, 3.6]]) {
+    const b = C.scenery.bridges[k], T = C.track, c = T.posAt(b.s), [ax, ay, bx, by] = [b.p[0], b.p[1], b.p.at(-2), b.p.at(-1)], l = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / l, uy = (by - ay) / l, m = (c.x - ax) * ux + (c.y - ay) * uy, z = T.z[Math.round(b.s / T.step) % T.n] + (b.w > 5 ? 7.2 : 6.4) - 1.5, out = b.w / 2 + 0.14, dir = Math.sign(Math.cos(c.hd) * uy - Math.sin(c.hd) * ux) || 1; // dir: 1 where the bridge's line runs from the right of the road to its left
+    const at = (s) => V(ax + ux * (m + s) + Math.cos(c.hd) * way * out, ay + uy * (m + s) + Math.sin(c.hd) * way * out, z), e = (way * dir * long) / 2; site.signs.sheet(at(-e), at(e), high, row, row === 'PIRELLI' ? LOOP : long, 0, row === 'PIRELLI' ? LOOP : LOOP * 2 / 1.0);
+  }
+}
+
+/** The two floors for guests beside the start straight: white decks with people on them, glass behind. */
+export const DECKS = { line: [-120, 477.6, -178, 486.4], deep: 8.5, floors: [0.9, 4.5], top: 8.3 };
+function decks(C, site) {
+  const { line: [a, b, c, d], deep, floors, top } = DECKS, K = site.kitAt(a, b), F = frame([a, b], [c, d], C.groundZ((a + c) / 2, (b + d) / 2)), l = F.l, n = Math.round(l / 4.8), folk = []; K.box('white', F, [-0.6, l + 0.6], [-1.2, deep + 0.4], [top, top + 0.55], '#f3f2ee'); K.box('dark', F, [0, l], [-0.02, 0.1], [-0.8, floors[0] - 0.2], '#ffffff');
+  for (const h of floors) { K.box('white', F, [0, l], [0, deep], [h - 0.3, h], '#e9e8e3'); K.box('glass', F, [0.2, l - 0.2], [4.2, 4.3], [h, h + 3.1]); K.box('white', F, [0, l], [-0.04, 0.02], [h + 0.95, h + 1.08], '#f3f2ee'); for (let s = 0; s <= l; s += 1.6) K.pipe('paint', F.at(s, 0, h), F.at(s, 0, h + 1), 0.025, 4, '#eeeeea'); for (let s = 0.8; s < l - 0.6; s += 0.62) if (r() < 0.55 * (0.4 + Math.abs(Math.sin(s / 7 + h)))) folk.push(new THREE.Matrix4().makeRotationY(facing(F) + (r() - 0.5)).setPosition(F.at(s, 0.5 + 2.8 * r() ** 2, h + 0.47))); }
+  for (let k = 0; k <= n; k++) { const s = Math.min(l - 0.1, Math.max(0.1, (k * l) / n)); K.pipe('paint', F.at(s, 0.1, -0.6), F.at(s, 0.1, top), 0.09, 6, '#f1f0ec'); if (k % n === 0) for (const h of floors) { K.box('glass', F, [s - 0.03, s + 0.03], [4.3, deep], [h, h + 3.1]); K.pipe('paint', F.at(s, 0, h + 1), F.at(s, 4.2, h + 1), 0.04, 4, '#eeeeea'); K.pipe('paint', F.at(s, 4.2, h), F.at(s, 4.2, h + 3.2), 0.08, 5, '#f1f0ec'); } else if (k % 3 === 0) K.box('white', F, [s - 0.06, s + 0.06], [4.2, deep], [floors[0], top], '#e9e8e3', 'tb'); } K.box('white', F, [0, l], [deep - 0.1, deep], [-0.6, top], '#dcdad3', 'tb'); site.blocks.push(folk);
+}
+
+/** The sports halls of the park, by their number on the map: plain sheds of ribbed metal, not the blocks of flats that anything this size would be elsewhere. Height: a guess. */
+export const HALLS = { 8: [10.5, '#aeb3b1'], 10: [10.5, '#b9bcb6'], 11: [9.5, '#a7adab'], 93: [4.6, '#dcd9d0'], 94: [4.6, '#d6d0c2'], 107: [6.5, '#c9c7bf'], 108: [6.5, '#d2cfc5'], 148: [4.8, '#e0ddd4'], 96: [6, '#cfcabd'], 95: [5, '#d9d5c9'] };
+function halls(C, site) {
+  for (const [k, [h, wall]] of Object.entries(HALLS)) {
+    const b = C.scenery.buildings[k], P = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i], b.p[i + 1]]); const K = site.kitAt(...P[0]), z = Math.max(...P.map(([x, y]) => C.groundZ(x, y))), c = [0, 1].map((q) => P.reduce((s, p) => s + p[q], 0) / P.length), roof = P.map(([x, y]) => V(x, y, z + h)), tint = shade('#d3d6d4', 0.9, 1);
+    P.forEach((p, i) => { const q = P[(i + 1) % P.length]; K.face(h > 9 ? 'ribbed' : 'plaster', [V(...p, z - 1.5), V(...q, z - 1.5), V(...q, z + h), V(...p, z + h)], wall); if (h > 9 && Math.hypot(q[0] - p[0], q[1] - p[1]) > 9) { const F = frame(p, q, z), e = Math.sign((c[0] - p[0]) * F.uy - (c[1] - p[1]) * F.ux) * -0.05; K.face('glass', [F.at(1.5, e, h - 2), F.at(F.l - 1.5, e, h - 2), F.at(F.l - 1.5, e, h - 1), F.at(1.5, e, h - 1)]); } });
+    for (const f of THREE.ShapeUtils.triangulateShape(P.map((p) => new THREE.Vector2(...p)), [])) site.flat.face('plaster', f.map((i) => roof[i]), tint);
+  }
+}
+
+/** Kerbs whose blocks have a thin blue line between them and the white line, on pictures since 2023: all but those inside turns 1, 5 and 6. The line runs up the foot of the kerb. */
+const PLAIN_KERBS = [[1190, 1234], [2104, 2146], [2250, 2306]];
+function blueLines(C, site) {
+  const T = C.track, pos = [], idx = []; for (const [side, w, k] of [[1, T.wl, T.kerbL], [-1, T.wr, T.kerbR]]) { let on = false; for (let i = 0; i <= T.n; i++) { const j = i % T.n, s = j * T.step, here = k[j] > 0.5 && !(side < 0 && PLAIN_KERBS.some(([a, b]) => s >= a && s <= b)); if (here) { for (const [d, h] of [[w[j] - 0.01, 0.006], [w[j] + 0.15, 0.022]]) pos.push(T.x[j] - T.ty[j] * d * side, T.heightAt(j, d * side) + h, -(T.y[j] + T.tx[j] * d * side)); const e = pos.length / 3; if (on) idx.push(...(side > 0 ? [e - 4, e - 2, e - 3, e - 3, e - 2, e - 1] : [e - 4, e - 3, e - 2, e - 3, e - 1, e - 2])); } on = here; } }
+  const mat = flooded(new THREE.MeshStandardMaterial({ color: '#2f4a94', roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 }), site.flood, 0.35), m = site.mesh(geometry(pos, idx), mat, false); m.name = 'kerb line'; m.renderOrder = 1;
+}
+/** Bendy posts in orange and white that keep the cars from cutting the slow corners: [metres along the lap, metres left of the middle]. */
+export const POSTS = [[1293, 13.6], [1300, 14.2], [1307, 13.4], [3824, 12.6], [3837, 12.2], [3850, 11], [3896, -9.4], [3908, -9.6]];
+function posts(C, site) { for (const [s, d] of POSTS) { const p = C.track.posAt(s, d), K = site.kitAt(p.x, p.y), z = C.groundZ(p.x, p.y); for (let q = 0; q < 5; q++) K.pipe('paint', V(p.x, p.y, z + (q ? q * 0.22 : -0.1)), V(p.x + 0.01 * q, p.y, z + (q + 1) * 0.22), 0.075, 8, q % 2 ? '#efece6' : '#e8641a'); } }
+
 /** Mexico's flag, which the shared sheet of flags doesn't have: green, white and red with a small brown and green mark for the eagle. */
 function mexico(site, time) {
   const map = canvasTexture(256, 146, (c, w, h) => { ['#0b6146', '#eeece5', '#b81c30'].forEach((q, k) => { c.fillStyle = q; c.fillRect((k * w) / 3, 0, w / 3 + 1, h); }); c.strokeStyle = '#4c7a4a'; c.lineWidth = 5; c.beginPath(); c.arc(w / 2, h / 2 + 2, 21, 0.25, Math.PI - 0.25); c.stroke(); c.fillStyle = '#76512f'; c.beginPath(); c.ellipse(w / 2 - 2, h / 2 - 2, 10, 15, 0.5, 0, 7); c.fill(); c.beginPath(); c.ellipse(w / 2 + 8, h / 2 - 10, 14, 5, -0.7, 0, 7); c.fill(); c.fillStyle = '#5c8f8a'; c.fillRect(w / 2 - 10, h / 2 + 14, 20, 4); }, { wrap: false }), list = site.wave, g = new THREE.PlaneGeometry(1, 1, 8, 2).translate(0.5, -0.5, 0), a = new Float32Array(list.length * 2); list.forEach((f, k) => a.set([r() * 40, f.hang ? 0.1 : 0.9], k * 2)); g.setAttribute('aWave', new THREE.InstancedBufferAttribute(a, 2));
@@ -212,11 +268,14 @@ function mexico(site, time) {
   list.forEach((f, k) => m.setMatrixAt(k, M.compose(f.p, q.setFromEuler(e.set(0, f.yaw, 0)), new THREE.Vector3(f.w, f.h, f.w)))); m.computeBoundingSphere(); m.castShadow = true; site.group.add(m);
 }
 
+/** White parasols on the terrace between the stadium's wall and its first row. */
+function shades(site) { const m = new THREE.InstancedMesh(new THREE.ConeGeometry(1.75, 0.7, 6).translate(0, 2.75, 0), flooded(new THREE.MeshStandardMaterial({ color: 0xe9e8e4, roughness: 0.8, side: THREE.DoubleSide }), site.flood, 0.3), site.shades.length), M = new THREE.Matrix4(); site.shades.forEach((p, k) => { m.setMatrixAt(k, M.makeRotationY(r() * 6).setPosition(p.x, p.y + 0.25 * r(), p.z)); site.kitAt(p.x, -p.z).pipe('steel', p, p.clone().setY(p.y + 2.8), 0.035, 4); }); m.computeBoundingSphere(); m.castShadow = true; site.group.add(m); }
+
 const PIT = 14, SOUTH = 170, CABIN = 190;
 export function build(C, flood, time) {
-  const site = new Site(C, flood, PRINTS), S = C.scenery, mine = new Set([PIT, TRIDENT, VELODROME, PALACIO.k, SOUTH, CABIN].map((k) => S.buildings[k])); site.wave = []; site.flat = new Kit(); site.M.plaster = plaster(flood); site.M.tent = site.M.cloth; site.M.copper = flooded(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide }), flood, 0.12); site.canvas.color.multiplyScalar(0.72);
-  pits(C, site); for (const [k, o] of Object.entries(MAIN)) mainStand(C, site, o.line ? { front: o.line } : S.stands[k], o); foro(C, site); stage(C, site); trident(C, site); velodrome(C, site); palacio(C, site); town(C, site); Object.values(STEPS).forEach((o, k) => steps(C, site, o, k));
-  const tubes = [...Object.entries(TUBES).map(([k, style]) => ({ line: LINE[k], depth: DEPTH[k] ?? S.stands[k].depth, style })), ...ADDED]; for (const { line: [a, b, c, d], depth, style } of tubes) { const st = { front: Array.from({ length: 9 }, (_, q) => [a + ((c - a) * q) / 8, b + ((d - b) * q) / 8]).flat(), depth }; bleachers(C, site.kitAt(a, b), st, style, site.blocks, site.cloths, site.flags); if (style.net) net(C, site, st, style); }
+  const site = new Site(C, flood, PRINTS), S = C.scenery, mine = new Set([PIT, TRIDENT, VELODROME, PALACIO.k, SOUTH, CABIN, ...Object.keys(HALLS)].map((k) => S.buildings[k])); site.wave = []; site.shades = []; site.signs = new Signs(); site.flat = new Kit(); site.M.lining = flooded(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), flood, 0.12); site.M.plaster = plaster(flood); site.M.tent = site.M.cloth; site.M.copper = flooded(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide }), flood, 0.12); site.canvas.color.multiplyScalar(0.72);
+  pits(C, site); for (const [k, o] of Object.entries(MAIN)) mainStand(C, site, o.line ? { front: o.line } : S.stands[k], o); foro(C, site); stage(C, site); trident(C, site); velodrome(C, site); palacio(C, site); town(C, site); decks(C, site); halls(C, site); sheets(C, site); blueLines(C, site); posts(C, site); site.signs.meshes(site); shades(site); Object.values(STEPS).forEach((o, k) => steps(C, site, o, k));
+  const tubes = [...Object.entries(TUBES).map(([k, style]) => ({ line: LINE[k], depth: DEPTH[k] ?? S.stands[k].depth, style })), ...ADDED]; for (const { line: [a, b, c, d], depth, style } of tubes) { const st = { front: Array.from({ length: 9 }, (_, q) => [a + ((c - a) * q) / 8, b + ((d - b) * q) / 8]).flat(), depth }; bleachers(C, site.kitAt(a, b), st, style, site.blocks, site.cloths, site.flags); if (style.front === 'black') { const { F } = straight(C, st.front); site.kitAt(a, b).box('dark', F, [0, F.l], [-0.24, -0.12], [-0.6, style.base + 0.55], '#ffffff'); } } canopy(C, site, ADDED[2]);
   site.flags = site.flags.filter((f, k) => { const own = f.hang ? k % 3 === 0 : k % 3 > 0; if (own) site.wave.push({ p: f.at, yaw: f.yaw, w: f.w * 1.1, h: f.h, hang: f.hang }); else f.kind = 5 + (k % 7); return !own; }); // the first five of the shared flags belong to other countries' races
   TENTS.forEach((t, k) => { const [, , l, w] = t, [a, , , d] = tentBox(t), b = tentBox(t)[1]; marquee(site.near, frame(a, b, C.groundZ(...d)), l, w, -1.2, site.tents, k * 4 + 1); });
   const flat = new THREE.Group(); site.flat.meshes(site.M, flat, () => false); flat.children.forEach((m) => { m.receiveShadow = false; }); site.group.add(flat); // wide flat roofs: the shadow map draws stripes on them, and nothing stands above them
