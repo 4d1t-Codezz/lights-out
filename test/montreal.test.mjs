@@ -3,8 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
-import { CANADA, CANALS, CASINO, DOME, FAR_WATER, HOUSES, IN_THE_WAY, PLOTS, SCREENS, SHOAL, STANDS, WATER, corners } from '../src/world/montreal.js';
+import { CANADA, CANALS, CASINO, DOME, FAR_WATER, HOUSES, IN_THE_WAY, PLOTS, SCREENS, SHOAL, STANDS, WATER, bushes, corners, lawnWidth } from '../src/world/montreal.js';
+import look from '../src/world/look/montreal.js';
 import { COASTERS, PYLON, RIDES, ride } from '../src/world/montreal-skyline.js';
+import { outsideLane } from '../src/sim/pit.js';
 import { inside } from '../src/world/stands.js';
 import { seatLine } from '../src/world/seating.js';
 
@@ -52,4 +54,14 @@ test('La Ronde and the Champlain Bridge stand where the map puts them, at their 
   for (const [name, { line, hills }] of Object.entries(COASTERS)) { const P = ride(line, hills); assert.ok(P.every((p) => p.h >= 1.5 && p.h <= 53.5 && far(p.x, p.y) > 900), `${name} is outside the park or too high`); const [a, b] = [line[0], line[line.length - 1]]; assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 6, `${name} does not come back to its start`); assert.ok(P.slice(1).every((p, i) => Math.abs(p.h - P[i].h) < 14), `${name} has a step in its track`); }
   assert.ok(Math.abs(Math.max(...ride(COASTERS.goliath.line, COASTERS.goliath.hills, 2).map((p) => p.h)) - 53) < 1, 'Goliath is 53 m high'); for (const [name, [x, y]] of Object.entries(RIDES)) assert.ok(x > -1010 && x < -440 && y > 1740 && y < 2420, `${name} stands outside La Ronde`);
   assert.ok(PYLON.top >= 168 && PYLON.top <= 170); const back = Math.round(3500 / T.step), ahead = Math.atan2(T.y[back + 5] - T.y[back], T.x[back + 5] - T.x[back]), to = Math.atan2(PYLON.y - T.y[back], PYLON.x - T.x[back]); assert.ok(Math.abs(to - ahead) < 0.2, 'the pylon stands almost straight ahead on the back straight');
+});
+test('grass runs from the white line to the wall along most of the lap, and stops before the barrier and the pit lane', () => {
+  let green = 0; for (const side of [1, -1]) for (let i = 0; i < T.n; i++) { const wide = lawnWidth(T, L, i, side); if (!wide) continue; green++; const p = T.posAt(i * T.step, side * ((side > 0 ? T.wl : T.wr)[i] + wide)); assert.ok(wallGap(p.x, p.y) < 0.4, `grass reaches ${wallGap(p.x, p.y).toFixed(1)} m behind the barrier at ${(i * T.step).toFixed(0)} m`); assert.ok(outsideLane(L, p.x, p.y) > -0.2, `grass grows in the pit lane at ${(i * T.step).toFixed(0)} m`); }
+  assert.ok(green / (2 * T.n) > 0.8, `grass along ${((50 * green) / T.n).toFixed(0)} % of both edges`);
+});
+test('bushes stand behind the fence, off the pit lane, the stands, the buildings and the water', () => {
+  const B = bushes({ track: T, lane: L, scenery }); assert.ok(B.length > 500, `${B.length} bushes`); for (const { x, y } of B) { assert.ok(wallGap(x, y) > 3, `a bush ${wallGap(x, y).toFixed(1)} m behind the barrier at ${x.toFixed(0)}, ${y.toFixed(0)}`); for (const { name, P } of [...houses, ...plots]) assert.ok(!inside(P, x, y), `a bush stands in ${name}`); plans.forEach((P, k) => assert.ok(!inside(P, x, y), `a bush stands in ${STANDS[k].name}`)); for (const P of [...WATER, ...CANALS]) assert.ok(!inside(P, x, y), 'a bush stands in the water'); }
+});
+test('one sponsor after another covers the walls round the whole lap', () => {
+  for (const side of [1, -1]) for (let s = 0; s < T.length; s += 10) assert.ok(look.walls.some(([from, to, q]) => (!q || q === side) && (((s - from) % T.length) + T.length) % T.length <= (((to - from) % T.length) + T.length) % T.length), `the wall at ${s} m on side ${side} has no print of its own`); for (const w of look.walls) assert.ok(w[3] < look.boards.length);
 });

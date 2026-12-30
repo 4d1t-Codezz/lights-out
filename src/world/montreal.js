@@ -2,7 +2,7 @@
 // Real: outlines are the map's; what the map misses (the suites opposite the pit exit, the long tent, the team houses, the bridge decks) is measured on the satellite picture, which was taken while the race was being set up. The dome is 76 m across and 62 m high (map), the pit building has three storeys, a timber roof structure and a white covering, the Jacques Cartier Bridge has a main span of 334 m.
 // Guessed: heights of storeys and of the casino, seat colours, rows, prints, how full each stand is, what the tents hold, the number of the casino's fins, the exact stacking of Habitat 67 and the shape of the bridge's steelwork. "Bienvenue au Québec" on the wall at the last chicane is how it was for many years, not how it is painted today.
 import * as THREE from 'three';
-import { GRAIN, NOISE, flooded, geometry, loadTexture, noiseMap, patch, pitBuilding, toWall } from './util.js';
+import { GRAIN, NOISE, flooded, geometry, loadTexture, noiseMap, patch, pitBuilding, sunThrough, toWall } from './util.js';
 import { outlines } from './barriers.js';
 import { PLACE } from './places.js';
 import { wettable } from './wet.js';
@@ -11,6 +11,7 @@ import { Kit, SCALE, frame } from './build.js';
 import { makeLake } from './lake.js';
 import { skyline } from './montreal-skyline.js';
 import { glazing, roomGlass } from './rooms.js';
+import { seatLine } from './seating.js';
 import { PIPE, Site, banner, facing, hash, inside, lamps, marquee, r, rail, small, straight } from './stands.js';
 
 const PRINTS = [['#b3121c', '#f4f2ec', 'GRAND PRIX DU CANADA'], ['#e9e7e0', '#14203f', 'CIRCUIT GILLES-VILLENEUVE'], ['#17181b', '#e9e9e6', 'FORMULA 1'], ['#14325f', '#f0eee8', 'MONTRÉAL'], ['#e9e7e0', '#b3121c', 'SALUT GILLES'], ['#2340a8', '#eef1fa', 'bonjour québec'], ['#dcd8cc', '#17181b', 'ÎLE NOTRE-DAME'], ['#b3121c', '#f4f2ec', 'CANADA']];
@@ -137,13 +138,14 @@ function paddock(C, site, SEA) {
   for (const [a, b, d] of [[[234, -288], [226.5, -240], 16], [[339, -782], [327.5, -727], 14]]) { const F = frame(a, b, -1.7); K.box('wood', F, [0, F.l], [0, d], [-0.35, 0], '#a27c57'); for (let s = 1; s < F.l; s += 6) for (const o of [0.6, d - 0.6]) K.pipe('wood', F.at(s, o, SEA - 1), F.at(s, o, 0), 0.15, 5, '#6f5a45'); rail(K, F, [0, F.l], d - 0.1, 0, false); } // timber decks beyond both ends of the quay
 }
 /** Where concrete, asphalt or paint comes right up to the line, and no grass: [from, to, side]. */
-export const PAVED = [[2474, 2496, 1], [500, 522, 1], [1884, 1908, -1], [3162, 3186, 1], [3282, 3298, -1], [3884, 3956, 1], [3884, 3922, -1], [3978, 4122, -1], [2024, 2054, 1], [2682, 2740, 1]];
+export const PAVED = [[2474, 2496, 1], [500, 522, 1], [1884, 1908, -1], [3162, 3186, 1], [3282, 3298, -1], [3884, 3956, 1], [3884, 3922, -1], [3978, 4122, -1], [2022, 2054, 1], [2682, 2740, 1], [298, 374, -1]];
 const within = (T, s, [from, to]) => ((s - from) % T.length + T.length) % T.length <= ((to - from) % T.length + T.length) % T.length;
 /** How wide the strip of mown grass beside the road is at one station (metres from the edge of the road): up to the wall where that is near, up to the open grass where that begins, none where there is run-off. T needs the ground's surfaces. */
 export function lawnWidth(T, lane, i, side) {
   if (PAVED.some((q) => q[2] === side && within(T, i * T.step, q))) return 0; const g = T.g, w = (side > 0 ? T.wl : T.wr)[i], o = {}; let bare = 0;
-  for (let d = 0.25; d <= 8; d += 0.25) { const p = T.posAt(i * T.step, side * (w + d)); T.wall(p.x, p.y, o); if (o.d < 0.05) return d + 0.1; if (outsideLane(lane, p.x, p.y) < 0.4) return d > 1.2 ? d - 0.4 : 0; if (T.surf[Math.floor((p.y - g.y0) / g.g) * g.w + Math.floor((p.x - g.x0) / g.g)] !== 2) { bare = d; if (d > 3.5) return 0; } else if (d - bare > 1) return bare + 0.7; }
-  return 0;
+  const pits = within(T, i * T.step, [lane.ms[0] - 60, lane.ms[lane.n - 1] + 60]); // elsewhere the pit lane is far away and need not be looked for
+  for (let gap = 0; gap < 7; gap += 0.1) { const p = T.posAt(i * T.step, side * (w + gap)); T.wall(p.x, p.y, o); if (o.d < 0.05) return gap + 0.05; if (pits && outsideLane(lane, p.x, p.y) < 0.4) return gap > 1.2 ? gap - 0.4 : 0; if (T.surf[Math.floor((p.y - g.y0) / g.g) * g.w + Math.floor((p.x - g.x0) / g.g)] !== 2) bare = gap; }
+  return bare > 3.5 ? 0 : bare + 0.7; // room for a car beside the road: asphalt there is run-off
 }
 /** The grass between the white line and the wall, along nearly the whole lap. The satellite picture is too coarse for a strip two metres wide and shows grey there. */
 function lawns(C, site, flood) {
@@ -178,6 +180,34 @@ function trimWalls(C, site, flood) {
     if (k % 3 === 0 && red.some((w) => within(T, s, w))) { sheet(p, 0, q, 0.42, 0.014, 0.09, 1.05, '#35184a'); if (!z.cut) sheet(z, 0.58, p, 1, 0.014, 0.09, 1.05, '#35184a'); }
     if (z.cut || p.s > next) { next = p.s + 120 + 150 * hash(k, 11); const tint = '#d96a1c', l = 0.86 + 0.14 * hash(k, 13); sheet(p, 0, q, 0.95, 0.09, -0.05, 1.06, tint, l); for (const u of [0, 0.95]) { const e = { ...p, x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u }, f = { ...e, x: e.x - p.nx * 0.09, y: e.y - p.ny * 0.09 }; sheet(e, 0, f, 1, 0, -0.05, 1.06, tint, l * 0.8); } } }); }
   const m = new THREE.Mesh(geometry(pos, idx, { color: [col, 3] }), flooded(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), flood, 0.35)); m.receiveShadow = true; m.name = 'wall trim'; site.group.add(m);
+}
+
+/** Bushes behind the fence wherever trees stand near it. Under the crowns of the drawn trees one saw the empty sky; on every picture that strip is a wall of green. */
+export function bushes(C) {
+  const T = C.track, w = {}, out = [], cell = new Map(), key = (x, y) => `${Math.floor(x / 12)},${Math.floor(y / 12)}`, t = C.scenery.trees; for (let k = 0; k < t.length; k += 2) cell.set(key(t[k], t[k + 1]), 1);
+  const near = (P) => P.some(([x, y]) => Math.abs(x) < 520 && Math.abs(y) < 1150), taken = [...C.scenery.buildings.map((b) => pairs(b.p)), ...C.scenery.stands.map((st) => { const P = seatLine(st.front, st.depth); return [...P.map((p) => [p.x - p.nx * 2, p.y - p.ny * 2]), ...P.map((p) => [p.x + p.nx * (st.depth + 2), p.y + p.ny * (st.depth + 2)]).reverse()]; }), ...Object.values(PLOTS).map(corners), ...HOUSES.map(corners), ...WATER, ...CANALS].filter(near).map((P) => ({ P, x0: Math.min(...P.map((q) => q[0])) - 3, x1: Math.max(...P.map((q) => q[0])) + 3, y0: Math.min(...P.map((q) => q[1])) - 3, y1: Math.max(...P.map((q) => q[1])) + 3 }));
+  const free = (x, y) => [[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]].every(([a, b]) => !taken.some((q) => x > q.x0 && x < q.x1 && y > q.y0 && y < q.y1 && inside(q.P, x + a, y + b))), wood = (x, y) => [-12, 0, 12].some((a) => [-12, 0, 12].some((b) => cell.has(key(x + a, y + b))));
+  for (const side of [1, -1]) for (let i = 0, k = 0; i < T.n; i += 2, k++) for (const row of [0, 1]) { const u = hash(k, row * 2 + side), d = toWall(T, i, side) + (row ? 9.5 : 5.6) + 2.4 * hash(k, 5 + row); if (d > 40 || u < 0.12) continue; const p = T.posAt(i * T.step + 1.6 * u, side * d); T.wall(p.x, p.y, w); if (w.d > -3.2 || !wood(p.x, p.y) || !free(p.x, p.y) || outsideLane(C.lane, p.x, p.y) < 6) continue; out.push({ x: p.x, y: p.y, yaw: T.hd[i] + (u - 0.5) * 1.1, wide: 4.6 + 2.6 * hash(k, 9 + row), high: (row ? 3.6 : 2.5) + 1.7 * hash(k, 13 + row), kind: hash(k, 17 + row) < 0.5 ? 6 : 7, tone: hash(k, 21 + row) }); }
+  return out;
+}
+function undergrowth(C, site, flood) {
+  const cells = new Map(), c = new THREE.Color(), [red, green, blue] = PLACE.woodTint || [1, 1, 1]; for (const b of bushes(C)) { const k = `${Math.floor(b.x / 300)},${Math.floor(b.y / 300)}`; if (!cells.has(k)) cells.set(k, { p: [], u: [], c: [], n: [], i: [] }); const G = cells.get(k), z = C.groundZ(b.x, b.y) - 0.25, dx = (Math.cos(b.yaw) * b.wide) / 2, dy = (Math.sin(b.yaw) * b.wide) / 2, o = G.p.length / 3, u0 = (b.kind + 0.05) / 8, u1 = (b.kind + 0.95) / 8, flip = b.tone < 0.5, l = 0.62 + 0.5 * b.tone;
+    for (const [e, h] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { G.p.push(b.x + e * dx, z + h * b.high, -(b.y + e * dy)); G.u.push((e > 0) !== flip ? u1 : u0, 0.24 + h * 0.54); c.setRGB(l * (0.74 + 0.2 * hash(b.x, b.y)), l, l * 0.62).multiplyScalar(0.5 + 0.5 * h); G.c.push(c.r, c.g, c.b); G.n.push(0, 1, 0); } G.i.push(o, o + 1, o + 2, o, o + 2, o + 3); }
+  const mat = sunThrough(patch(flooded(new THREE.MeshStandardMaterial({ map: loadTexture(`${import.meta.env.BASE_URL}tex/${PLACE.forest}.webp`, { srgb: true, wrap: false }), color: new THREE.Color(red, green, blue), vertexColors: true, alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.95 }), flood, 0.05), 'bushes', { frag: { normal_fragment_begin: 'vec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), nonPerturbedNormal = normal;', aomap_fragment: '@\nreflectedLight.indirectDiffuse *= 1.7; reflectedLight.indirectSpecular *= 0.2; reflectedLight.directSpecular *= 0.35;' } }), 0.5);
+  for (const G of cells.values()) { const g = geometry(G.p, G.i, { uv: [G.u, 2], color: [G.c, 3] }); g.setAttribute('normal', new THREE.Float32BufferAttribute(G.n, 3)); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.name = 'bushes'; site.group.add(m); }
+}
+
+/** The black tower with screens and loudspeakers between the two straights of the hairpin, straight ahead as cars brake for it. It stands on the line of the wall there, where no car can get. */
+function tower(C, site) {
+  const T = C.track, s = 2655, o = {}; let d = 10; for (; d < 30; d += 0.1) { const p = T.posAt(s, -d); T.wall(p.x, p.y, o); if (o.d < 0.12) break; } const p = T.posAt(s, -d), z = C.groundZ(p.x, p.y), a = T.hd[Math.round(s / T.step)], K = site.kitAt(p.x, p.y), X = [Math.cos(a), Math.sin(a)], Y = [-X[1], X[0]], at = (u, v, h) => V(p.x + X[0] * u + Y[0] * v, p.y + X[1] * u + Y[1] * v, z + h), BLACK = '#17181b';
+  for (const u of [-0.32, 0.32]) for (const v of [-0.32, 0.32]) K.pipe('paint', at(u, v, -0.5), at(u, v, 14.6), 0.05, 4, BLACK); for (let h = 1; h < 14; h += 1.1) for (const [q, w] of [[[-0.32, -0.32], [0.32, -0.32]], [[0.32, -0.32], [0.32, 0.32]], [[0.32, 0.32], [-0.32, 0.32]], [[-0.32, 0.32], [-0.32, -0.32]]]) K.pipe('paint', at(...q, h), at(...w, h + 1.1), 0.03, 3, BLACK);
+  for (const [u, v] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const side = (t, h, out = 2.2) => at(u * out - v * t, v * out + u * t, h); K.face('dark', [side(-2.3, 6), side(2.3, 6), side(2.3, 9.4), side(-2.3, 9.4)]); banner(site.cloths, (t, q, h) => side(t, h, 2.24 + q * 0.02), -2.1, 2.1, 6.3, 9.1, u ? 0 : 2); K.pipe('paint', at(0, 0, 9.5), side(0, 9.5), 0.05, 4, BLACK); K.pipe('paint', at(0, 0, 13.4), side(0, 13.4, 1.7), 0.06, 4, BLACK); for (let k = 0; k < 4; k++) K.pipe('paint', side(-0.45, 13.1 - k * 0.42, 1.5 - k * 0.07), side(0.45, 13.1 - k * 0.42, 1.5 - k * 0.07), 0.2, 6, BLACK); }
+}
+
+/** What the crowd wears: much white, grey and red in all shades, so that a full stand reads as a pinkish grey, as on every picture of this race. */
+const FANS = ['#e4dfe0', '#e4dfe0', '#dcd6da', '#c9c2c9', '#c9c2c9', '#a7a2ab', '#8c8a96', '#2a2a34', '#2a2a34', '#1a1b23', '#1a1b23', '#ab2a3e', '#ab2a3e', '#bf4458', '#bf4458', '#cf8492', '#7c2436', '#29406f', '#29406f', '#6180b0', '#2f6f6d', '#d2ac3c', '#c96330'].map((c) => new THREE.Color(c));
+function dress(chunks) {
+  chunks.forEach(({ group }, q) => { const t = group.geometry.attributes.iTint; for (let i = 0; i < t.count; i++) { const c = FANS[Math.floor(hash(i, q) * FANS.length) % FANS.length]; if (hash(q, i) > 0.12) t.setXYZW(i, c.r, c.g, c.b, 0.94); } t.needsUpdate = true; });
 }
 
 /** The blue walls after the last chicane, one row on the wall and one above it on the fence. */
@@ -291,8 +321,8 @@ function hallPart(site, k, { F, l, w, h, lo, spire }) {
 
 export function build(C, flood, time) {
   const site = new Site(C, flood, PRINTS), SEA = C.json.farZ + 0.25, wide = (map, size) => (x, y) => { const k = `${Math.floor(x / size)},${Math.floor(y / size)}`; if (!map.has(k)) map.set(k, new Kit(SCALE)); return map.get(k); }; site.kitAt = wide(site.cells, 420); site.townAt = wide(site.streets, 1000); const gold = flooded(new THREE.MeshStandardMaterial({ color: 0x4a3417, roughness: 0.16, metalness: 0.75, envMapIntensity: 0.9, emissive: 0xffb45c, emissiveIntensity: 0, side: THREE.DoubleSide }), flood, 0.3); site.M.bronze = gold; const rooms = (site.M.rooms = roomGlass(flood));
-  C.scenery.stands.forEach((st, k) => tribune(C, site, st, STANDS[k])); pits(C, site); paddock(C, site, SEA); longTent(C, site, PLOTS.longTent); wallOfChampions(C, site); lawns(C, site, flood); trimWalls(C, site, flood); river(C, site, time, SEA); for (const shore of CANALS) makeLake(C, site, time, shore); casino(C, site); biosphere(C, site); bridges(C, site, SEA); jacquesCartier(C, site, SEA); habitat(C, site); landmarks(C, site); const lights = skyline(C, site, SEA);
+  C.scenery.stands.forEach((st, k) => tribune(C, site, st, STANDS[k])); pits(C, site); paddock(C, site, SEA); longTent(C, site, PLOTS.longTent); wallOfChampions(C, site); lawns(C, site, flood); trimWalls(C, site, flood); undergrowth(C, site, flood); tower(C, site); river(C, site, time, SEA); for (const shore of CANALS) makeLake(C, site, time, shore); casino(C, site); biosphere(C, site); bridges(C, site, SEA); jacquesCartier(C, site, SEA); habitat(C, site); landmarks(C, site); const lights = skyline(C, site, SEA);
   suites(C, site, PLOTS.suites, { porch: PLOTS.suites.porch, reach: 0.7 }); suites(C, site, PLOTS.lounge, { bay: 4.3, tint: '#dcdedb' }); suites(C, site, PLOTS.turnOne, { floors: 1, bay: 6 }); suites(C, site, PLOTS.turnOneEnd, { floors: 1, bay: 5 }); suites(C, site, PLOTS.chicane, { floors: 1, bay: 6.2, tint: '#e6e4dc' });
   const mine = new Set(), taken = new Set(); C.scenery.buildings.forEach((b, k) => { const [x, y] = b.p; const park = x > -1010 && x < -440 && y > 1740 && y < 2420; /* the halls and booths of La Ronde, which would otherwise look like offices */ if ((park || (x > -520 && x < 460 && y > -1080 && y < 1290)) && b.h < 80 && b.k !== 'pit') mine.add(b); else taken.add(k); if (OWN_SPOT.has(k) || IN_THE_WAY.has(k)) taken.add(k); });
-  small(C, site, { taken, special: (k, box) => hall(C, site, k, box) }); const chunks = site.finish(time); return { group: site.group, chunks, draws: (b) => (mine.has(b) ? 'all' : null), update(night) { site.update(night); site.M.glass.emissiveIntensity = 0.42 * night; /* whole walls of glass here: at the usual strength they read as a chequerboard */ gold.emissiveIntensity = 0.1 * night; rooms.emissiveIntensity = 0.75 * night; lights(night); } };
+  small(C, site, { taken, special: (k, box) => hall(C, site, k, box) }); const chunks = site.finish(time); dress(chunks); return { group: site.group, chunks, draws: (b) => (mine.has(b) ? 'all' : null), update(night) { site.update(night); site.M.glass.emissiveIntensity = 0.42 * night; /* whole walls of glass here: at the usual strength they read as a chequerboard */ gold.emissiveIntensity = 0.1 * night; rooms.emissiveIntensity = 0.75 * night; lights(night); } };
 }
