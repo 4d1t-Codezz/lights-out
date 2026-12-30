@@ -7,21 +7,21 @@ const exit = (from, to, side) => [[from, to - 11, side, { kerb: [ORANGE, WHITE],
 /** Asphalt right up to the white line, where elsewhere there is grass. */
 const asphalt = (from, to, side) => [from, to, side, { strip: [[99, ASPHALT]] }];
 
-// Boards, by their number in `boards`. A printed panel is 6 m of wall, so every border below lies where one panel ends and the next begins (test/zandvoort.test.mjs).
+// Boards, by their number in `boards`. A printed panel is 6 m of wall, so every border below lies where one panel ends and the next begins.
 const [GREEN_BEER, ZERO, OIL, OIL_BLUE, WATCH, PARCELS, CRUISES, TYRES, CROWN, HASHTAG, BARE] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, -1];
 /** Panels of 6 m that take turns along a straight. */
 const inTurns = (from, to, side, ...boards) => Array.from({ length: Math.round((to - from) / 6) }, (_, k) => [from + 6 * k, from + 6 * k + 5.5, side, boards[k % boards.length]]);
 
 export default {
   own: 'zandvoort', wild: true, forest: 'ardennes', bluePaint: false, town: { glass: 200, balconies: 6, walls: ['#d9d2c4', '#b98a68', '#e6e2d8', '#c9c4b8', '#a9765a'] }, ground: 'Building the grandstands and the dunes',
-  sky: 'clear',
-  road: [1.55, 1.68, 1.74], rubber: 0.15, patched: 0.03,
-  turf: '0.128, 0.134, 0.036', dry: 0.42, straw: '0.165, 0.132, 0.056',
+  sky: { as: 'cumulus', day: { sky: 1.6 } },
+  road: [1.2, 1.34, 1.42], rubber: 0.15, patched: 0.03,
+  turf: '0.098, 0.126, 0.028', dry: 0.3, straw: '0.165, 0.132, 0.056',
   rails: true, tyres: false, boardShare: 0, fence: '#7b8078',
   boards: [['#0f6b38', '#f2f2ee', 'Heineken'], ['#23509e', '#f2f2ee', '0.0'], ['#1f7a45', '#f2f2ee', 'aramco'], ['#2c6ea6', '#f2f2ee', 'aramco'], ['#17191d', '#e4e4e0', 'TAG Heuer'], ['#f0bd00', '#c4141f', 'DHL'], ['#1c2a55', '#eef0f2', 'MSC CRUISES'], ['#f2cf00', '#c4141f', 'PIRELLI'], ['#0a5a37', '#cdb56c', 'ROLEX'], ['#15171a', '#eeeeea', '#DutchGP']],
   walls: [
-    [3641, 3897, 1, GREEN_BEER], ...inTurns(-359, 301, 1, GREEN_BEER, ZERO), [301, 521, 1, GREEN_BEER], [521, 671, 1, HASHTAG], [671, 985, 1, OIL], [985, 1181, 1, HASHTAG], [1181, 1691, 1, WATCH], [1691, 1997, 1, BARE], [1997, 2425, 1, PARCELS], [2425, 2769, 1, CRUISES], [2769, 3105, 1, TYRES], [3105, 3641, 1, CROWN],
-    [3645, 3801, -1, BARE], [3801, 3929, -1, GREEN_BEER], ...inTurns(-327, -123, -1, GREEN_BEER, ZERO), [-123, -73, -1, GREEN_BEER], ...inTurns(-73, 317, -1, GREEN_BEER, ZERO), [317, 437, -1, GREEN_BEER], [437, 675, -1, HASHTAG], [675, 1019, -1, OIL], [1019, 1189, -1, HASHTAG], [1189, 1695, -1, WATCH], [1695, 2003, -1, BARE], [2003, 2295, -1, PARCELS], [2295, 2425, -1, BARE], [2425, 2749, -1, CRUISES], [2749, 3157, -1, TYRES], [3157, 3189, -1, HASHTAG], [3189, 3645, -1, CROWN],
+    [3641, 3897, 1, GREEN_BEER], ...inTurns(-359, 301, 1, GREEN_BEER, ZERO), [301, 523, 1, GREEN_BEER], [523, 671, 1, HASHTAG], [671, 985, 1, OIL], [985, 1181, 1, HASHTAG], [1181, 1695, 1, WATCH], [1695, 1997, 1, BARE], [1997, 2425, 1, PARCELS], [2425, 2769, 1, CRUISES], [2769, 3105, 1, TYRES], [3105, 3641, 1, CROWN],
+    [3645, 3801, -1, BARE], [3801, 3929, -1, GREEN_BEER], ...inTurns(-327, -123, -1, GREEN_BEER, ZERO), [-123, -73, -1, GREEN_BEER], ...inTurns(-73, 317, -1, GREEN_BEER, ZERO), [317, 437, -1, GREEN_BEER], [437, 675, -1, HASHTAG], [675, 1019, -1, OIL], [1019, 1189, -1, HASHTAG], [1189, 1695, -1, WATCH], [1695, 2003, -1, BARE], [2003, 2295, -1, PARCELS], [2295, 2425, -1, BARE], [2425, 2749, -1, CRUISES], [2749, 3153, -1, TYRES], [3153, 3189, -1, HASHTAG], [3189, 3645, -1, CROWN],
   ],
   paint: { // the narrow kerbs on the inside of the corners are faded red and white in short blocks; most of the lap has no kerb at all, only the line and then grass
     kerb: ['#a85540', '#dcd9d0'], block: 1.3, vergeWidth: 0.2, strip: [[0.04, WHITE], [99, DUST]],

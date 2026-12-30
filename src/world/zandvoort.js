@@ -7,6 +7,7 @@ import { frame } from './build.js';
 import { PIPE, Site, banner, bleachers, covered, facing, hash, inside, lamps, marquee, r, rail, small } from './stands.js';
 import { makeLake } from './lake.js';
 import { woods } from './woods.js';
+import { makeCrowd } from './crowd.js';
 import { clip, pieces } from './paint.js';
 import { heightUnit } from './land.js';
 
@@ -22,11 +23,11 @@ export const STANDS = [
   tubes('Pit', 24, '#3b4046', { base: 2.8, rise: 0.42, blocks: [[0.27, 24, 0, 0.97], [0.46, 22, 1, 0.99], [0.27, 24, 0, 0.95]], skirt: [1, 0, 2], front: 'panel', flags: 9 }),
   tubes('Ben Pon', 21, '#b9bdbf', { base: 1.8, rise: 0.43, blocks: [[0.4, 21, 0, 0.93], [0.34, 18, 1.6, 0.96], [0.26, 21, 0, 0.88]], skirt: [2, 5], flags: 6 }),
   tubes('Arena-Out', 19, '#8a6f4f', { base: 1.4, rise: 0.38, seat: 'plank', skirt: [6], front: 'open', flags: 2 }),
-  tubes('Arena exit', 23, '#e0660c', { base: 2.6, rise: 0.47, seat: 'bucket', blocks: [[0.5, 23, 0, 0.99], [0.5, 22, 0.6, 0.98]], skirt: [6, 0, 5], front: 'panel', flags: 8 }),
-  tubes('Arena west', 20, '#e8e6df', { base: 3, rise: 0.49, skirt: [0], front: 'cloth', flags: 4, blocks: [[1, 20, 0, 0.99]] }),
-  tubes('Arena north', 20, '#1f3d77', { base: 2.8, rise: 0.47, skirt: [5, 6], front: 'panel', flags: 3, blocks: [[1, 20, 0, 0.97]] }),
-  tubes('Arena entry', 16, '#9aa0a3', { base: 2.2, rise: 0.4, skirt: [6, 1], flags: 1, blocks: [[1, 16, 0, 0.92]] }),
-  tubes('Arena-In', 20, '#c8cbca', { base: 1.6, rise: 0.45, blocks: [[0.36, 17, 1.4, 0.9], [0.64, 20, 0, 0.97]], skirt: [1, 6], front: 'open', flags: 4 }),
+  tubes('Arena exit', 23, '#e0660c', { base: 2.6, rise: 0.47, seat: 'bucket', blocks: [[0.5, 23, 0, 0.99], [0.5, 22, 0.6, 0.98]], skirt: [6, 0, 5], front: 'panel', flags: 15 }),
+  tubes('Arena west', 20, '#e8e6df', { base: 3, rise: 0.49, skirt: [0], front: 'cloth', flags: 8, blocks: [[1, 20, 0, 0.99]] }),
+  tubes('Arena north', 20, '#1f3d77', { base: 2.8, rise: 0.47, skirt: [5, 6], front: 'panel', flags: 7, blocks: [[1, 20, 0, 0.97]] }),
+  tubes('Arena entry', 16, '#9aa0a3', { base: 2.2, rise: 0.4, skirt: [6, 1], flags: 4, blocks: [[1, 16, 0, 0.92]] }),
+  tubes('Arena-In', 20, '#c8cbca', { base: 1.6, rise: 0.45, blocks: [[0.36, 17, 1.4, 0.9], [0.64, 20, 0, 0.97]], skirt: [1, 6], front: 'open', flags: 11 }),
   tubes('Eastside 1', 20, '#a9adae', { base: 2.2, rise: 0.41, blocks: [[0.6, 20, 0, 0.94], [0.4, 16, 0, 0.9]], skirt: [7, 0], flags: 4 }),
   tubes('Eastside 2', 19, '#53585e', { base: 1.5, rise: 0.36, seat: 'plank', skirt: [7], front: 'open', flags: 3, blocks: [[0.33, 15, 0, 0.8], [0.67, 19, 0, 0.93]] }),
   tubes('Eastside 3', 19, '#dcdedb', { base: 2.5, rise: 0.39, skirt: [0, 7, 1], front: 'panel', flags: 5, blocks: [[0.5, 19, 0, 0.92], [0.5, 19, 0, 0.84]] }),
@@ -61,13 +62,30 @@ const soft = (x, y) => { const i = Math.floor(x), j = Math.floor(y), s = (t) => 
 /** The dunes themselves: ridges drawn out by the south-westerly wind, with hummocks on top. Metres above the coarse ground. */
 export const dune = (x, y) => { const a = x * 0.8 + y * 0.6, b = y * 0.8 - x * 0.6, bend = 1.4 * soft(x / 120, y / 120), n = 1 - Math.abs(2 * soft(a / 74 + bend, b / 40 + bend) - 1); return 0.9 + 4.6 * n * n * (0.45 + 0.75 * soft(x / 160 + 9, y / 160)) + 1.5 * soft(x / 17 + 3, y / 17) + 0.55 * soft(x / 6, y / 6 + 5); };
 
+// ---------- people on the banks
+/** Where the pictures from the cars show people outside the stands, right behind the fence: from, to along the lap, side, how many metres deep they stand, how far the ground climbs under them. The satellite picture has a track or bare ground there. */
+export const BANKS = [[1396, 1640, 1, 3, 0.5], [2262, 2430, 1, 5, 1.8], [3390, 3498, 1, 4, 1.4], [3498, 3632, 1, 7, 3], [3130, 3236, -1, 9, 4.6]];
+/** Outlines of everything on the map that a bank or a spectator has to keep clear of. */
+const solids = (C) => [...C.scenery.stands.map(({ front: f, depth }) => { const n = f.length, dx = f[n - 2] - f[0], dy = f[n - 1] - f[1], l = Math.hypot(dx, dy), P = []; for (let i = 0; i < n; i += 2) P.push([f[i], f[i + 1]]); return [...P, ...P.slice().reverse().map(([x, y]) => [x + (dy / l) * (depth + 5), y - (dx / l) * (depth + 5)])]; }), ...C.scenery.buildings.filter((b) => Math.abs(b.p[0]) < 700 && Math.abs(b.p[1]) < 600).map(corners)];
+/** How high the banks stand over the ground, as a function of the point and of `e`, its metres outside the barrier: a bank climbs as far as people stand on it, and falls away behind them. */
+export function banks(T, solid) {
+  const near = BANKS.map(([from, to, side, deep, rise]) => { const I = []; for (let i = Math.round(from / T.step); i <= to / T.step; i++) I.push(i); const X = I.map((i) => T.x[i]), Y = I.map((i) => T.y[i]); return { from, to, side, deep, rise, I, box: [Math.min(...X) - 75, Math.max(...X) + 75, Math.min(...Y) - 75, Math.max(...Y) + 75] }; });
+  return (x, y, e) => {
+    if (e < 0.8) return 0; let h = 0; for (const { from, to, side, deep, rise, I, box: b } of near) {
+      if (x < b[0] || x > b[1] || y < b[2] || y > b[3]) continue; let i = 0, r = 1e9; for (const k of I) { const d = Math.hypot(x - T.x[k], y - T.y[k]); if (d < r) { r = d; i = k; } }
+      if (r > 75 || side * ((y - T.y[i]) * T.tx[i] - (x - T.x[i]) * T.ty[i]) < 0) continue; const s = i * T.step, out = e < 15 ? e : Math.max(15, r - toWall(T, i, side)); // the map of the barriers knows no distance beyond 16 m
+      h = Math.max(h, rise * Math.min(1, Math.max(0, Math.min(s - from, to - s) / 9)) * Math.min(1, (out - 0.8) / deep) * (1 - smooth(deep + 3, deep + 14, out))); }
+    if (h) for (const P of solid) h *= smooth(0.5, 5, outside(P, x, y)); return h;
+  };
+}
+
 // dark scrub on the satellite picture in 10 m squares from the south-west corner of the near ground, three squares to a letter, each 0 to 3
 const SCRUB = '5AAAAQAAQ7DgAAaABlAAAAkIAKAAAAAg0DgRmBApBAAAAAAhuPAABWFBgAAAAfCAYAAQGAkybAAOAAQAAAAAZgCaB+7La//rAAAgDAAAAAAEAAq/rFtKAAAAAAq6xrA47/aqGJBAAA4BAAAAAAoAAF4/v97AAAAAEAAS+A8q//fgpuAYAdAAAAAAAsAAau///rBAAAAAAAB/GAwV+eQk1//XpAAAAAAAowAbegv6/BAAAAAAABFUBA2+7+hq7v/mAAAAAAAUkAqoQJ1/gAAAAAAAQaBAAt//fgv/q/HAAAAAAAIAQ/pqWm/3AAAAAEAEAAAgBmv/puGAAcBBAAAAAEAwfy71a72AAAAAgUAAAAAG6XqGAAAAtCAAAAAAYKgvQbAKZ/AAAAAUGAAAAAI4LAAAAAAUmAAAAAAoIQfQAAAk/AAAAAE5LAQGAEoqAAAAAAIfGAAAAAeBgPQBQJ4/AAAAAhKAAAAAAAdCAAAAAYGIAAAAQbAwLgYkQ+/AAAAApfAAAAAAQpFAAAAAiDgAAAAoBpvLY1A57/AAAAQ+7AAQAAA+mnBAAAA2BACAAAWQ/7rYosv+vALAAg//uEAAAA7nguAAAQ5AACAAAC4Bwu0q//++QIAAA//vDAAAQ7PA+aAAwsAACAAgBZYAq5/7//qwfAAg+/rPAAAgrfAUeHAUNAAFAAoQVuCdw///n/gHAAg/v4DAAAwl/XAorBIGAAMQ5qg7/LE8///g9ApAAQuDQQAAAhQ7bqB4aqHAAkA/L4//PA9v+fovAoBAABApqBAARRHUvWQmOGAAwCoC//BvA9//b+fAoCAAAAAAAAABCfr7/C4KGAAkHp4/HAtB4/7bv/AkCAAAAAAAAAgA+/7vLACDAAbPF8fAA8WB46qa+AwCAAAAAAAAAYC7+r26BACAAU8Q/BAAwKag//X+AgDQAAAAA0FQ0+h+Ak+vQKAAA+9LAAAgv4C+/L6AgKABQAAAAEQQ+CAAA6/ZeAA0iPAAAAApQGc+//AQLAGsAAAAAQAgfAQKkufRCAq8BAg6vB6B0q/9/AALAGQQAAAAQAAqAQvglvoKgCLAQV9KGuB87+//AAPAeEEAAAAgAAgBgNI1Kg/5xBAAw9rV8h/rp//AAOAFBKAAAAgAARCweIEAAQqdAAA4rpC82//S+NAAdAIweAAAAACAAZABUPUBGpGAAA9LgL0nf//5/AAcAYQbAAAAEAAAgHAQf6raAAAAA+bAPxP8//n/AAsAAQlAAAQIBQAAqBQt2+XAAAAAqbAsSfU6vawAA4AAA+CAAAUBQaAgWVCBqAAAAAA26AoG+46LkbAA0AAAtAAAAgAAlJAom2CAFAA4AAo+BwB+RoOAvAAwAAAAAAAABBAQZAAk4b6CBA0aAgW5yq4D4eA4AAwCAgAAAAAgZAAUAAUYY+CEAQvWqAQuWgK4fAAAAgHAAAAAAAg5GAAAEA4KZoQBAk/reKkBAqkvAAAAAbFAAAAAAIQuBAA0CgmH9GUAAAkvhBAAACOAAAAAoGAAAAAAIA4JAAAUQvKNoAAQWAgOaAAQIdKAGAAorAAAAAAFAA9BAAAKAgNkLAUluAgQCEAkgOAVAAAgBAAAAABAAQaAAAkvScA9AAAgKApoEAgRPAAAAAAAAAAAAAAAAkBAAAAVcAwCAAAQCQWrAQCcEQAAAAAAAAAAAAAAAEAAAAAsAwCAAAAIAkrGAJo4QBEAAAUAAAAAAAAAAVAAAAoAwFAAAAAAQiTAUAQAFAAAAQAAAAQAAAAAUFAAAkAwFAAAAAAAQKBkAABEAAAAgAAAAAAAAAAAQKQAgAgfAAAAAAAQKAwCmLoBAAAAAAAAAAAAAAAAQaIgRAvAAAAAAAAIEgHuKQIAAAAAAAAAAAAAAAAAQqC/r+GlaGAAAAAAALCAgkAAAAAAAAAAACAAAAEFAU+7rVprGAAQAAAAOtoCQBAAAAAQBAAAaAAAAAgaAAAlqBAAAAIRAAAZ7KAACAAABAZBFAAEAAAABAIZFAAAAAAAEEAAAAh/AkCFAAAAACAQABgCAAAApqGQAAKAEAQxPBAAAR/FgKGAAAAQAZEAJAIAUaUBAkCAIcAAFFQ+DAAAh/EgZCAAAAAAKkGAQQ9KIA+qGEA0BACAAApBAAAA/YUKFAAAAAAFAEAAAAAAVBAgKAgHAPAFg0CAAQk/R4aEAAAAAAAUBAAAAAAAAAAkBAuAKA9+mAAAA8/QhoAAAAAAAAKlCAApBkqCAAABA0CQA0GBQAAA//ACRBAAAAAAAgaMA+/Ag+WBAAAAQrqWHAQeAA4//QCQFAAAAAZAAAo2vSAg+SKAAAAA4q57/rBAA1/LRGGFAAAAA1CAA0/GkAAAZYAVGAAAlqBAAAAE5+7BqpLAAAAQKoCA0HAIAEAIAAE/mBAAAAAAAA4//+CslLAAAAYFAuAQgmAA2bAAkR0/vBAAAAAAp////BoXKAAAAgAAgCAAJA9///BUgRf/qqqAAA9////7BQBZAAAAABAECA//Sq/v7LAQR++///rAg//vqa6ABVJAAAAAAAEBBZ6f8b+utEAABhW6fqq6/u3f/CAIAAAAAQAEAABBAW+lHuvAAAACACQe+//ftso/SUFlRABAAAEQRABAAogLfOAKQAFQQko6v//H8q/RQHBiAAAAAEAAABAgmRQm/Rn0AIgpUKdq/PAQ/rAgvBeAEAAAYAABAgA6/gjvxmQGEAGiPoa2aAoWVEBqLpCIAAQWAEAQRQ8ewmdgigKCACiCpHAAwaAIAC6KZCUAAAABAA0/pJAwvZQjQ/EAAmJtVFAUllBAAQaUFgAAAAAEA077GAAuKAjgGQAA9KA4ugGFuFABRUtEwBAAAAAEw+rCAAQGAqGFEAAoGAA1Vf6vDABAEMB0CAAAAAAQaUUGAAUApCIABAQ+W++v///HAJAApKgDAAAAAQEg6/vAAAAtBkAaA0/v///////BFAAABAGAAAQBAA0/7/DAAkvDFkoD8A//+//XK+LJAAAAAMAAAAAAQ0/7/CAAIoDtkrCwy/v9//AA9/oAAAAAYAQAAAAQg2//rBAMpCaAepA//v4/qKA4/AAAAAAwAAAABAARq+XuBBc4BLwXaAogva+fuCg7AAAAAAwBABAAAABsBQGAEoaQfYZpHWAvFuqYBA7AAAEAAQCAAAAAAEqiAbAB0uB4p+qPWAZrXkAAQ/AAAAAAADAEAAAAEF4vFZA5rXJ6//fOa4oL9BAgvAwHAAAAAAAAAAAQAteA+G3vrA1//f6/fAY9CAAZAQKAAAAAAAAAAAAAOAgaQ+C/A4m7/DJRCA+AAA8AAAFAAAAAAAABAABAA4V6pKu85C8/rQ/gGZAAEwAAoDAAAAAAAABAAAAAqaC8fu8vAk+Xlt2IIAACgAAoAAAAAAAAAAAAEAkLmAwbtEJKEkVY5eIQAQC0AAAAAABAAAAAAAAEobFpLAGYs//aZK0rJcAAEAKAAAAUbRAAAAAAAAE4CAAEFAQk//b2SWGYgAAAEFAAgA+CAAAAAAAAAA8EEAAIAaQ9/et6CZ0WEAAUgAAQBkAAAAAAAAAAQEUAAHEE8Gg//LtACAo5ABAkAAACAAAAAAAAAAAgAAAAqGE9vA+ReAAAAASCEARAAAEAAAAAAAAAAAAAAAIFQE+/R9CmBGEAQE9BBUAAAcEAAAAAAAAAAAAFAAYAE5/r+WYFAAAdJ+HAEAAQIAAAAAAAAAAAAB+SKAAAE+/13aFAAAAQ2BAABAAkQAAAAAAAAABEl/7LAAQY0pSXQpCAAEgziAApAAAQvHAAAQBAgQFkfGBcAAeQ+GLQAGAAQA2CAABCAAB4HAAAAAQK4iAgCA4BAbxv1LQCQAAFAoAAQEEAAAApAIAAgBQ+JAAAAABAu652HobGAACCUAGAkKAAAAAAUAAAp+7/KAAAAJAyrQGJ4fVBACEAgvFAYAAEAAQuYAAl/uvvAAAARA2LAAUo/raACEA4/BAwAAAEBLA9BAAv/6/+GAAAApKQB4z//rAIAA0fC', SW = 117, ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 const scrub = (x, y) => { const i = Math.floor((x + 589) / 10), j = Math.floor((y + 516) / 10); if (i < 0 || i >= SW || j < 0 || j >= 103) return 0; const k = j * SW + i; return (ABC.indexOf(SCRUB[Math.floor(k / 3)]) >> (2 * (k % 3))) & 3; };
 
 /** Dunes as a skin over the coarse ground, coloured by the same photographs, and from here on part of the ground everything else stands on. */
 function dunes(C, site) {
-  const base = C.groundZ, T = C.track, t = C.json.terrain, g = C.json.ground, far = C.scenery.far, o = {}, G = new THREE.Group(), lift = (x, y) => { const m = wildness(T, x, y, o); return m > 0 ? m * dune(x, y) : 0; };
+  const base = C.groundZ, T = C.track, t = C.json.terrain, g = C.json.ground, far = C.scenery.far, o = {}, G = new THREE.Group(), bank = banks(T, solids(C)), lift = (x, y) => { const m = wildness(T, x, y, o); T.wall(x, y, o); return Math.max(m > 0 ? m * dune(x, y) : 0, bank(x, y, -o.d)); };
   C.groundZ = (x, y) => base(x, y) + (Math.abs(x) < 1250 && Math.abs(y) < 1210 ? lift(x, y) : 0);
   const dir = C.dir, U = { uSat: { value: loadTexture(dir + 'sat.jpg', { srgb: true, wrap: false, preview: dir + 'sat_s.jpg' }) }, uFar: { value: loadTexture(dir + 'far.jpg', { srgb: true, wrap: false, preview: dir + 'far_s.jpg' }) }, uGrain: { value: noiseMap() }, uBox: { value: new THREE.Vector4(g.x0, g.y0, g.w * g.g, g.h * g.g) }, uFarBox: { value: new THREE.Vector3(far.x, far.y, far.r) } };
   const mat = patch(new THREE.MeshStandardMaterial({ roughness: 0.95 }), 'dunes', { uniforms: U, vertHead: 'varying vec2 vG; varying float vUpright;', vert: { begin_vertex: '@\nvG = vec2(position.x, -position.z); vUpright = normal.y;' }, fragHead: `varying vec2 vG; varying float vUpright; uniform sampler2D uSat, uFar; uniform vec4 uBox; uniform vec3 uFarBox; ${GRAIN}`, frag: { map_fragment: `
@@ -101,6 +119,18 @@ function dunes(C, site) {
   const bush = woods(C, new Int16Array(near).buffer, site.flood).group; bush.name = 'scrub'; bush.traverse((m) => { m.castShadow = false; if (m.instanceColor) { const a = m.instanceColor.array; for (let i = 0; i < a.length; i += 3) { a[i] *= 1.75; a[i + 1] *= 1.4; a[i + 2] *= 1.6; } } }); site.group.add(bush);
 }
 
+/** People on the banks, standing where the ground lets them. The bank is drawn as a net 4 m wide, so their feet go on that net and not on the shape it was made from. */
+function onlookers(C, site) {
+  const T = C.track, solid = solids(C), q = rng(91), o = {}, net = (x, y) => { const i = Math.floor(x / 4) * 4, j = Math.floor(y / 4) * 4, u = (x - i) / 4, v = (y - j) / 4, a = C.groundZ(i, j), b = C.groundZ(i + 4, j + 4), c = u > v ? C.groundZ(i + 4, j) : C.groundZ(i, j + 4); return u > v ? a + (c - a) * u + (b - c) * v : a + (c - a) * v + (b - c) * u; };
+  return BANKS.map(([from, to, side, deep]) => {
+    const at = []; for (let s = from; s <= to; s += 4) { const i = Math.round(s / T.step) % T.n, d = side * toWall(T, i, side); at.push([T.x[i] - T.ty[i] * d, T.y[i] + T.tx[i] * d]); } const X = at.map((p) => p[0]), Y = at.map((p) => p[1]), feet = [];
+    for (let x = Math.min(...X) - 10; x < Math.max(...X) + 10; x += 0.72) for (let y = Math.min(...Y) - 10; y < Math.max(...Y) + 10; y += 0.72) {
+      const a = x + 0.5 * q(), b = y + 0.5 * q(); T.wall(a, b, o); const e = -o.d, turn = Math.atan2(o.nx, -o.ny); if (e < 1.5 || e > 1.5 + deep || q() < 0.12 + 0.4 * smooth(0.5, 0.75, soft(a / 7, b / 7))) continue; const i = T.nearest(a, b), s = i * T.step; if (s < from || s > to || side * ((b - T.y[i]) * T.tx[i] - (a - T.x[i]) * T.ty[i]) < 0 || solid.some((P) => outside(P, a, b) < 0.8)) continue;
+      feet.push(new THREE.Matrix4().makeRotationY(turn + 0.9 * (q() - 0.5)).setPosition(a, net(a, b) + 0.45, -b)); }
+    return feet;
+  });
+}
+
 // ---------- on and over the road
 /** Words painted on the run-off: [from, to, side, near, far, row of the sheet]; metres along the lap and from the white line, like the fields they lie on (look/zandvoort.js). They are read from the road. */
 export const WORDS = [[787.5, 797.5, -1, 0.9, 2.9, 0], [800.5, 810.5, -1, 0.9, 2.9, 0], [813.5, 823.5, -1, 0.9, 2.9, 0], [826.5, 836.5, -1, 0.9, 2.9, 0], [839.5, 849.5, -1, 0.9, 2.9, 0], [852.5, 862.5, -1, 0.9, 2.9, 0], [865.5, 875.5, -1, 0.9, 2.9, 0], [878.5, 888.5, -1, 0.9, 2.9, 0], [891.5, 901.5, -1, 0.9, 2.9, 0], [321, 336, 1, 1.6, 7.6, 1]];
@@ -117,13 +147,13 @@ function lettering(C, site) {
   const sheet = canvasTexture(1024, 256, (c, w, h) => { c.clearRect(0, 0, w, h); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#e8e6e0'; ['aramco', '0.0'].forEach((words, k) => { c.font = `700 ${k ? 150 : 158}px "Titillium Web", system-ui`; c.save(); c.translate(w / 2, (k + 0.5) * 128); c.scale(k ? 2.6 : 1.75, 1); c.fillText(words, 0, k ? 4 : -14); c.restore(); }); }, { wrap: false });
   const m = new THREE.Mesh(geometry(pos, idx, { uv: [uv, 2] }), flooded(new THREE.MeshStandardMaterial({ map: sheet, transparent: true, depthWrite: false, roughness: 0.78, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -10 }), site.flood, 0.35)); m.receiveShadow = true; m.renderOrder = 2; m.name = 'lettering'; site.group.add(m);
 }
-/** Printed arches just before two of the steel gantries, which carry the lights and cameras: metres along the lap, colour, colour of the panel on the right, words on either. */
-export const ARCHES = [[84.1, '#157a43', '#23509e', 'Heineken', '0.0'], [1930.1, '#1b2a57', '#1b2a57', 'crypto.com', 'crypto.com']];
-export const archFeet = (T, s) => [1, -1].map((side) => { const p = T.posAt(s, side * (toWall(T, Math.round(s / T.step), side, true) + 0.6)); return [p.x, p.y]; }); // on the barriers
+/** Printed arches, two of them just before the steel gantries that carry the lights and cameras: metres along the lap, colour, colour of the panel on the right, words on either, colour of the letters. */
+export const ARCHES = [[84.1, '#157a43', '#23509e', 'Heineken', '0.0', '#eeeeea'], [1512, '#3892bd', '#3892bd', 'DUTCH GRAND PRIX', '2026', '#eeeeea'], [1930.1, '#1b2a57', '#1b2a57', 'crypto.com', 'crypto.com', '#eeeeea'], [2388, '#eeb800', '#eeb800', 'DHL', 'DHL', '#c4141f']];
+export const archFeet = (T, s) => [1, -1].map((side) => { const p = T.posAt(s, side * (toWall(T, Math.round(s / T.step), side, true) + 0.2)); return [p.x, p.y]; }); // on the barriers: at the start line the pit lane begins a hand's breadth behind them
 function arches(C, site) {
-  for (const [s, colour, other, left, right] of ARCHES) { const T = C.track, road = T.posAt(s), [a, b] = archFeet(T, s), F = frame(a, b, road.z), K = site.kitAt(...a), l = F.l; // from the left leg to the right one; outward is back towards the cars
-    K.box('paint', F, [0, l], [0, 0.55], [6.45, 8.25], colour); for (const e of [0, l - 0.55]) K.box('paint', F, [e, e + 0.55], [0, 0.55], [-1, 6.45], colour);
-    const w = l - 1.6, face = canvasTexture(1024, 96, (c, W, H) => { c.fillStyle = colour; c.fillRect(0, 0, W, H); c.fillStyle = other; c.fillRect(W * 0.62, 0, W * 0.38, H); c.fillStyle = '#eeeeea'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 74px "Titillium Web", system-ui'; c.fillText(left, W * 0.32, H * 0.54); c.fillText(right, W * 0.81, H * 0.54); }, { wrap: false }), m = new THREE.Mesh(new THREE.PlaneGeometry(w, 1.55), flooded(new THREE.MeshStandardMaterial({ map: face, roughness: 0.6 }), site.flood, 0.35)); m.position.copy(F.at(l / 2, 0.57, 7.35)); m.rotation.y = road.hd - Math.PI / 2; m.name = 'arch'; site.group.add(m); }
+  for (const [s, colour, other, left, right, ink] of ARCHES) { const T = C.track, road = T.posAt(s), [a, b] = archFeet(T, s), F = frame(a, b, road.z), K = site.kitAt(...a), l = F.l; // from the left leg to the right one; outward is back towards the cars
+    K.box('paint', F, [0, l], [0, 0.55], [6.45, 8.25], colour); for (const e of [0, l - 0.3]) K.box('paint', F, [e, e + 0.3], [0, 0.55], [-1, 6.45], colour);
+    const w = l - 1.6, face = canvasTexture(1024, 96, (c, W, H) => { c.fillStyle = colour; c.fillRect(0, 0, W, H); c.fillStyle = other; c.fillRect(W * 0.62, 0, W * 0.38, H); c.fillStyle = ink; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 74px "Titillium Web", system-ui'; c.fillText(left, W * 0.32, H * 0.54); c.fillText(right, W * 0.81, H * 0.54); }, { wrap: false }), m = new THREE.Mesh(new THREE.PlaneGeometry(w, 1.55), flooded(new THREE.MeshStandardMaterial({ map: face, roughness: 0.6 }), site.flood, 0.35)); m.position.copy(F.at(l / 2, 0.57, 7.35)); m.rotation.y = road.hd - Math.PI / 2; m.name = 'arch'; site.group.add(m); }
 }
 
 /** The North Sea from the waterline (traced on the wide picture) to the horizon, with surf on the beach. */
@@ -206,7 +236,7 @@ function others(C, site) {
 export function build(C, flood, time) {
   const site = new Site(C, flood, PRINTS); site.M.ribbed.metalness = 0.1; site.M.ribbed.color.multiplyScalar(1.3); site.M.van = flooded(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.6, color: 0xd8d8d8 }), flood, 0.08); /* the park has no floodlights */ site.M.skin = site.M.paint; /* skin: paint that takes no shadow, where thin sheets would shade themselves in stripes */ const K = (st) => site.kitAt(st.front[0], st.front[1]); dunes(C, site); lettering(C, site); arches(C, site); sea(C, site, time); for (const P of PONDS) makeLake(C, site, time, P);
   C.scenery.stands.forEach((st, k) => (k ? bleachers(C, K(st), st, STANDS[k], site.blocks, site.cloths, site.flags) : covered(C, site, st, STANDS[k]))); mainRoof(C, site); pits(C, site); others(C, site);
-  const chunks = site.finish(time); site.group.traverse((o) => { if (o.name === 'skin') o.receiveShadow = o.castShadow = false; }); const ORANGE = ['#e0660c', '#e87312', '#d9560a', '#f07c10', '#c94f08'].map((c) => new THREE.Color(c)), q = rng(53); // three in five wear orange here
+  const chunks = [...site.finish(time), ...onlookers(C, site).filter((b) => b.length).map((b) => { const c = makeCrowd(b, time, { stand: 0.85 }); site.group.add(c.group); return c; })]; site.group.traverse((o) => { if (o.name === 'skin') o.receiveShadow = o.castShadow = false; }); const ORANGE = ['#d8590c', '#e06c14', '#c9470f', '#e57a1c', '#ad3a14'].map((c) => new THREE.Color(c)), q = rng(53); // three in five wear orange here
   for (const { group: m } of chunks) { const t = m.geometry.attributes.iTint; for (let i = 0; i < t.count; i++) if (q() < 0.62) { const c = ORANGE[Math.floor(q() * 5)], v = 0.75 + 0.3 * q(); t.setXYZW(i, c.r * v, c.g * v, c.b * v, 0.92); } }
   return { group: site.group, chunks, update: (night) => site.update(night), draws: (b) => (b.h >= 20 ? null : 'all') };
 }
