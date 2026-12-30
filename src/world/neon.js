@@ -92,6 +92,32 @@ export class Names {
   mesh() { return new THREE.Mesh(geometry(this.p, null, { uv: [this.u, 2] }), this.mat); }
 }
 
+// ---------- LED strips on the inside of the track walls, and the lamps' glare
+const BAND = { long: 24, foot: 0.14, top: 0.98 }; // m: one repeat of a strip's picture, its lower and its upper edge on the wall
+/** What runs on the strips, a row each: colour, letters, darker shapes, words. Plain words, no logos. */
+const BANDS = [['#d3121a', '#fff1ee', '#5d060b', ['TEQUILA', 'LAS VEGAS GP']], ['#0c9a34', '#d8ffe0', '#064d1b', ['HEINEKEN', '0.0']], ['#2f6bff', '#f2f8ff', '#0d2f9c', ['LAS VEGAS', 'STRIP CIRCUIT']], ['#d8145f', '#fff0f6', '#7a0a38', ['T-MOBILE', 'TURN 6']]];
+export class LedBands {
+  constructor() {
+    this.p = []; this.u = []; this.c = []; const map = canvasTexture(2048, 512, (c, w, h) => { const H = h / BANDS.length; c.textAlign = 'center'; c.textBaseline = 'middle'; BANDS.forEach(([bg, fg, dark, words], k) => { const y = k * H; c.fillStyle = bg; c.fillRect(0, y, w, H); c.fillStyle = dark; for (const [x, l] of [[0.44, 0.13], [0.93, 0.07]]) { c.beginPath(); c.moveTo(x * w, y); c.lineTo((x + l) * w, y); c.lineTo((x + l) * w - 60, y + H); c.lineTo(x * w - 60, y + H); c.fill(); } c.fillStyle = fg; c.font = `900 ${H * 0.74}px ${FONT}`; c.fillText(words[0], w * 0.21, y + H * 0.54, w * 0.36); c.font = `700 ${H * 0.56}px ${FONT}`; c.fillText(words[1], w * 0.73, y + H * 0.54, w * 0.28); }); });
+    this.mat = new THREE.MeshStandardMaterial({ color: 0x0b0b0d, roughness: 0.35, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.6, vertexColors: true, side: THREE.DoubleSide }); patch(this.mat, 'ledband', { frag: { emissivemap_fragment: '@\ntotalEmissiveRadiance *= vColor.rgb;' } });
+  }
+  /** One piece of strip from a to b (east, north, height of the ground), as seen from the track with a on the left. at: metres along the strip, row: which picture, level: how bright this panel is beside the others. */
+  add(a, b, at, row, level) { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), u0 = at / BAND.long, u1 = (at + l) / BAND.long, v1 = 1 - (row + 0.03) / BANDS.length, v0 = 1 - (row + 0.97) / BANDS.length; for (const [q, h, u, v] of [[a, BAND.foot, u0, v0], [b, BAND.foot, u1, v0], [b, BAND.top, u1, v1], [a, BAND.foot, u0, v0], [b, BAND.top, u1, v1], [a, BAND.top, u0, v1]]) { this.p.push(q[0], q[2] + h, -q[1]); this.u.push(u, v); this.c.push(level, level, level); } }
+  mesh() { const m = new THREE.Mesh(geometry(this.p, null, { uv: [this.u, 2], color: [this.c, 3] }), this.mat); m.name = 'ledbands'; return m; }
+}
+/** The glare round a lamp: a small burnt-out core with a soft edge, only for those the lamp points at. Seen from behind, a lamp is dark. */
+export class Glare {
+  constructor() { this.p = []; this.a = []; this.e = []; this.i = []; }
+  add(at, aim) { const b = this.p.length / 3; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { this.p.push(at.x, at.y, at.z); this.a.push(aim.x, aim.y, aim.z); this.e.push(x, y); } this.i.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+  mesh() {
+    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { uN: { value: 0 } },
+      vertexShader: `attribute vec3 aAim; attribute vec2 aEdge; uniform float uN; varying vec2 vE; varying float vK; void main() { vE = aEdge; vec4 m = modelViewMatrix * vec4(position, 1.0); float d = length(m.xyz), seen = dot(normalize(cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz), aAim), big = max(1.0, 0.0085 * d); // far away a lamp is never smaller than the lens can draw
+        vK = uN * smoothstep(-0.12, 0.4, seen) * smoothstep(3.0, 14.0, d) / big; m.xy += aEdge * big * (0.55 + 0.45 * smoothstep(-0.1, 0.6, seen)); m.z += 0.6; gl_Position = projectionMatrix * m; }`,
+      fragmentShader: 'varying vec2 vE; varying float vK; void main() { float r = length(vE); if (r > 1.0 || vK < 0.002) discard; float core = exp(-r * r * 26.0), halo = 0.05 * (1.0 - r) * (1.0 - r); gl_FragColor = vec4(vec3(0.96, 1.0, 1.0) * vK * (7.0 * core + halo * 6.0), 0.0); }' });
+    const m = new THREE.Mesh(geometry(this.p, this.i, { aAim: [this.a, 3], aEdge: [this.e, 2] }), mat); m.renderOrder = 3; m.name = 'glare'; return m;
+  }
+}
+
 /** The skin of the Sphere: four pictures that take turns, drawn by rows of round LEDs that show when you are close. */
 export function orb(time) {
   const W = 1024, H = 512, art = canvasTexture(W * 2, H * 2, (c) => {
