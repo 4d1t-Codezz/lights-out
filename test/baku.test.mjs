@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { inside } from '../src/world/stands.js';
-import { EXTRA, SPECIAL, STANDS, WALL, cityWall, clearTrees, oldHouses, railOf } from '../src/world/baku.js';
+import { EXTRA, SPECIAL, STANDS, WALL, avenueTrees, cityWall, clearTrees, covers, oldHouses, railOf, streetPaint } from '../src/world/baku.js';
 
 const T = loadTrack('baku'), L = loadPit('baku', T), scenery = JSON.parse(fs.readFileSync(new URL('../public/tracks/baku/scenery.json', import.meta.url)));
 const pairs = (p) => { const P = []; for (let i = 0; i < p.length; i += 2) P.push([p[i], p[i + 1]]); return P; }, solid = (b) => !['roof', 'carport'].includes(b.k);
@@ -47,4 +47,11 @@ test('the stone of the city wall stays behind the barrier: its walk and its towe
 });
 test('no tree grows through a stand or an added building', () => {
   const kept = clearTrees({ track: T, scenery }, [...EXTRA, ...oldHouses({ track: T, scenery }, scenery.buildings)].map((b) => pairs(b.p))), o = {}; assert.ok(kept.length > scenery.trees.length * 0.7); for (let k = 0; k < kept.length; k += 2) { T.wall(kept[k], kept[k + 1], o); assert.ok(o.d < 0, 'a tree on the road'); for (const e of EXTRA) assert.ok(!inside(pairs(e.p), kept[k], kept[k + 1])); }
+});
+test('the paint and the drain covers of the city streets lie between the white lines', () => {
+  const at = (w, s) => w[Math.round(s / T.step) % T.n], wrong = [], on = (s, d) => { if (d > at(T.wl, s) - 0.2 || d < 0.2 - at(T.wr, s)) wrong.push(`${d.toFixed(1)} m at ${Math.round(s)}`); };
+  for (const [from, to, left, right] of streetPaint(T)) for (const s of [from, to]) { on(s, left); on(s, right); } for (const [s, d] of covers(T)) { on(s, d - 0.36); on(s, d + 0.36); } assert.deepEqual(wrong, []);
+});
+test('the trees along the avenues stand behind the walls, off the pit lane and in nobody\'s house', () => {
+  const o = {}, trees = pairs(avenueTrees({ track: T, lane: L, scenery })); assert.ok(trees.length > 150); for (const [x, y] of trees) { T.wall(x, y, o); assert.ok(o.d < -2.5, 'a tree at the road'); offThePits(x, y, 'a tree'); for (const b of rings) assert.ok(!inside(b.P, x, y), `a tree in ${b.name}`); }
 });
