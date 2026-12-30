@@ -26,8 +26,8 @@ export const lamps = (K, F, pts) => { for (const [s, o, h, w = 0.35] of pts) K.b
 const STEP_DOWN = 0.9; // m of slope under one level stand
 const PRINT_ROWS = 8; // on the sheet of banner prints
 export function banner(cloths, at, s0, s1, lo, hi, row, flip = false) { // a printed sheet tied at its corners: it sags along the top, bellies out and no two hang the same
-  const N = 8, sag = 0.05 + 0.14 * r(), belly = 0.08 + 0.25 * r(), slip = r() < 0.12 ? 0.4 + 0.5 * r() : 0, u0 = r() * 0.4, fade = 0.62 + 0.38 * r(), b = cloths.p.length / 3; // slip: one corner has come loose
-  for (let q = 0; q <= 3; q++) for (let k = 0; k <= N; k++) { const f = k / N, v = q / 3, arch = 4 * f * (1 - f), w = at(s0 + (s1 - s0) * f, belly * arch * (1 - 0.6 * v) + 0.03 * Math.sin(f * 21 + q), lo + (hi - lo) * v - sag * arch * v - slip * f ** 6 * v); cloths.p.push(w.x, w.y, w.z); cloths.u.push(u0 + ((s1 - s0) / 16) * (flip ? 1 - f : f), 1 - (row + 1 - v * 0.98 - 0.01) / PRINT_ROWS); cloths.c.push(fade, fade, fade); if (k && q) { const d = b + q * (N + 1) + k, a = d - N - 1; cloths.i.push(a - 1, d - 1, a, a, d - 1, d); } }
+  const N = 8, sag = 0.05 + 0.14 * r(), belly = 0.08 + 0.25 * r(), slip = r() < 0.12 ? 0.4 + 0.5 * r() : 0, words = Math.max(1, Math.round(Math.abs(s1 - s0) / 8)) / 2, u0 = r() < 0.5 ? 0 : 0.5, fade = 0.62 + 0.38 * r(), b = cloths.p.length / 3; // slip: one corner has come loose; words: the print holds its name twice, and a sheet shows whole names only, made to its own length
+  for (let q = 0; q <= 3; q++) for (let k = 0; k <= N; k++) { const f = k / N, v = q / 3, arch = 4 * f * (1 - f), w = at(s0 + (s1 - s0) * f, belly * arch * (1 - 0.6 * v) + 0.03 * Math.sin(f * 21 + q), lo + (hi - lo) * v - sag * arch * v - slip * f ** 6 * v); cloths.p.push(w.x, w.y, w.z); cloths.u.push(u0 + words * (flip ? 1 - f : f), 1 - (row + 1 - v * 0.98 - 0.01) / PRINT_ROWS); cloths.c.push(fade, fade, fade); if (k && q) { const d = b + q * (N + 1) + k, a = d - N - 1; cloths.i.push(a - 1, d - 1, a, a, d - 1, d); } }
 }
 /** The front of a stand, moved back as a whole if the map has it on or too near the barrier. */
 const CLEAR = 1.8;

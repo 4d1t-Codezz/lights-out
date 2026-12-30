@@ -14,3 +14,7 @@ for (const id of ids) test(`${id}: the ground follows the pit lane and leaves th
   let worst = 0, at = 0; for (let i = 0; i < lane.n; i++) if (!(lane.dig[i] > 0)) { const o = Math.abs(groundZ(lane.x[i], lane.y[i]) - lane.z[i]); if (o > worst) { worst = o; at = i; } } assert.ok(worst < 0.5, `lane and ground differ by ${worst.toFixed(2)} m at ${at} m of the lane`);
   const moved = Math.max(...before.map((z, i) => Math.abs(z - groundZ(T.x[i], T.y[i])))); assert.ok(moved < 0.3, `the ground under the road moved by ${moved.toFixed(2)} m`);
 });
+test('the ground beside a road that dives under a bridge stays low enough not to come through the abutment', async () => {
+  const { gradeVerges } = await import('../src/world/land.js'), b = fs.readFileSync('public/tracks/suzuka/terrain.bin'), h = new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), T = loadTrack('suzuka'), t = T.meta.terrain; gradeVerges(T, t, h);
+  const groundZ = nearLand(T.meta, h, null), [under] = T.meta.crossings[0]; for (let s = under - 25; s <= under + 25; s += 1) for (const side of [1, -1]) { const at = T.posAt(s, 0), half = (side > 0 ? T.wl : T.wr)[at.i]; for (const out of [0.5, 1.5, 2.5]) { const p = T.posAt(s, side * (half + out)), up = groundZ(p.x, p.y) - T.z[at.i]; assert.ok(up < 0.8, `${up.toFixed(1)} m above the road, ${out} m beside it at ${s.toFixed(0)} m`); } }
+});

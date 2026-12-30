@@ -167,7 +167,7 @@ function park(C, site) {
 /** Where the track passes over itself: painted boards along both faces of the bridge, over the parapets that structures.js builds. */
 export function crossover(C, site) {
   for (const q of crossings(C)) for (const side of [1, -1]) { const at = (u, o, h) => { const s = q.over + u, p = C.track.posAt(s, q.half(s, side) + side * (0.08 + o * 0.15)); return V(p.x, C.track.posAt(s).z + h, -p.y); }; for (const [a, b, row] of [[-13, -4.6, 2], [-4.2, 4.2, 0], [4.6, 13, 1]]) {
-    const u = site.cloths.u, k0 = u.length; banner(site.cloths, at, a, b, -q.deep + 0.05, 0.98, row, side > 0); const shift = 0.25 - (u[k0] + u[k0 + 16]) / 2; for (let k = k0; k < u.length; k += 2) u[k] += shift; // a cloth starts anywhere in its print, but these are as long as one word (the first half of the sheet), so the word goes in the middle
+    banner(site.cloths, at, a, b, -q.deep + 0.05, 0.98, row, side > 0);
   } }
 }
 
