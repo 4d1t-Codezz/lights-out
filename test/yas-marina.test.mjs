@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { along } from '../src/world/build.js';
+import { balance } from '../src/world/lamps.js';
 import { seatLine } from '../src/world/seating.js';
 import { inside } from '../src/world/stands.js';
-import { BASIN, DISHES, DRY, FINGERS, HALLS, STAIRS, STALLS, STANDS, TOWER, TREES, VILLAS, berths, parked, reach } from '../src/world/yas-marina.js';
+import { BASIN, DISHES, DRY, FINGERS, HALLS, STAIRS, STALLS, STANDS, TOWER, TREES, VILLAS, berths, parked, raceLights, reach } from '../src/world/yas-marina.js';
 
 const T = loadTrack('yas-marina'), L = loadPit('yas-marina', T), scenery = JSON.parse(fs.readFileSync(new URL('../public/tracks/yas-marina/scenery.json', import.meta.url)));
 const ring = (b) => { const P = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i], b.p[i + 1]]); return P; };
@@ -54,4 +55,13 @@ test('cars, small trees and stalls keep clear of the road, the stands, the masts
   const cars = parked(), stalls = STALLS.flatMap(([x, y, l, w]) => [[0, 0], [l, 0], [l, w], [0, w], [l / 2, w / 2]].map(([a, b]) => [x + a * 0.993 + b * 0.12, y + a * 0.12 - b * 0.993])), all = [...cars, ...TREES, ...stalls]; assert.ok(cars.length > 400, `${cars.length} cars`);
   for (const [x, y] of all) { const where = `${x.toFixed(0)}, ${y.toFixed(0)}`; assert.ok(wall(x, y) < -2, `${where} is on the road`); for (const b of solid) assert.ok(!inside(b.P, x, y), `${where} is in building ${b.k}`); for (const [u, v] of ground.flat()) assert.ok(Math.hypot(u - x, v - y) > 3, `${where} is in a stand`); }
   for (const [x, y] of [...TREES, ...stalls]) { for (const [u, v] of cars) assert.ok(Math.hypot(u - x, v - y) > 1.8, `a car at ${u.toFixed(0)}, ${v.toFixed(0)}`); for (const [u, v] of DISHES) assert.ok(Math.hypot(u - x, v - y) > 1.2, `a mast at ${u}, ${v}`); }
+});
+// The pictures from the cars show tall masts all round, long rows of low lamps on one side at a time, and a line of lamps under the roofs along the start straight.
+test('light masts and low lamps stand behind the barriers, clear of the pit lane, the stands, the harbour and every building', () => {
+  const { masts, posts } = raceLights(T, L, scenery), all = [...masts, ...posts]; assert.ok(masts.length > 50 && masts.length < 130, `${masts.length} masts`); assert.ok(posts.length > 200, `${posts.length} low lamps`);
+  for (const { x, y } of all) { const where = `${x.toFixed(0)}, ${y.toFixed(0)}`; assert.ok(wall(x, y) < -0.8, `${where}: ${wall(x, y).toFixed(1)}`); assert.ok(pit(x, y) > 5, `${where}: pit lane`); assert.ok(!inside(BASIN, x, y), `${where}: in the water`); for (const b of buildings) if (b.kind !== 'roof' && b.kind !== 'carport') assert.ok(!inside(b.P, x, y), `${where}: in building ${b.k}`); for (const [u, v] of ground.flat()) assert.ok(Math.hypot(u - x, v - y) > 2, `${where}: in a stand`); }
+  for (const p of posts) for (const q of posts) if (Math.abs(p.s - q.s) < 12) assert.equal(p.side, q.side, `low lamps on both sides at ${p.s}`);
+});
+test('the lamps light the road all the way round, evenly enough to race', () => {
+  const { lamps } = raceLights(T, L, scenery); assert.ok(lamps.length < 330, `${lamps.length} lamps`); const { light, at } = balance(lamps, T), dark = at.filter((_, k) => light[k] < 0.4); assert.equal(dark.length, 0, `dark at ${dark.slice(0, 8).map((p) => p.map(Math.round).join()).join(' ')}`);
 });
