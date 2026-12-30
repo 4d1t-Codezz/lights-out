@@ -3,7 +3,7 @@
 // Judged by eye from pictures: storeys, colours, banners, the shapes of the boats. Set by hand: the sea stands at -7.2 m on the scale of the height data, about a metre below the quay by the pool, because the data has no quay walls.
 import * as THREE from 'three';
 import { NOISE, canvasTexture, flooded, geometry, loadTexture, patch, pitBuilding, rng, toWall } from './util.js';
-import { frame } from './build.js';
+import { Kit, frame } from './build.js';
 import { PIPE, Site, banner, bleachers, facing, hash, inside, rail } from './stands.js';
 import { Fronts } from './neon.js';
 import { standFront } from './vegas.js';
@@ -195,6 +195,13 @@ function relief(K, F, l, { h, mode, seed, look }) {
 /** Tiled roofs that fall to every side, for houses whose outline allows it. */
 function tiled(K, P, z, colour) { const [cx, cy] = middle(P), rise = Math.min(3.4, 1.2 + Math.sqrt(P.length) * 0.5), V = (p, f, h) => new THREE.Vector3(cx + (p[0] - cx) * f, h, -(cy + (p[1] - cy) * f)); P.forEach((p, i) => { const q = P[(i + 1) % P.length]; K.face('shingle', [V(p, 1.05, z), V(q, 1.05, z), V(q, 0.36, z + rise), V(p, 0.36, z + rise)], colour); }); K.face('shingle', P.map((p) => V(p, 0.36, z + rise)), colour); }
 
+/** The map draws a building over the tunnel down to the ground, which would put its front between the pillars. That part of its outline moves out behind the tunnel's wall. */
+export function besideTunnel(T, P, clear = 4.2) {
+  const at = {}, near = (x, y) => T.locate(x, y, T.nearest(x, y), at), over = ([x, y]) => { const q = near(x, y); return T.inTunnel(q.s, 4) && Math.abs(q.d) < 30; }; if (!P.some(over)) return P;
+  const fine = P.flatMap((a, i) => { const b = P[(i + 1) % P.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3)); return over(a) || over(b) ? Array.from({ length: n }, (_, k) => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]) : [a]; }); let moved = false;
+  const out = fine.map(([x, y]) => { const q = near(x, y), side = Math.sign(q.d), e = Math.abs(q.d) - (side > 0 ? q.wl : q.wr); if (!T.inTunnel(q.s, 4) || e >= clear) return [x, y]; moved = true; const p = T.posAt(q.s, q.d + side * (clear - e)); return [p.x, p.y]; }); return moved ? out : P;
+}
+
 function town(C, site, drawn) {
   const near = new Fronts(), far = new Fronts(), T = C.track, G = C.json.ground, road = [], pos = [], uv = [], idx = []; for (let s = 0; s < T.length; s += 6) { const c = T.posAt(s); road.push([c.x, c.y]); } const toRoad = (x, y) => { let d = 1e9, q = road[0]; for (const p of road) { const e = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (e < d) { d = e; q = p; } } return { d: Math.sqrt(d), q }; };
   const lid = (P, top) => { const at = pos.length / 3; for (const [u, v] of P) { pos.push(u, top, -v); uv.push((u - G.x0) / (G.w * G.g), (v - G.y0) / (G.h * G.g)); } for (const t of THREE.ShapeUtils.triangulateShape(P.map(([u, v]) => new THREE.Vector2(u, v)), [])) idx.push(...t.map((q) => q + at)); };
@@ -202,7 +209,7 @@ function town(C, site, drawn) {
     const { h, look } = own; near.add(P, z, low, z + h, look, own.seed); P.forEach((a, i) => { const e = P[(i + 1) % P.length], l = Math.hypot(e[0] - a[0], e[1] - a[1]); if (l < 4.5 || h < 8 || own.blank) return; const m = [(a[0] + e[0]) / 2, (a[1] + e[1]) / 2], { d, q } = toRoad(...m), face = ((q[0] - m[0]) * (e[1] - a[1]) - (q[1] - m[1]) * (e[0] - a[0])) / l / (d || 1); if (d < 80 && (face > 0.2 || own.show)) relief(site.kitAt(...m), frame(a, e, z), l, own); }); };
   C.scenery.buildings.forEach((b, k) => {
     if (drawn.has(b) || b.k === 'roof' || b.k === 'carport') return; if (REPLACED.has(k)) { drawn.set(b, 'all'); return; }
-    const P = ringOf(b.p), [x, y] = middle(P), away = Math.hypot(x, y) > 1100 ? 1e4 : toRoad(x, y).d, close = away < 420 || !!KNOWN[k], own = character(b, k, P, close), zs = P.map((p) => C.groundZ(...p)), low = Math.min(...zs);
+    const P = besideTunnel(T, ringOf(b.p)), [x, y] = middle(P), away = Math.hypot(x, y) > 1100 ? 1e4 : toRoad(x, y).d, close = away < 420 || !!KNOWN[k], own = character(b, k, P, close), zs = P.map((p) => C.groundZ(...p)), low = Math.min(...zs);
     if (!close) { const z = C.groundZ(b.p[0], b.p[1]); far.add(P, z, b.b ? z + b.b : low - 1, z + Math.max(b.h, (b.b || 0) + 2.5), own.look, own.seed); drawn.set(b, 'walls'); return; } // the shared code lays the roof on these, by the same rule for its height
     const door = KNOWN[k]?.door, z = door ? C.groundZ(...door) : low, hip = P.length < 9 && own.h < 26 && own.mode === OLD && own.area < 700 && own.area > Math.abs(THREE.ShapeUtils.area(hull(P))) * 0.93; drawn.set(b, 'all'); if (!door) own.h += Math.min(Math.max(...zs) - low, 14); // on a slope the storeys start at the downhill side and are counted from the uphill one, as they are in this town
     block(P, z, b.b ? z + b.b : low - 1.5, own);
@@ -327,23 +334,39 @@ export function paved(C, site, outline, colour) {
   for (let x = t.x0 + Math.floor((Math.min(...xs) - t.x0) / step) * step; x < Math.max(...xs); x += step) for (let y = t.y0 + Math.floor((Math.min(...ys) - t.y0) / step) * step; y < Math.max(...ys); y += step) { const cx = x + step / 2, cy = y + step / 2; C.track.wall(cx, cy, o); if (o.d > -1.3 || !inside(outline, cx, cy) || C.track.locate(cx, cy, C.track.nearest(cx, cy), at).d < 0) continue; /* right of the road the pit lane comes up through it */ const c = new THREE.Color(colour).multiplyScalar(0.9 + 0.12 * hash(cx, cy)); K.face('concrete', [P(x, y), P(x + step, y), P(x + step, y + step), P(x, y + step)], c); }
 }
 
-/** What the tunnel is lined with. kind 0: large stone panels behind wire mesh, on the side of the hill. kind 1: the painted wall behind the pillars on the side of the sea, where a few bays let daylight in. uv: metres along the tunnel and up. */
+/** An eye used to sunlight sees a tunnel as a black hole with two rows of lamps, and gets used to it while driving in. The camera's own iris (post.js) opens less than half as far as that, so what lines the tunnel is dimmed while the camera is outside. */
+function dimFromOutside(mat, T, from, to) {
+  const at = (s) => { const p = T.posAt(s); return new THREE.Vector4(p.x, -p.y, Math.cos(p.hd), -Math.sin(p.hd)); }; // a place on the lap and the way the road runs there
+  return patch(mat, 'dimmed', { uniforms: { uMouth: { value: at(from) }, uExit: { value: at(to) } }, vertHead: 'uniform vec4 uMouth, uExit; varying float vUsed;', vert: { begin_vertex: '@\nvUsed = mix(0.2, 1.0, smoothstep(-6.0, 26.0, dot(cameraPosition.xz - uMouth.xy, uMouth.zw)) * smoothstep(-4.0, 14.0, dot(uExit.xy - cameraPosition.xz, uExit.zw)));' },
+    fragHead: 'varying float vUsed;', frag: { opaque_fragment: 'outgoingLight *= vUsed;\n@' } });
+}
+const HILL = 0, SEASIDE = 1, CEILING = 2, FLOOR = 3;
+/** What the tunnel is lined with: large stone panels behind wire mesh towards the hill, a painted wall behind the pillars towards the sea, where a few bays let daylight in, bare concrete above, and the asphalt on to the barriers. uv: metres along the tunnel, and up or across. */
 function lining(flood, kind) {
-  const mat = patch(new THREE.MeshStandardMaterial({ roughness: kind ? 0.8 : 0.56, side: THREE.DoubleSide }), 'lining' + kind, {
+  const look = {
+    [HILL]: `float panel = floor(vIn.x / 3.72), tileX = floor(vIn.x / 1.24), tileY = floor(vIn.y / 0.62);
+      vec3 c = vec3(0.108, 0.082, 0.074) * (0.80 + 0.24 * nHash(vec2(tileX, tileY)) + 0.18 * nHash(vec2(panel, 4.0))) * (0.74 + 0.32 * nNoise(vIn * vec2(0.6, 0.22)) + 0.12 * nNoise(vIn * vec2(6.0, 1.1)));
+      c *= 1.0 - 0.5 * cut(vIn.x, 1.24, 0.008); c *= 1.0 - 0.5 * cut(vIn.y, 0.62, 0.008); c *= 1.0 - 0.72 * cut(vIn.x, 3.72, 0.075); c *= 1.0 - 0.32 * smoothstep(1.7, 0.2, vIn.y); c *= 1.0 - 0.3 * max(cut(vIn.x + 0.2, 0.5, 0.004), cut(vIn.y + 0.1, 0.5, 0.004)); // tiles, gaps between the panels, dirt from the road, and the mesh in front`,
+    [SEASIDE]: `float bay = floor(vIn.x / 4.0), u = fract(vIn.x / 4.0) * 4.0, dice = nHash(vec2(bay, 3.0)), aa = fwidth(vIn.x) + 0.01, ab = fwidth(vIn.y) + 0.01;
+      vec3 c = mix(vec3(0.165, 0.098, 0.068), vec3(0.135, 0.094, 0.076), nHash(vec2(floor(bay / 5.0), 8.0))) * (0.72 + 0.3 * nNoise(vIn * vec2(0.5, 0.35)) + 0.12 * nNoise(vIn * vec2(5.0, 1.3))); c *= 1.0 - 0.4 * smoothstep(1.6, 0.0, vIn.y);
+      float door = step(0.88, dice) * smoothstep(1.3 - aa, 1.3 + aa, u) * smoothstep(2.5 + aa, 2.5 - aa, u) * smoothstep(3.1 + ab, 3.1 - ab, vIn.y), gap = step(dice, 0.2) * smoothstep(1.1 - aa, 1.1 + aa, u) * smoothstep(3.6 + aa, 3.6 - aa, u) * smoothstep(2.5 - ab, 2.5 + ab, vIn.y) * smoothstep(4.2 + ab, 4.2 - ab, vIn.y);
+      c = mix(c, vec3(0.03, 0.026, 0.022), max(door, gap)); gDay = vec3(0.50, 0.57, 0.62) * gap * (0.4 + 0.7 * nNoise(vIn * vec2(1.3, 2.2)));`,
+    [CEILING]: `vec3 c = vec3(0.30, 0.275, 0.255) * (0.66 + 0.34 * nNoise(vIn * vec2(0.23, 0.4)) + 0.2 * nNoise(vIn * vec2(1.9, 3.1)) - 0.16 * nNoise(vIn * 11.0)); c *= 1.0 - 0.4 * cut(vIn.x, 6.0, 0.02); c *= 1.0 - 0.18 * cut(vIn.y, 2.4, 0.012); // soot, and the joints of the slabs`,
+    [FLOOR]: `vec3 c = vec3(0.088, 0.086, 0.083) * (0.78 + 0.26 * nNoise(vIn * vec2(0.09, 0.9)) + 0.16 * nNoise(vIn * vec2(0.5, 2.3))) * (0.86 + 0.28 * nNoise(vIn * 43.0) * (1.0 - smoothstep(0.01, 0.05, fwidth(vIn.x))));`,
+  }[kind];
+  const mat = patch(new THREE.MeshStandardMaterial({ roughness: [0.66, 0.8, 0.92, 0.95][kind], side: THREE.DoubleSide }), 'lining' + kind, {
     vertHead: 'varying vec2 vIn;', vert: { begin_vertex: '@\nvIn = uv;' }, fragHead: `varying vec2 vIn; vec3 gDay = vec3(0.0); ${NOISE}
       float cut(float x, float every, float w) { float f = max(fwidth(x), 1e-4), d = abs(fract(x / every + 0.5) - 0.5) * every; return smoothstep(w + f, w, d) * min(1.0, 2.0 * w / f + 0.25); } // a line every so many metres; far away it only darkens`,
-    frag: { map_fragment: kind ? `
-      float bay = floor(vIn.x / 4.0), u = fract(vIn.x / 4.0) * 4.0, dice = nHash(vec2(bay, 3.0)), aa = fwidth(vIn.x) + 0.01, ab = fwidth(vIn.y) + 0.01;
-      vec3 c = mix(vec3(0.40, 0.235, 0.125), vec3(0.33, 0.215, 0.13), nHash(vec2(floor(bay / 5.0), 8.0))) * (0.72 + 0.3 * nNoise(vIn * vec2(0.5, 0.35)) + 0.12 * nNoise(vIn * vec2(5.0, 1.3))); c *= 1.0 - 0.4 * smoothstep(1.6, 0.0, vIn.y) - 0.35 * cut(vIn.x + 2.0, 4.0, 0.03);
-      float door = step(0.88, dice) * smoothstep(1.3 - aa, 1.3 + aa, u) * smoothstep(2.5 + aa, 2.5 - aa, u) * smoothstep(3.1 + ab, 3.1 - ab, vIn.y), gap = step(dice, 0.2) * smoothstep(0.9 - aa, 0.9 + aa, u) * smoothstep(3.3 + aa, 3.3 - aa, u) * smoothstep(2.5 - ab, 2.5 + ab, vIn.y) * smoothstep(4.2 + ab, 4.2 - ab, vIn.y);
-      c = mix(c, vec3(0.03, 0.026, 0.022), max(door, gap)); gDay = vec3(0.62, 0.72, 0.80) * gap * (0.55 + 0.6 * nNoise(vIn * vec2(1.3, 2.2))); diffuseColor.rgb = c;` : `
-      float panel = floor(vIn.x / 3.72), tileX = floor(vIn.x / 1.24), tileY = floor(vIn.y / 0.62);
-      vec3 c = vec3(0.225, 0.185, 0.15) * (0.80 + 0.24 * nHash(vec2(tileX, tileY)) + 0.18 * nHash(vec2(panel, 4.0))) * (0.74 + 0.32 * nNoise(vIn * vec2(0.6, 0.22)) + 0.12 * nNoise(vIn * vec2(6.0, 1.1)));
-      c *= 1.0 - 0.5 * cut(vIn.x, 1.24, 0.008); c *= 1.0 - 0.5 * cut(vIn.y, 0.62, 0.008); c *= 1.0 - 0.72 * cut(vIn.x, 3.72, 0.075); c *= 1.0 - 0.32 * smoothstep(1.7, 0.2, vIn.y); c *= 1.0 - 0.3 * max(cut(vIn.x + 0.2, 0.5, 0.004), cut(vIn.y + 0.1, 0.5, 0.004)); // tiles, gaps between the panels, dirt from the road, and the mesh in front
-      diffuseColor.rgb = c;`,
-      emissivemap_fragment: '@\ntotalEmissiveRadiance += gDay * (1.0 - uNight);' },
+    frag: { map_fragment: `${look}\n      diffuseColor.rgb = c;`, emissivemap_fragment: '@\ntotalEmissiveRadiance += gDay * (1.0 - uNight);' },
   });
   return flooded(mat, flood, 0.35);
+}
+/** Seen from the dark the open air is burnt out: a sheet of glare across the way out, which thins as you come nearer and is not drawn at all once you are there or outside. */
+function glare(C, site, flood, to, left, right) {
+  const T = C.track, p = T.posAt(to), a = T.posAt(to, left), b = T.posAt(to, -right), pos = [a.x, p.z + 0.02, -a.y, b.x, p.z + 0.02, -b.y, b.x, p.z + 5.55, -b.y, a.x, p.z + 5.55, -a.y];
+  const mat = patch(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, fog: false }), 'glare', { uniforms: { uNight: flood.uNight, uExit: { value: new THREE.Vector4(p.x, -p.y, Math.cos(p.hd), -Math.sin(p.hd)) } }, vertHead: 'uniform float uNight; uniform vec4 uExit; varying float vVeil; varying vec2 vOver;',
+    vert: { begin_vertex: '@\nfloat ahead = dot(uExit.xy - cameraPosition.xz, uExit.zw); vVeil = 0.9 * smoothstep(12.0, 85.0, ahead) * (1.0 - uNight); vOver = uv;', project_vertex: '@\nif (vVeil <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);' }, fragHead: 'varying float vVeil; varying vec2 vOver;', frag: { color_fragment: '@\ndiffuseColor = vec4(vec3(1.9, 1.9, 1.86), vVeil * mix(0.78, 1.0, smoothstep(0.0, 0.35, vOver.y)));' } });
+  const m = new THREE.Mesh(geometry(pos, [0, 1, 2, 0, 2, 3], { uv: [[0, 0, 1, 0, 1, 1, 0, 1], 2] }), mat); m.renderOrder = 3; site.group.add(m);
 }
 /** The long tunnel from the inside. structures.js builds its roof, lamps, plain wall and the columns of the open side; in reality both sides are closed: panels towards the hill, and pillars before a painted wall towards the sea, with more rails on top of the barrier. */
 export function tunnelSides(T) {
@@ -353,12 +376,16 @@ export function tunnelSides(T) {
   return { from, to, S, left: L, right: R, rail: S.map((s) => face(s, 1)) };
 }
 function tunnel(C, site, flood) {
-  const T = C.track, { from, to, S, left, right, rail } = tunnelSides(T), TOP = 5.62, V = (s, d, h) => { const p = T.posAt(s, d); return new THREE.Vector3(p.x, p.z + h, -p.y); };
-  for (const [kind, line] of [[0, right.map((d) => -d + 0.07)], [1, left.map((d) => d + 0.64)]]) { const pos = [], uv = [], idx = []; S.forEach((s, k) => { for (const h of [-0.4, TOP]) { const p = V(s, line[k], h); pos.push(p.x, p.y, p.z); uv.push(s - from, h); } if (k) { const a = 2 * k; idx.push(...(kind ? [a - 2, a - 1, a, a, a - 1, a + 1] : [a - 2, a, a - 1, a - 1, a, a + 1])); } }); site.mesh(geometry(pos, idx, { uv: [uv, 2] }), lining(flood, kind)); }
-  for (let s = from + 5; s < to - 1; s += 8) { const K = site.kitAt(...(({ x, y }) => [x, y])(T.posAt(s))), k = Math.min(S.length - 1, Math.round((s - from) / 2)), a = T.posAt(s, left[k]), b = T.posAt(s + 0.8, left[k]), F = frame([a.x, a.y], [b.x, b.y], a.z); K.box('concrete', F, [0, F.l], [-0.62, 0], [-0.5, TOP], '#8d8f8a', 'tb'); } // between the columns that stand there already
+  const T = C.track, { from, to, S, left, right, rail } = tunnelSides(T), TOP = 5.57, V = (s, d, h) => { const p = T.posAt(s, d); return new THREE.Vector3(p.x, p.z + h, -p.y); }, wide = (side, k) => (side > 0 ? T.wl : T.wr)[Math.round(S[k] / T.step) % T.n], own = (m) => dimFromOutside(m, T, from, to);
+  const sheet = (kind, a, b) => { const pos = [], uv = [], idx = []; S.forEach((s, k) => { for (const [d, h, v] of [a(k), b(k)]) { const p = V(s, d, h); pos.push(p.x, p.y, p.z); uv.push(s - from, v); } if (k) { const q = 2 * k; idx.push(q - 2, q, q - 1, q - 1, q, q + 1); } }); site.mesh(geometry(pos, idx, { uv: [uv, 2] }), own(lining(flood, kind)), kind !== FLOOR); }; // from a to b, each [metres left of the middle, height, measure on the picture], with its face on the right as seen along the tunnel when a is below b
+  sheet(HILL, (k) => [-right[k] + 0.07, TOP, TOP], (k) => [-right[k] + 0.07, -0.4, -0.4]); sheet(SEASIDE, (k) => [left[k] + 0.64, -0.4, -0.4], (k) => [left[k] + 0.64, TOP, TOP]); sheet(CEILING, (k) => [left[k] + 0.64, TOP, 0], (k) => [-right[k] + 0.07, TOP, left[k] + right[k]]);
+  for (const side of [1, -1]) sheet(FLOOR, (k) => [side > 0 ? wide(1, k) + 3 : -wide(-1, k), 0.03, 0], (k) => [side > 0 ? wide(1, k) : -wide(-1, k) - 3, 0.03, 3]);
+  const K = new Kit(), M = { pillar: own(flooded(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), flood, 0.35)), rail: own(flooded(new THREE.MeshStandardMaterial({ color: 0x9fa3a5, metalness: 0.45, roughness: 0.6, side: THREE.DoubleSide }), flood, 0.35)) };
+  let c = 0; for (let s = from + 1; s < to - 1; s += 4, c++) { const k = Math.min(S.length - 1, Math.round((s - from) / 2)), a = T.posAt(s, left[k]), b = T.posAt(s + 0.8, left[k]), F = frame([a.x, a.y], [b.x, b.y], a.z), tone = new THREE.Color('#77776f').multiplyScalar(0.86 + 0.28 * hash(c, 3)); K.box('pillar', F, [-0.02, F.l + 0.02], [-0.63, 0.03], [-0.5, TOP], tone, 'tb'); } // every other one stands round a column of structures.js
   // three more rails above the barrier, each folded like a W, on posts
   const FOLD = [[0.05, 0], [0, 0.05], [0, 0.1], [0.07, 0.15], [0, 0.2], [0, 0.25], [0.05, 0.3]];
-  for (let k = 0; k + 1 < S.length; k++) { const p = T.posAt(S[k]), K = site.kitAt(p.x, p.y); for (let q = 0; q < 3; q++) for (let j = 0; j + 1 < FOLD.length; j++) { const [o0, h0] = FOLD[j], [o1, h1] = FOLD[j + 1], y = 1.1 + q * 0.33, a = rail[k] + 0.14, b = rail[k + 1] + 0.14; K.face('steel', [V(S[k], a + o0, y + h0), V(S[k + 1], b + o0, y + h0), V(S[k + 1], b + o1, y + h1), V(S[k], a + o1, y + h1)]); } if (k % 2 === 0) K.pipe('steel', V(S[k], rail[k] + 0.3, 1), V(S[k], rail[k] + 0.3, 2.2), 0.06, 4); }
+  for (let k = 0; k + 1 < S.length; k++) { for (let q = 0; q < 3; q++) for (let j = 0; j + 1 < FOLD.length; j++) { const [o0, h0] = FOLD[j], [o1, h1] = FOLD[j + 1], y = 1.1 + q * 0.33, a = rail[k] + 0.14, b = rail[k + 1] + 0.14; K.face('rail', [V(S[k], a + o0, y + h0), V(S[k + 1], b + o0, y + h0), V(S[k + 1], b + o1, y + h1), V(S[k], a + o1, y + h1)]); } if (k % 2 === 0) K.pipe('rail', V(S[k], rail[k] + 0.3, 1), V(S[k], rail[k] + 0.3, 2.2), 0.06, 4); }
+  K.meshes(M, site.group); glare(C, site, flood, to - 0.4, left.at(-1), right.at(-1));
   // the sign over the entrance, and printed sheets along the fence before it
   banner(site.cloths, (u, e, h) => V(from - 0.12 - e * 0.1, 3.6 - u, h), 0, 7.2, 5.62, 6.62, 6);
   const out = (s) => { const i = Math.round(s / T.step) % T.n; return toWall(T, i, 1) + 0.12; }; for (let s = 1452; s < 1500; s += 8) banner(site.cloths, (u, e, h) => V(u, out(u) - e * 0.1, h), s, s + 7.9, 1.12, 2.2, 6);
