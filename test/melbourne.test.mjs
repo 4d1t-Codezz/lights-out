@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
-import { BRIDGES, ISLANDS, LAKE, PALMS, SCREENS, STANDS, TENTS, TREES, stationed } from '../src/world/melbourne.js';
+import { BRIDGES, ISLANDS, LAKE, PALMS, SCREENS, STANDS, TENTS, TREES, oldMarks, stationed } from '../src/world/melbourne.js';
 import { inside } from '../src/world/stands.js';
 
 const read = (f) => fs.readFileSync(new URL(`../public/tracks/melbourne/${f}`, import.meta.url)), T = loadTrack('melbourne'), L = loadPit('melbourne', T), scenery = JSON.parse(read('scenery.json')), bin = read('woods.bin'), woods = new Int16Array(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length));
@@ -36,4 +36,8 @@ test('the lake lies right beside the lap, and the road, the palms and the bridge
   let beside = 0, n = 0; for (let i = 0; i < T.n; i += 20, n++) { assert.ok(!inside(LAKE, T.x[i], T.y[i]), `the road runs through the lake at ${T.x[i]}, ${T.y[i]}`); if (LAKE.some(([x, y]) => Math.hypot(x - T.x[i], y - T.y[i]) < 60)) beside++; } assert.ok(beside / n > 0.3, `water within 60 m along ${((100 * beside) / n).toFixed(0)} % of the lap`);
   const o = {}; for (const [x, y] of PALMS) { assert.ok(!inside(LAKE, x, y), `the palm at ${x}, ${y} is in the lake`); T.wall(x, y, o); assert.ok(o.d < -2, `the palm at ${x}, ${y} is on the track`); for (const { name, P } of plans) assert.ok(!inside(P, x, y), `the palm at ${x}, ${y} is in ${name}`); for (const h of houses) assert.ok(!inside(h.P, x, y), `the palm at ${x}, ${y} is in ${h.name}`); }
   for (const P of ISLANDS) for (const [x, y] of P) assert.ok(inside(LAKE, x, y), 'an island lies in the lake'); for (const s of BRIDGES) for (const q of STANDS) assert.ok(s < q.from - 6 || s > q.to + 6, `the bridge at ${s} m starts in ${q.name}`);
+});
+test('the old markings of the public road lie on the road, inside its white lines', () => {
+  const marks = oldMarks(T); assert.ok(marks.length > 400, `${marks.length} marks`);
+  for (const run of marks) for (const [s, d, half] of run) { const i = Math.round(s / T.step) % T.n; assert.ok(d + half < T.wl[i] && d - half > -T.wr[i], `${s.toFixed(0)} m, ${d.toFixed(1)} m left of the middle`); }
 });
