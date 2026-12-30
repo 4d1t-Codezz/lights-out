@@ -56,7 +56,7 @@ function roadMesh(C, tex) {
         gDust = smoothstep(2.2, 5.0, abs(o)) * (0.45 + 0.9 * (big.b - 0.3)) + 0.8 * smoothstep(0.9, 0.1, e) * mid.g; gDust = clamp(gDust, 0.0, 1.0); // nobody sweeps the outside
         float near_ = 1.0 - smoothstep(8.0, 26.0, length(vViewPosition)), crumb = tNoise(vec2(vS, d) * 34.0).b, off = abs(o) - 2.9; float marble = near_ * smoothstep(0.74, 0.86, crumb) * smoothstep(1.7, 0.0, abs(off - 0.6)) * smoothstep(0.35, 0.65, mid.b) * (0.4 + 0.6 * vSlow); // rolled-up rubber thrown clear of the line
         float alb = mix(0.098, 0.082, uWild) * mix(1.0, gStone, mix(0.72, 0.42, uWild)) * (0.80 + 0.26 * big.r + 0.16 * mid.r) * (1.0 + 0.22 * tone);
-        alb *= 1.0 - mix(0.32, 0.2, uWild) * gNew; alb *= 1.0 - 0.6 * seal; alb *= 1.0 - 0.13 * smoothstep(0.035 + aa, 0.02, abs(joint)); alb *= 1.0 - mix(0.66, 0.74, uWild) * gRub; alb *= 1.0 - 0.62 * lines; alb *= 1.0 - 0.34 * marble;
+        alb *= 1.0 - mix(0.32, 0.2, uWild) * gNew; alb *= 1.0 - 0.6 * seal; alb *= 1.0 - 0.13 * smoothstep(0.035 + aa, 0.02, abs(joint)); alb *= 1.0 - mix(0.66, 0.74, uWild) * gRub; alb *= 1.0 - 0.62 * min(1.0, 1.3 * uRubber) * lines; alb *= 1.0 - 0.34 * marble;
         vec3 col = alb * uTone * mix(vec3(1.0, 0.992, 0.975), mix(vec3(1.30, 1.21, 1.06), vec3(1.22, 1.18, 1.10), uWild), gDust * (0.7 + 0.6 * fine.r));
         gPaint = smoothstep(0.02 - aa, 0.02 + aa, e) * smoothstep(0.17 + aa, 0.17 - aa, e) * (0.62 + 0.38 * smoothstep(0.25, 0.5, mid.a + 0.5 * run.b)) * (1.0 - 0.55 * gRub); // the white edge line, worn, and blackened where cars cross it
         gPaint *= mix(smoothstep(-0.5 * as, 0.5 * as, abs(fract(vS / 3.0) - 0.5) * 3.0 - 0.75), 1.0, smoothstep(-0.05, 0.1, vPit)); // dashed across the mouth of the pit lane
