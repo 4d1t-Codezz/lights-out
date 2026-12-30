@@ -22,8 +22,8 @@ const at = (s) => ms.findIndex((v) => v >= s), L = T.length, A = at(P.gore[0]), 
 // the apron is at full width 12 m before the first box and after the last, however short the straight part of the lane is, or cars could not reach those boxes
 const boxAt = (k) => P.boxes[0] + ((P.boxes[1] - P.boxes[0]) * (k + 0.5)) / P.teams.length, apron = (s) => { const from = boxAt(0) - 42, u = (s - from + 2 * T.length) % T.length, l = boxAt(P.teams.length - 1) + 42 - from; return u < l ? smooth(0, 30, u) * smooth(0, 30, l - u) : 0; };
 for (let i = 0; i < n; i++) { const k = inBoxes(M[i][0]), a = P.half + (Math.abs(P.fastLane - P.wall) - P.half) * k, b = P.half + (Math.abs(P.garages - P.fastLane) - P.half) * Math.max(k, apron(M[i][0])); wl.push(side < 0 ? a : b); wr.push(side < 0 ? b : a); }
-// height: on the ground, level with the track at both ends, and down under the track in between
-let gz = blur(X.map((x, i) => groundZ(x, Y[i])), 5); gz = gz.map((z, i) => { const [, d, mz] = M[i], k = Math.max(1 - smooth(8, 14, Math.abs(d)), 0); return z * (1 - k) + mz * k; }); gz = blur(gz, 3);
+// height: on the ground, level with the track at both ends, and down under the track in between. level: metres from the middle of the track up to which the lane keeps the track's height, and from which it lies on the ground
+let gz = blur(X.map((x, i) => groundZ(x, Y[i])), 5); gz = gz.map((z, i) => { const [, d, mz] = M[i], k = Math.max(1 - smooth(...(P.level || [8, 14]), Math.abs(d)), 0); return z * (1 - k) + mz * k; }); gz = blur(gz, 3);
 // A lane is never built steeper than STEEP, but the ground read off the map can be (a bank, a wall between two levels). Halfway between the highest and the lowest profile that keep to it is the closest one, and beside the track the track's own height goes first.
 const STEEP = 0.12; if (gz.some((z, i) => i && Math.abs(z - gz[i - 1]) > STEEP)) {
   const reach = (a) => { const o = [...a]; for (let i = 1; i < n; i++) o[i] = Math.max(o[i], o[i - 1] - STEEP); for (let i = n - 2; i >= 0; i--) o[i] = Math.max(o[i], o[i + 1] - STEEP); return o; }, up = reach(gz), down = reach(gz.map((z) => -z)).map((z) => -z);

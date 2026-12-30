@@ -1,5 +1,6 @@
 // The pit lane you can drive through: road and markings, eleven working garages, the stands on the pit wall, the tunnel under
 // the track, and the people. Built in the lane's own measurements, so it follows whatever pit.json says.
+import { laneWalls } from './wall-ends.js';
 import * as THREE from 'three';
 import { geometry, patch, flooded, canvasTexture, loadTexture, pitBuilding, NOISE } from './util.js';
 import { Parts, Quads, put, glowMat, BOX, CYL, O } from './parts.js';
@@ -49,18 +50,18 @@ function laneRoad(C, tex, flood) {
 
 // concrete walls: along the lane where the track's own barrier is not already standing, and down both sides of the tunnel
 function walls(C, L, flood) {
-  const T = C.track, o = {}, P = [], U = [], I = [], lights = new Parts(), g = new THREE.Group(), mat = patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide }), 'pitwall', {
+  const P = [], U = [], I = [], tips = [], lights = new Parts(), g = new THREE.Group(), mat = patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide }), 'pitwall', {
     vertHead: 'varying vec2 vW;', vert: { begin_vertex: '@\nvW = uv;' }, fragHead: `varying vec2 vW; uniform float uLit; ${NOISE}`, uniforms: { uLit: LIT },
     frag: { map_fragment: 'float q = fwidth(vW.y) + 0.004, st = smoothstep(0.82 - q, 0.82 + q, vW.y) * smoothstep(1.0 + q, 1.0 - q, vW.y), j = smoothstep(0.02, 0.0, abs(fract(vW.x / 4.0) - 0.5) * 4.0 - 0.01); diffuseColor.rgb = mix(vec3(0.36, 0.355, 0.34) * (0.75 + 0.35 * nNoise(vW * vec2(0.8, 2.2))) * (1.0 - 0.35 * j) * (0.7 + 0.3 * smoothstep(0.0, 0.5, vW.y)), vec3(0.03, 0.16, 0.5), st);', opaque_fragment: 'outgoingLight += diffuseColor.rgb * uLit * 1.5;\n@' },
   });
   const at = (i, d, y) => { const x = L.x[i] - L.ty[i] * d, q = L.y[i] + L.tx[i] * d; return [x, y, -q]; }, [c0, c1] = L.cover;
-  for (const s of [1, -1]) {
-    let run = false; for (let i = Math.max(0, L.enter - 30); i <= Math.min(L.n - 1, L.leave + 20); i++) { // as far as cutByLane takes the track's barrier away
-      const w = (s > 0 ? L.wl : L.wr)[i], p = at(i, s * (w + 0.2), 0), mouth = i < L.enter + 16 || i > L.leave - 16, q = mouth ? at(i, s * (w + 1.2), 0) : p; T.wall(q[0], -q[2], o); /* in the mouth openPitLane has moved the edge itself to the lane's side, so ask a metre further out */ const dug = L.dig[i] > 0.015, garage = s === -L.right && i > L.limit[0] + 100 && i < L.limit[1] - 1, need = !garage && (dug || o.d < (mouth ? -1.2 : -1) /* its own thickness, or its face comes through the track's barrier */); if (!need) { run = false; continue; }
-      const z = L.z[i], under = i >= c0 && i <= c1, top = under ? z + 4.25 : dug ? Math.max(z + 1.05, C.groundZ(p[0], -p[2]) + 1) : z + 1.05, b = P.length / 3, foot = Math.max(1.4, top - z + 0.3), Q = [[0.18, z - 0.3, -0.3], [0.18, top, top - z], [0.75, top, top - z + 0.4], [0.8, top - foot, top - z - 1]]; for (const [m, n] of [[0, 1], [1, 2], [2, 3]]) for (const [o, y, v] of [Q[m], Q[n]]) { P.push(...at(i, s * (w + o), y)); U.push(i, v); } if (run) for (let k = 0; k < 6; k += 2) { const q = [b - 6 + k, b + k, b - 5 + k, b - 5 + k, b + k, b + 1 + k]; I.push(...(s < 0 ? q.reverse() : q)); } run = true; /* both sides face the lane, or the wall throws a shadow on itself */ // face, top and back each have corners of their own, or the light runs round the edges in zigzags
-      if (dug && i % 4 === 0) { O.position.set(...at(i, s * (w + 0.12), z + (under ? 3.4 : Math.min(3, top - z - 0.5)))); O.rotation.set(0, L.hd[i], 0); O.scale.set(2.2, 0.12, 0.08); O.updateMatrix(); lights.add(BOX, O.matrix, '#fff1d6', under ? 1.6 : 0.5); }
-    }
+  for (const { s, from, to } of laneWalls(C)) for (let i = from; i <= to; i++) {
+    const w = (s > 0 ? L.wl : L.wr)[i], p = at(i, s * (w + 0.2), 0), dug = L.dig[i] > 0.015, z = L.z[i], under = i >= c0 && i <= c1, top = under ? z + 4.25 : dug ? Math.max(z + 1.05, C.groundZ(p[0], -p[2]) + 1) : z + 1.05, b = P.length / 3, foot = Math.max(1.4, top - z + 0.3), Q = [[0.18, z - 0.3, -0.3], [0.18, top, top - z], [0.75, top, top - z + 0.4], [0.8, top - foot, top - z - 1]];
+    for (const [m, n] of [[0, 1], [1, 2], [2, 3]]) for (const [o, y, v] of [Q[m], Q[n]]) { P.push(...at(i, s * (w + o), y)); U.push(i, v); } if (i > from) for (let k = 0; k < 6; k += 2) { const q = [b - 6 + k, b + k, b - 5 + k, b - 5 + k, b + k, b + 1 + k]; I.push(...(s < 0 ? q.reverse() : q)); } /* both sides face the lane, or the wall throws a shadow on itself */ // face, top and back each have corners of their own, or the light runs round the edges in zigzags
+    if (!under && (i === from || i === to)) tips.push([(i === from) === (s > 0), Q.map(([o, y, v]) => [...at(i, s * (w + o), y), i + 0.6 + o, Math.min(v, 0.7)])]);
+    if (dug && i % 4 === 0) { O.position.set(...at(i, s * (w + 0.12), z + (under ? 3.4 : Math.min(3, top - z - 0.5)))); O.rotation.set(0, L.hd[i], 0); O.scale.set(2.2, 0.12, 0.08); O.updateMatrix(); lights.add(BOX, O.matrix, '#fff1d6', under ? 1.6 : 0.5); }
   }
+  for (const [out, Q] of tips) { const e = P.length / 3; for (const [x, y, z, u, v] of Q) { P.push(x, y, z); U.push(u, v); } const q = [e, e + 1, e + 2, e, e + 2, e + 3]; I.push(...(out ? q : q.reverse())); } // a wall is solid: its end shows bare concrete
   if (c1 > c0) { let run = false; for (let i = c0; i <= c1; i++) { const z = L.z[i] + 4.25, b = P.length / 3; P.push(...at(i, L.wl[i] + 0.3, z), ...at(i, -L.wr[i] - 0.3, z)); U.push(i, 0.4, i, 0.6); if (run) I.push(b - 2, b, b - 1, b - 1, b, b + 1); run = true; if (i % 6 === 0) { O.position.set(...at(i, 0, z - 0.06)); O.rotation.set(0, L.hd[i], 0); O.scale.set(3.4, 0.08, 0.24); O.updateMatrix(); lights.add(BOX, O.matrix, '#ffffff', 1.8); } } }
   if (c1 > c0) for (const i of [c0, c1]) { const z = L.z[i] + 4.25, b = P.length / 3, up = Math.max(C.groundZ(...((q) => [q[0], -q[2]])(at(i, 0, 0))) + 1.1, z + 0.6); P.push(...at(i, L.wl[i] + 0.8, z), ...at(i, -L.wr[i] - 0.8, z), ...at(i, L.wl[i] + 0.8, up), ...at(i, -L.wr[i] - 0.8, up)); U.push(0, 0.2, 7, 0.2, 0, 0.9, 7, 0.9); I.push(b, b + 1, b + 2, b + 2, b + 1, b + 3); }
   const m = new THREE.Mesh(geometry(P, I, { uv: [U, 2] }), flooded(mat, flood, 0.5)); m.receiveShadow = true; m.castShadow = true; g.add(m, lights.mesh(glowMat(), false)); return g;

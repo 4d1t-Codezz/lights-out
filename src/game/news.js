@@ -3,6 +3,14 @@ import pkg from '../../package.json';
 export const VERSION = pkg.version;
 export const NEWS = [
   {
+    version: '0.17.2', title: 'No loose ends',
+    items: [
+      ['Walls that meet', 'By the pits, walls join the next barrier or end in tyres, and none stands in the lane.'],
+      ['Interlagos', 'A proper wall now runs between the pit entry and the track beside it. You can hit it.'],
+      ['Cockpit details', 'Clean edges on the sleeves, darker stickers down by your elbow, and pads in the right colour.'],
+    ],
+  },
+  {
     version: '0.17.1', title: 'A real driver\'s seat',
     items: [
       ['Thumbs on the wheel', 'The hands hold the grips where they really are, in every team\'s car.'],

@@ -2,7 +2,7 @@
 // Cars write 0 to the alpha channel, so the blur knows to keep them sharp while the world streaks past.
 import * as THREE from 'three';
 import { Glass } from './glass.js';
-import { seated, seatKey } from './seat.js';
+import { isSticker, seated, seatKey, stickered } from './seat.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
@@ -93,7 +93,7 @@ const filmMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWri
 
 // Marks a car's materials, so the blur leaves it sharp.
 export function sharp(root) {
-  root.traverse((o) => { for (const m of o.isMesh ? [o.material].flat() : []) { if (m.userData.sharp) continue; m.userData.sharp = true; if (m.transparent) { if (m.blending === THREE.NormalBlending && !m.isShaderMaterial) Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }); continue; } /* stickers keep the mark of the paint below them */ const prev = m.onBeforeCompile, key = m.customProgramCacheKey?.() ?? ''; m.onBeforeCompile = (s, r) => { prev?.call(m, s, r); if (m.isMeshStandardMaterial) seated(s, m.name || ''); s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 0.0;'); }; const look = seatKey(m.name || ''); m.customProgramCacheKey = () => key + 'sharp' + look; m.needsUpdate = true; } });
+  root.traverse((o) => { for (const m of o.isMesh ? [o.material].flat() : []) { if (m.userData.sharp) continue; m.userData.sharp = true; if (m.transparent) { if (m.blending === THREE.NormalBlending && !m.isShaderMaterial) Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }); if (isSticker(m)) { const prev = m.onBeforeCompile, key = m.customProgramCacheKey?.() ?? ''; m.onBeforeCompile = (s, r) => { prev?.call(m, s, r); stickered(s); }; m.customProgramCacheKey = () => key + 'sticker'; m.needsUpdate = true; } continue; } /* stickers keep the mark of the paint below them */ const prev = m.onBeforeCompile, key = m.customProgramCacheKey?.() ?? ''; m.onBeforeCompile = (s, r) => { prev?.call(m, s, r); if (m.isMeshStandardMaterial) seated(s, m.name || ''); s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 0.0;'); }; const look = seatKey(m.name || ''); m.customProgramCacheKey = () => key + 'sharp' + look; m.needsUpdate = true; } });
 }
 
 export class Lens {

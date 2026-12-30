@@ -3,7 +3,7 @@ import { Color, Vector3 } from 'three';
 // The player's own car, seen from close by. From the driver's seat the camera is set for the bright road, so towards the evening the cockpit goes almost black: what glows on the wheel stands
 // out, and only edges that catch the sun shine. In the rain the bodywork is covered in drops.
 export const SEAT = { uSeat: { value: 0 }, uGlow: { value: 1 }, uRev: { value: 0 }, uDrops: { value: 0 }, uDropT: { value: 0 }, uSheen: { value: new Vector3() }, uDark: { value: 1 }, uCab: { value: new Vector3(0.28, 0.7, 0) }, uPad: { value: new Color(0x101114) }, uSew: { value: new Color(0x808080) } }; // uCab: where the driver sits along the car, and how high the edge of the cockpit is there; uPad, uSew: the colours of the padding beside the driver's head and of its stitches; // uDark: how far the cockpit falls into the dark; in daylight the road and the sky still light it, uGlow: how bright the wheel's lights are, uSeat: 1 while looking out of the cockpit, uRev: how many shift lights are on (0 to 1), uSheen: the sky's gleam on the shoulders of the tyres
-const CLOTH = /^(glove|suit)$/, PLAIN = /plastic_interior|black_s|rubber/i, LIT = /steeringwheel|(^|_)sw(_|\.|$)|kers|indicator|clearled/i, SHIFT = /clearled/i;
+const CLOTH = /^(glove|suit)$/, PLAIN = /plastic_interior|black_s|rubber/i, LIT = /steeringwheel|(^|_)sw(_|\.|$)|kers|indicator|clearled/i, SHIFT = /clearled/i, SPARE = /^generics/i, STUCK = /decals|_generics/i;
 
 const DROPS = `
   vec4 sHash(vec3 p) { vec4 q = fract(vec4(p.xyzx) * vec4(0.1031, 0.1030, 0.0973, 0.1099)); q += dot(q, q.wzxy + 33.33); return fract((q.xxyz + q.yzzw) * q.zywx); }
@@ -15,15 +15,27 @@ const DROPS = `
 
 // The models' inner walls are bare painted sheets. In a real car the driver's head is held by thick padding, covered and stitched in the team's colour; in front of it and below, the monocoque's bare carbon shows.
 const LINING = `
-  void lineCab(vec3 n, inout vec3 c) {
+  void lineCab(vec3 n, float pads, inout vec3 c) { // pads: 0 for the parts that lie deeper, behind the padding
     vec3 p = vSeat - vec3(uCab.xy, 0.0); if (abs(p.z) > 0.30 || p.x < -0.6 || p.x > 0.9 || p.y > 0.09) return; gIn = smoothstep(0.02, -0.03, p.y) * smoothstep(0.29, 0.26, abs(p.z)); vec3 s = normalMatrix[2]; float wall = smoothstep(0.35, 0.60, abs(dot(n, normalize(s)))) * step(0.06, abs(p.z)) * max(smoothstep(0.70, 0.64, p.x), smoothstep(-0.06, -0.10, p.y)); c *= mix(1.0, 0.4, gIn * smoothstep(-0.08, -0.26, p.y)); if (wall <= 0.0) return;
-    vec2 q = vec2(p.x - 0.13, p.y + 0.040), d = abs(q) - vec2(0.27, 0.052) + 0.030; float edge = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - 0.030; /* how far inside the padding, whose corners are round */ gPad = wall * smoothstep(0.0008, -0.0008, edge); gBare = wall - gPad;
+    vec2 q = vec2(p.x - 0.13, p.y + 0.040), d = abs(q) - vec2(0.27, 0.052) + 0.030; float edge = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - 0.030; /* how far inside the padding, whose corners are round */ gPad = pads * wall * smoothstep(0.0008, -0.0008, edge); gBare = wall - gPad;
     vec2 w = p.xy / 0.0030, id = floor(w); float twill = mod(id.x + id.y, 4.0) < 2.0 ? w.x - id.x : w.y - id.y, fine = 1.0 - smoothstep(0.35, 0.9, max(fwidth(w.x), fwidth(w.y))); vec3 carbon = vec3(0.050, 0.052, 0.057) * mix(1.0, 0.8 + 0.4 * twill, fine);
     float sewn = smoothstep(0.0011, 0.0004, abs(edge + 0.011)) * step(0.35, fract((p.x + p.y) * 210.0)), piped = smoothstep(-0.0045, -0.0025, edge), grain = sHash(floor(vec3(p.xy, 0.0) / 0.0011)).x, soft = 0.5 + 0.5 * sin(p.x * 61.0 + 2.0 * sin(p.y * 47.0)) * sin(p.y * 73.0 + p.x * 23.0);
     vec3 pad = uPad * (0.80 + 0.10 * grain + 0.14 * soft) * mix(1.0, 0.45, smoothstep(0.004, 0.0, abs(edge + 0.011)) * 0.7) * mix(1.0, 0.35, piped); pad = mix(pad, uSew, sewn); pad *= mix(0.45, 1.0, smoothstep(-0.105, -0.02, p.y)); c = mix(mix(c, carbon, gBare), pad, gPad);
   }`;
 
-export const seatKey = (name) => (SHIFT.test(name) ? 'shift' : LIT.test(name) ? 'lit' : CLOTH.test(name) ? 'cloth' : PLAIN.test(name) ? 'plain' : ''); // which of the shaders below a material gets
+export const seatKey = (name) => (SHIFT.test(name) ? 'shift' : LIT.test(name) ? 'lit' : CLOTH.test(name) ? 'cloth' : PLAIN.test(name) ? 'plain' : SPARE.test(name) ? 'spare' : STUCK.test(name) ? 'stuck' : ''); // which of the shaders below a material gets
+
+const SHADED = 'if (uSeat > 0.0 && abs(vSeat.z) < 0.34 && abs(vSeat.x - uCab.x) < 0.9) diffuseColor.rgb *= mix(1.0, 0.30, smoothstep(-0.04, -0.09, vSeat.y - uCab.y));'; // stickers down inside the cockpit get hardly any light
+
+/** Whether a see-through material holds stickers, which need stickered(). */
+export const isSticker = (m) => !!m.isMeshStandardMaterial && STUCK.test(m.name || '') && !LIT.test(m.name || '');
+
+/** The same shade for stickers that are see-through and lie on the paint, and get nothing else from seated(). */
+export function stickered(shader) {
+  shader.uniforms.uSeat = SEAT.uSeat; shader.uniforms.uCab = SEAT.uCab;
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSeat;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSeat = position;');
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSeat; uniform vec3 uCab; uniform float uSeat;').replace('#include <color_fragment>', `#include <color_fragment>\n${SHADED}`);
+}
 
 /** Adds the darkness of the cockpit, the glow of the wheel and the drops to one of a car's materials. */
 export function seated(shader, name) {
@@ -40,7 +52,9 @@ export function seated(shader, name) {
       #endif
     } }`);
   if (!lit && !CLOTH.test(name)) {
-    put('color_fragment', 'if (uSeat > 0.0 && length(vViewPosition) < 1.8) lineCab(vNormal, diffuseColor.rgb);'); put('roughnessmap_fragment', 'roughnessFactor = mix(mix(roughnessFactor, 0.40, gBare), 0.78, gPad);'); put('metalnessmap_fragment', 'metalnessFactor *= 1.0 - max(gPad, gBare);');
+    if (SPARE.test(name)) put('color_fragment', 'if (uSeat > 0.0 && length(vViewPosition) < 1.8) { float red = smoothstep(0.02, 0.10, diffuseColor.r - 1.6 * max(diffuseColor.g, diffuseColor.b)); diffuseColor.rgb = mix(diffuseColor.rgb, uPad * (0.6 + 1.2 * diffuseColor.r), red); }'); // the models share one red leather for the pads by the driver's knees; real ones are the colour of the rest of the padding
+    if (STUCK.test(name)) put('color_fragment', SHADED);
+    put('color_fragment', `if (uSeat > 0.0 && length(vViewPosition) < 1.8) lineCab(vNormal, ${SPARE.test(name) ? '0.0' : '1.0'}, diffuseColor.rgb);`); put('roughnessmap_fragment', 'roughnessFactor = mix(mix(roughnessFactor, 0.40, gBare), 0.78, gPad);'); put('metalnessmap_fragment', 'metalnessFactor *= 1.0 - max(gPad, gBare);');
     put('lights_physical_fragment', '#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= 1.0 - max(gPad, gBare);\n#endif');
   }
   if (lit || PLAIN.test(name)) put('color_fragment', 'if (uSeat > 0.0 && length(vViewPosition) < 1.6) diffuseColor.rgb = max(diffuseColor.rgb * 1.3, vec3(0.040, 0.041, 0.044));'); // the models' black parts are perfectly black, which nothing real is: worn rubber and carbon still show their shape

@@ -4,21 +4,28 @@ import * as THREE from 'three';
 import { canvasTexture, geometry, patch, rng, simplerFar } from './util.js';
 import { PLACE } from './places.js';
 import { onBridge, underBridge } from './structures.js';
+import { JOIN, laneWalls, wallEnds } from './wall-ends.js';
 
 const BOARDS = [['#ffffff', '#00843d', 'aramco'], ['#ffd100', '#111', 'PIRELLI'], ['#00573f', '#c9a84c', 'ROLEX'], ['#0d1b3d', '#fff', 'crypto.com'], ['#bd8b4a', '#fff', 'ETIHAD'], ['#ffcc00', '#d40511', 'DHL'], ['#205527', '#fff', 'Heineken'], ['#e2231a', '#fff', 'Lenovo'], ['#232f3e', '#ff9900', 'aws'], ['#e10600', '#fff', 'F1']];
 const FH = 1.05, TH = 0.4, MESH = 2.9, LEAN = [0.6, 0.55], STEP = 2, PANEL = 3; // wall height, thickness; the fence above it: upright part, then how far its top leans over the track and rises; metres between points; points per sponsor panel
 // barrier outlines from the track data, every 2 m, with the direction away from the track
 export function outlines(C) {
-  const T = C.track, o = {}; return C.json.walls.map((w) => {
+  const T = C.track, o = {}, walled = new Set(); for (const w of laneWalls(C)) for (let i = w.from; i <= w.to; i++) walled.add(w.s * (i + 1)); return C.json.walls.map((w) => {
     const P = []; let carry = 0; for (let i = 0; i + 3 < w.length; i += 2) { const dx = w[i + 2] - w[i], dy = w[i + 3] - w[i + 1], l = Math.hypot(dx, dy); let u = carry; for (; u < l; u += STEP) P.push({ x: w[i] + (dx * u) / l, y: w[i + 1] + (dy * u) / l }); carry = u - l; }
-    let s = 0; P.forEach((p, k) => { T.wall(p.x, p.y, o); p.nx = -o.nx; p.ny = -o.ny; p.z = C.groundZ(p.x, p.y); p.i = T.nearest(p.x, p.y); if (k) s += Math.hypot(p.x - P[k - 1].x, p.y - P[k - 1].y); p.s = s; const d = -(p.x - T.x[p.i]) * T.ty[p.i] + (p.y - T.y[p.i]) * T.tx[p.i]; p.gap = Math.abs(d) - (d > 0 ? T.wl : T.wr)[p.i]; p.side = Math.sign(d); p.over = onBridge(C, p.i * T.step) || underBridge(C, p.i * T.step); p.roofed = T.inTunnel(p.i * T.step, 2); p.cut = p.over || cutByLane(C.lane, p); }); /* a bridge brings its own walls */
-    for (let pass = 0; pass < 2; pass++) P.forEach((p, k) => { const a = P[(k + P.length - 1) % P.length], b = P[(k + 1) % P.length], x = a.nx + 2 * p.nx + b.nx, y = a.ny + 2 * p.ny + b.ny, l = Math.hypot(x, y) || 1; p.nx = x / l; p.ny = y / l; }); return P;
+    let s = 0; P.forEach((p, k) => { T.wall(p.x, p.y, o); p.nx = -o.nx; p.ny = -o.ny; p.z = C.groundZ(p.x, p.y); p.i = T.nearest(p.x, p.y); if (k) s += Math.hypot(p.x - P[k - 1].x, p.y - P[k - 1].y); p.s = s; const d = -(p.x - T.x[p.i]) * T.ty[p.i] + (p.y - T.y[p.i]) * T.tx[p.i]; p.gap = Math.abs(d) - (d > 0 ? T.wl : T.wr)[p.i]; p.side = Math.sign(d); p.over = onBridge(C, p.i * T.step) || underBridge(C, p.i * T.step); p.roofed = T.inTunnel(p.i * T.step, 2); p.cut = p.over || cutByLane(C.lane, p, walled); }); /* a bridge brings its own walls */
+    for (let pass = 0; pass < 2; pass++) P.forEach((p, k) => { const a = P[(k + P.length - 1) % P.length], b = P[(k + 1) % P.length], x = a.nx + 2 * p.nx + b.nx, y = a.ny + 2 * p.ny + b.ny, l = Math.hypot(x, y) || 1; p.nx = x / l; p.ny = y / l; }); trim(C.lane, P); return P;
   });
 }
-// true where the pit lane passes through the track's barrier
-function cutByLane(L, p) {
-  for (const [a, b] of L.cover[1] < L.cover[0] ? [[Math.max(0, L.enter - 30), Math.min(L.n - 1, L.leave + 20)]] : [[L.enter - 30, L.enter + 22], [L.leave - 30, L.leave + 20]]) for (let i = a; i <= b; i++) { const dx = p.x - L.x[i], dy = p.y - L.y[i], al = dx * L.tx[i] + dy * L.ty[i]; if (Math.abs(al) > 0.8) continue; const d = -dx * L.ty[i] + dy * L.tx[i]; const m = i > L.enter + 22 && i < L.leave - 30 ? 0.9 : 0.1; if (d < L.wl[i] - m && d > -L.wr[i] + m) return true; /* along the garages the lane may touch the pit wall without opening it */ }
+// true where the pit lane passes through the track's barrier, or where the lane's own wall already stands in its place (walled: the lane's metres that have one, counted from 1, less than 0 on the right)
+function cutByLane(L, p, walled) {
+  for (const [a, b] of L.cover[1] < L.cover[0] ? [[Math.max(0, L.enter - 30), Math.min(L.n - 1, L.leave + 20)]] : [[L.enter - 30, L.enter + 22], [L.leave - 30, L.leave + 20]]) for (let i = a; i <= b; i++) { const dx = p.x - L.x[i], dy = p.y - L.y[i], al = dx * L.tx[i] + dy * L.ty[i]; if (Math.abs(al) > 0.8) continue; const d = -dx * L.ty[i] + dy * L.tx[i]; const m = i > L.enter + 22 && i < L.leave - 30 ? 0.9 : 0.1; if (d < L.wl[i] - m && d > -L.wr[i] + m) return true; if (walled.has(Math.sign(d) * (i + 1)) && L.dig[i] <= 0.015 && Math.abs(d) - (d > 0 ? L.wl : L.wr)[i] < 0.8) return true; /* along the garages the lane may touch the pit wall without opening it */ }
   return false;
+}
+// The barrier meets the lane at an angle, so where it stops its last metres, and its back even more, would stand in the lane. It is cut back until it is clear; where it runs along the lane instead, it moves aside.
+const TRIM = 6, ASIDE = 1; // points it may lose; m it may move
+function trim(L, P) {
+  const n = P.length, room = (p) => Math.min(outsideLane(L, p.x, p.y), outsideLane(L, p.x + p.nx * TH, p.y + p.ny * TH)) - 0.05, was = P.map((p) => p.cut);
+  for (const way of [1, -1]) for (let k = 0; k < n; k++) { if (!was[k] || P[k].over) continue; const run = []; for (let q = 1; q <= 40; q++) { const at = (((k + way * q) % n) + n) % n; if (was[at] || room(P[at]) >= 0) break; run.push(P[at]); } const near = run.length > TRIM ? run.findIndex((p) => room(p) > -ASIDE) : -1, from = near < 0 ? run.length : near; for (const p of run.slice(0, from)) p.cut = true; for (const p of run.slice(from)) { const by = Math.min(ASIDE, -room(p)); if (by > 0) { p.x -= p.nx * by; p.y -= p.ny * by; } } }
 }
 // Tyre walls stand where a car that fails to turn would arrive fast and nearly head on: follow the straight-ahead path from every corner entry to the barrier.
 function markTyres(T, lines) {
@@ -97,6 +104,7 @@ export function barriers(C, lines) {
         for (const [a, u] of [[q, u0], [p, u1]]) { const x = a.x + a.nx * back(a), y = a.y + a.ny * back(a); F.push(x, a.z - 0.1, -y, x, a.z + FH, -y); const v = isB && !clockwise ? 1 - u : u; U.push(v, 0, v, 1); } I.push(...turned([b, b + 2, b + 1, b + 1, b + 2, b + 3]));
       }
       const bk = back(p), ix = p.x + p.nx * bk, iy = p.y + p.ny * bk, ox = p.x + p.nx * (TH + bk), oy = p.y + p.ny * (TH + bk), c = cap.length / 3; cap.push(ix, p.z + FH, -iy, ox, p.z + FH, -oy, ox, p.z - 0.2, -oy); capU.push(s / 8, 0.99, s / 8, 0.9, s / 8, 0); if (solid) for (const e of [0, 1]) capI.push(...turned([c - 3 + e, c + e, c - 2 + e, c - 2 + e, c + e, c + 1 + e]));
+      if (k && p.cut !== q.cut) { const m = p.cut ? q : p, b0 = back(m), b1 = b0 + TH, e = cap.length / 3; for (const [d, h, v] of [[b0, -0.2, 0], [b0, FH, 0.9], [b1, FH, 0.9], [b1, -0.2, 0]]) { cap.push(m.x + m.nx * d, m.z + h, -(m.y + m.ny * d)); capU.push(m.s / 8 + d / 8, v); } const f = [e, e + 1, e + 2, e, e + 2, e + 3]; capI.push(...turned(p.cut ? f : f.reverse())); } // a wall is solid: where it stops you see its end
       const pits = onPitWall(p.x, p.y), open = fenced(p), stand = pits ? 0 : 0.25 + bk, fx = p.x + p.nx * stand, fy = p.y + p.ny * stand, e = N.length / 3, up = p.z + FH + MESH, lean = LEAN[0] * Math.min(1, Math.max(0.4, p.gap / 1.5)); // on the pit wall the fence is on the side of the track, clear of the teams' stands
       N.push(fx, p.z + FH, -fy, fx, up, -fy, fx - p.nx * lean, up + LEAN[1], -(fy - p.ny * lean)); NU.push(s, 0, s, MESH, s, MESH + 0.81);
       if (solid && open && shut) for (const a of [0, 1]) NI.push(e - 3 + a, e + a, e - 2 + a, e - 2 + a, e + a, e + 1 + a); if (!p.cut && (open ? k % 2 === 0 || !shut : shut && k)) posts.push([fx + p.nx * 0.05, p.z + FH, -(fy + p.ny * 0.05), Math.atan2(-p.ny, -p.nx), lean / LEAN[0]]); shut = open; // a post every 4 m and at both sides of an opening
@@ -104,6 +112,10 @@ export function barriers(C, lines) {
     }
     for (const [k, mat] of [['board', boards], ['bare', bare], ['block', block]]) { const [F, U, I] = set[k]; if (!I.length) continue; const m = new THREE.Mesh(geometry(F, I, { uv: [U, 2] }), mat); m.receiveShadow = true; m.castShadow = true; g.add(m); }
     const f = new THREE.Mesh(geometry(N, NI, { uv: [NU, 2] }), fence); f.receiveShadow = true; f.renderOrder = 2; g.add(f);
+  }
+  const ends = wallEnds(C, lines); for (const [x, y, z] of ends.cushions) tyres.push([x, z, -y, Math.floor(tyres.length / 3) % 2]);
+  for (const { a, b } of ends.joins) { // sides and top of the short walls that close small gaps
+    const l = Math.hypot(b.x - a.x, b.y - a.y), px = (-(b.y - a.y) / l) * JOIN.half, py = ((b.x - a.x) / l) * JOIN.half, wall = [[1, -0.2, 0], [1, JOIN.height, 0.9], [-1, JOIN.height, 0.99], [-1, -0.2, 0]]; for (const [m, n] of [[0, 1], [1, 2], [2, 3]]) { const c = cap.length / 3; for (const e of [a, b]) for (const [s, h, v] of [wall[m], wall[n]]) { cap.push(e.x + px * s, e.z + h, -(e.y + py * s)); capU.push(e === a ? 0 : l / 8, v); } capI.push(c, c + 1, c + 2, c + 2, c + 1, c + 3); }
   }
   const cm = new THREE.Mesh(geometry(cap, capI, { uv: [capU, 2] }), conc); cm.receiveShadow = true; cm.castShadow = true; g.add(cm);
   const M = new THREE.Matrix4(), steelPost = new THREE.MeshStandardMaterial({ color: 0x8b9093, metalness: 0.55, roughness: 0.5, side: THREE.DoubleSide }), pg = postShape(); // in chunks, so that the posts out of view cost nothing
