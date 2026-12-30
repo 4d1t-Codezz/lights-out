@@ -6,7 +6,8 @@ import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { along, frame } from '../src/world/build.js';
 import { seatLine } from '../src/world/seating.js';
 import { inside } from '../src/world/stands.js';
-import { FLAGS, GARDEN, GONE, LATTICE, LODGE, LOTS, MAIN, RAMP, RAMPS, RING, TEMPORARY, parked } from '../src/world/lusail.js';
+import { FLAGS, GARDEN, GONE, LATTICE, LODGE, LOTS, MAIN, RAMP, RAMPS, RING, TEMPORARY, floodLamps, floodMasts, parked } from '../src/world/lusail.js';
+import { balance } from '../src/world/lamps.js';
 
 const T = loadTrack('lusail'), L = loadPit('lusail', T), scenery = JSON.parse(fs.readFileSync(new URL('../public/tracks/lusail/scenery.json', import.meta.url)));
 const buildings = scenery.buildings.map((b, k) => { const P = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i], b.p[i + 1]]); return { k, kind: b.k, P }; }), solid = buildings.filter((b) => !['roof', 'carport'].includes(b.kind) && !GONE.includes(b.k) && Math.abs(b.P[0][0]) < 1100 && Math.abs(b.P[0][1]) < 1300);
@@ -32,3 +33,7 @@ test('plants and parked cars stand in no building, stand or ramp, and off the ro
   const cars = parked(); assert.ok(cars.length > 1500 && cars.length < 4500, `${cars.length} cars`); for (const [x, y] of cars) { free(x, y, 'car'); assert.ok(LOTS.some((q) => inside(q.P, x, y))); }
 });
 test('the young palms are off the road', () => { const t = scenery.trees; for (let i = 0; i < t.length; i += 2) if (Math.abs(t[i]) < 1000 && Math.abs(t[i + 1]) < 1000) assert.ok(wall(t[i], t[i + 1]) < 0, `palm at ${t[i]}, ${t[i + 1]}`); });
+test('the floodlight masts stand where a car cannot reach them, and leave no dark stretch of road', () => {
+  const masts = floodMasts(T), list = floodLamps(masts); for (const m of masts) { free(m.x, m.y, `mast of ${m.h} m`); assert.ok(m.h >= 6 && m.h <= 36, `a mast of ${m.h} m`); assert.ok(ground.flat().every(([u, v]) => Math.hypot(u - m.x, v - m.y) > 0.5), `mast at ${m.x.toFixed(0)}, ${m.y.toFixed(0)}: in a stand`); }
+  assert.ok(list.length < 400, `${list.length} lamps`); const { light } = balance(list, T); assert.ok(Math.min(...light) > 0.5, `darkest spot ${Math.min(...light).toFixed(2)}`); assert.ok(light.filter((v) => v < 0.72).length < light.length * 0.02, 'long dark stretches');
+});
