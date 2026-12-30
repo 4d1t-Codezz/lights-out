@@ -2,9 +2,10 @@
 // Plans, colours, rows and roofs are read off the satellite picture and the map. No heights are published there: storeys, roof heights and the wheel (about 50 m across,
 // from its slanted outline in the picture) are judged by eye, and so are the number of its cabins, how full each stand is, the cloths on the rails and the colours of the park's small houses.
 import * as THREE from 'three';
-import { NOISE, flooded, geometry, patch, pitBuilding, smooth, toWall } from './util.js';
+import { NOISE, canvasTexture, flooded, geometry, patch, pitBuilding, rng, smooth, toWall } from './util.js';
 import { outsideLane } from '../sim/pit.js';
 import { outlines } from './barriers.js';
+import { clump, leafy, plant } from './clumps.js';
 import { wettable } from './wet.js';
 import { Kit, SCALE, along, frame } from './build.js';
 import { seatLine } from './seating.js';
@@ -66,7 +67,7 @@ function kerbs(C, flood) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.66, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -8, side: THREE.DoubleSide }), at = (v) => v.toFixed(2); patch(mat, 'suzukaKerbs', { vertHead: 'attribute vec4 aRow; varying vec4 vRow; varying vec2 vG;', vert: { begin_vertex: '@\nvRow = aRow; vG = position.xz;' }, fragHead: `varying vec4 vRow; varying vec2 vG; ${NOISE}`,
     frag: { color_fragment: `@
       { float d = vRow.x, s = vRow.y, aa = fwidth(d) + 0.004, as = fwidth(s) / ${at(2 * STRIPE)}, ph = fract(s / ${at(2 * STRIPE)}), blur = clamp(as * 1.3 - 0.25, 0.0, 1.0);
-        vec3 white = vec3(0.80, 0.79, 0.765), red = vec3(0.60, 0.030, 0.055), green = vec3(0.022, 0.30, 0.135), c = green;
+        vec3 white = vec3(0.80, 0.79, 0.765), red = vec3(0.60, 0.030, 0.055), green = vec3(0.026, 0.28, 0.105), c = green;
         if (vRow.z > 0.0) {
           float mid_ = abs(ph - 0.5), stripe = mix(smoothstep(0.25 - as, 0.25 + as, mid_), 0.5, blur), u = clamp((d - ${at(ROWS.red)}) / ${at(ROWS.green - ROWS.red)}, 0.0, 1.0), wedge = mix(smoothstep(0.27 * u + as, 0.27 * u - as, mid_), 0.54 * u, blur); // a wedge starts as a point at a white stripe and widens to the line
           c = mix(white, vec3(0.055, 0.30, 0.56), smoothstep(${at(ROWS.white)} - aa, ${at(ROWS.white)} + aa, d)); c = mix(c, mix(white, red, stripe), smoothstep(${at(ROWS.blue)} - aa, ${at(ROWS.blue)} + aa, d)); c = mix(c, mix(green, white, wedge), smoothstep(${at(ROWS.red)} - aa, ${at(ROWS.red)} + aa, d)); c = mix(c, white, smoothstep(${at(ROWS.green)} - aa, ${at(ROWS.green)} + aa, d)); c = mix(c, green, smoothstep(${at(ROWS.line)} - aa, ${at(ROWS.line)} + aa, d));
@@ -113,18 +114,81 @@ export function bankHeight(b, s, o, road) {
   const lumps = 0.5 * Math.sin(s * 0.071 + 1) + 0.35 * Math.sin(s * 0.19 + o * 0.11) + 0.16 * Math.sin(s * 0.53 + o * 0.4), full = Math.max(0, (b.crest + lumps - road) * smooth(0, b.ease[0], s - b.from) * smooth(0, b.ease[1], b.to - s)), wide = full / b.steep, rise = o < wide ? full * (1 - (1 - o / wide) ** 1.35) : full;
   return Math.max(0, rise - Math.max(0, o - wide - b.top) * b.back) * smooth(0, 6, b.reach - o);
 }
+const EVERY = 4; // m between two cross sections of a bank
+/** Where the foot of a bank runs: for every cross section the metres along the lap, the point of the track beside it and how far from its middle. */
+function footOf(T, b) {
+  const raw = Array.from({ length: Math.round((b.to - b.from) / EVERY) + 1 }, (_, k) => { const s = b.from + EVERY * k, i = Math.round(s / T.step) % T.n; return { s, i, d: toWall(T, i, b.side, true) + FOOT }; });
+  return raw.map(({ s, i, d }, k) => { const about = raw.slice(Math.max(0, k - 2), k + 3); return { s, i, d: Math.max(d, about.reduce((v, q) => v + q.d, 0) / about.length) }; }); // the barrier is measured on a grid of half metres: without this the foot of the bank would be a saw
+}
+/** The point o metres behind that foot, on top of the bank or of the ground, whichever is higher. */
+function onBank(C, b, { s, i, d }, o) {
+  const T = C.track, u = b.side * (d + o), x = T.x[i] - T.ty[i] * u, y = T.y[i] + T.tx[i] * u, land = C.groundZ(x, y) - 0.4, h = bankHeight(b, s, o, T.z[i]); return { x, y, z: h < 0.05 ? land : Math.max(land, T.z[i] + h - 0.3) };
+}
 function spoonBanks(C, flood) {
-  const T = C.track, pos = [], idx = [], bare = [], O = [0, 1, 2.2, 3.6, 5.2, 7, 9, 11.5, 14.5, 18, 23, 28, 33, 42, 52, 62]; for (const b of BANKS_AT_SPOON) {
-    const cols = O.filter((o) => o <= b.reach), m = cols.length, base = pos.length / 3, foot = Array.from({ length: Math.round((b.to - b.from) / 4) + 1 }, (_, k) => { const s = b.from + 4 * k, i = Math.round(s / T.step) % T.n; return { s, i, d: toWall(T, i, b.side, true) + FOOT }; });
-    foot.forEach(({ s, i, d }, k) => { const about = foot.slice(Math.max(0, k - 2), k + 3), at = Math.max(d, about.reduce((v, q) => v + q.d, 0) / about.length); // the barrier is measured on a grid of half metres: without this the foot of the bank would be a saw
-      cols.forEach((o, j) => { const u = b.side * (at + o), x = T.x[i] - T.ty[i] * u, y = T.y[i] + T.tx[i] * u, land = C.groundZ(x, y) - 0.4, h = bankHeight(b, s, o, T.z[i]); pos.push(x, h < 0.05 ? land : Math.max(land, T.z[i] + h - 0.3), -y); bare.push(b.side < 0 ? 1 : 0.25); if (k && j) { const e = base + k * m + j, a = e - m; idx.push(...(b.side > 0 ? [a - 1, a, e - 1, a, e, e - 1] : [a - 1, e - 1, a, a, e - 1, e])); } }); });
+  const pos = [], idx = [], at = [], O = [0, 1, 2.2, 3.6, 5.2, 7, 9, 11.5, 14.5, 18, 23, 28, 33, 42, 52, 62]; for (const b of BANKS_AT_SPOON) {
+    const cols = O.filter((o) => o <= b.reach), m = cols.length, base = pos.length / 3;
+    footOf(C.track, b).forEach((foot, k) => cols.forEach((o, j) => { const { x, y, z } = onBank(C, b, foot, o); pos.push(x, z, -y); at.push(foot.s, o, b.side < 0 ? 1 : 0.25); if (k && j) { const e = base + k * m + j, a = e - m; idx.push(...(b.side > 0 ? [a - 1, a, e - 1, a, e, e - 1] : [a - 1, e - 1, a, a, e - 1, e])); } }));
   }
-  const mat = new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide }); patch(mat, 'spoonBanks', { vertHead: 'attribute float aBare; varying float vBare, vSteep; varying vec3 vT;', vert: { begin_vertex: '@\nvT = position; vBare = aBare; vSteep = 1.0 - abs(normal.y);' }, fragHead: `varying float vBare, vSteep; varying vec3 vT; ${NOISE}`,
+  const mat = new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide }); patch(mat, 'spoonBanks', { vertHead: 'attribute vec3 aAt; varying vec3 vAt; varying float vSteep;', vert: { begin_vertex: '@\nvAt = vec3(aAt.x, aAt.y * 1.25, aAt.z); vSteep = 1.0 - abs(normal.y);' }, fragHead: `varying vec3 vAt; varying float vSteep; ${NOISE}`,
     frag: { color_fragment: `@
-      { vec2 q = vT.xz; float n = 0.5 * nNoise(q * 0.31) + 0.3 * nNoise(q * 1.3) + 0.2 * nNoise(vec2(q.x + q.y, vT.y * 1.7) * 3.7), fine = nNoise(vec2(q.x - q.y, vT.y * 2.0) * 9.0), tuft = smoothstep(0.52, 0.8, nNoise(q * 0.55 + 7.0));
-        vec3 c = mix(vec3(0.062, 0.058, 0.018), vec3(0.150, 0.112, 0.044), smoothstep(0.3, 0.66, n)); c = mix(c, vec3(0.070, 0.088, 0.018), smoothstep(0.5, 0.8, nNoise(q * 0.12 + 3.0)) * 0.7); c = mix(c, vec3(0.034, 0.031, 0.016), tuft * 0.75);
-        c = mix(c, vec3(0.098, 0.070, 0.042) * (0.6 + 0.7 * nNoise(vec2(q.x + q.y, vT.y * 3.0) * 0.8)), vBare * smoothstep(0.14, 0.34, vSteep)); diffuseColor.rgb = c * (0.66 + 0.62 * fine); }` } }); // tussocks of old grass, some green coming through, dark scrub, and bare earth where it is steep
-  flooded(mat, flood, 0.08); const o = new THREE.Mesh(geometry(pos, idx, { aBare: [bare, 1] }), mat); o.name = 'spoon'; o.receiveShadow = o.castShadow = true; return o;
+      { vec2 q = vAt.xy + 1.3 * vec2(nNoise(vAt.xy * 0.4), nNoise(vAt.yx * 0.4 + 5.0)); float near_ = 1.0 - smoothstep(0.03, 0.25, max(fwidth(vAt.x), fwidth(vAt.y))), n = 0.5 * nNoise(q * 0.16) + 0.3 * nNoise(q * 0.62) + 0.2 * nNoise(q * 2.3), tuft = smoothstep(0.5, 0.78, nNoise(q * vec2(0.42, 0.6) + 7.0)), clod = nNoise(q * 1.1 + 2.0), fine = mix(0.5, 0.5 * nNoise(q * 5.3) + 0.5 * nNoise(q * vec2(17.0, 8.0)), near_);
+        vec3 c = mix(vec3(0.050, 0.050, 0.016), vec3(0.128, 0.092, 0.036), smoothstep(0.3, 0.66, n)); c = mix(c, vec3(0.050, 0.066, 0.014), smoothstep(0.48, 0.8, nNoise(q * 0.075 + 3.0)) * 0.75); c = mix(c, vec3(0.026, 0.025, 0.013), tuft * 0.8); c = mix(c, vec3(0.090, 0.058, 0.032), smoothstep(0.66, 0.85, clod) * 0.45);
+        c = mix(c, vec3(0.082, 0.058, 0.036) * (0.55 + 0.8 * clod), vAt.z * smoothstep(0.14, 0.34, vSteep)); diffuseColor.rgb = c * (0.55 + 0.75 * fine); }` } }); // tussocks of old grass, some green coming through, dark scrub, and bare earth where it is steep
+  flooded(mat, flood, 0.08); const o = new THREE.Mesh(geometry(pos, idx, { aAt: [at, 3] }), mat); o.name = 'spoon'; o.receiveShadow = o.castShadow = true; return o;
+}
+
+/** The grass comes right up to the white line here, but the map of the ground shows a metre or two of asphalt beside much of it. Where grass or gravel begins soon behind such a strip, this covers it with turf, ragged at both edges and dusty where cars have been over it. */
+const VERGE = { from: 0.1, most: 2.75 }; // m from the line: where it begins, and how far the map may show asphalt before it counts as run-off that is really there
+export function vergeWidths(C, side) {
+  const T = C.track, g = C.json.ground, edge = side > 0 ? T.wl : T.wr, kerb = side > 0 ? T.kerbL : T.kerbR, bridges = crossings(C), raw = new Float32Array(T.n);
+  for (let i = 0; i < T.n; i++) {
+    const s = i * T.step, at = (d) => [T.x[i] - T.ty[i] * side * (edge[i] + d), T.y[i] + T.tx[i] * side * (edge[i] + d)]; if (kerb[i] > 0.5 || bridges.some((q) => Math.min(Math.abs(s - q.over), Math.abs(s - q.under)) < 45)) continue;
+    let w = 0; for (let d = 0.75; d <= VERGE.most; d += 0.5) { const [x, y] = at(d), kind = C.surf[Math.floor((y - g.y0) / g.g) * g.w + Math.floor((x - g.x0) / g.g)]; if (kind === 0) continue; if (kind > 1) w = d + 0.35; break; }
+    if (w > toWall(T, i, side, true) - edge[i] - 0.1 || outsideLane(C.lane, ...at(w)) < 0.6 || outsideLane(C.lane, ...at(0)) < 0.6) w = 0; raw[i] = w;
+  }
+  return raw.map((_, i) => { let v = 0; for (let k = -3; k <= 3; k++) v += raw[(i + k + T.n) % T.n] / 7; return kerb[i] > 0.5 || !raw[i] ? 0 : v; });
+}
+function verges(C, flood) {
+  const T = C.track, pos = [], row = [], idx = []; for (const side of [1, -1]) {
+    const edge = side > 0 ? T.wl : T.wr, wide = vergeWidths(C, side); let last = false; for (let i = 0; i <= T.n; i += 2) {
+      const k = i % T.n, w = wide[k], on = w > 0.45, b = pos.length / 3; if (on) for (const d of [VERGE.from, w * 0.5, w]) { const u = side * (edge[k] + d), x = T.x[k] - T.ty[k] * u, y = T.y[k] + T.tx[k] * u, own = T.heightAt(k, u) + 0.018, land = C.groundZ(x, y) + 0.03; pos.push(x, d === VERGE.from ? own : Math.max(land, d < 1 ? own : land), -y); row.push(d, w); }
+      if (on && last) for (let c = 0; c < 2; c++) { const p = b - 3 + c, e = b + c; idx.push(...(side > 0 ? [p, p + 1, e, p + 1, e + 1, e] : [p, e, p + 1, p + 1, e, e + 1])); } last = on;
+    }
+  }
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6, side: THREE.DoubleSide }); patch(mat, 'suzukaVerges', { vertHead: 'attribute vec2 aRow; varying vec2 vRow, vG;', vert: { begin_vertex: '@\nvRow = aRow; vG = position.xz;' }, fragHead: `varying vec2 vRow, vG; ${NOISE}`,
+    frag: { color_fragment: `@
+      { float near_ = 1.0 - smoothstep(0.02, 0.2, fwidth(vRow.x)), edge_ = nNoise(vG * 1.3) * 0.7 + nNoise(vG * 7.0) * 0.3; if (vRow.x < ${VERGE.from.toFixed(2)} + 0.24 * edge_ * edge_ || vRow.x > vRow.y - 0.55 * edge_) discard;
+        float n = 0.55 * nNoise(vG * 0.09) + 0.3 * nNoise(vG * 0.7) + 0.15 * nNoise(vG * 3.1), fine = mix(0.5, nNoise(vG * 23.0), near_), worn = smoothstep(0.55, 0.8, nNoise(vG * vec2(0.13, 0.17) + 9.0)) * smoothstep(1.7, 0.2, vRow.x);
+        vec3 c = mix(vec3(0.078, 0.082, 0.024), vec3(0.150, 0.118, 0.046), smoothstep(0.32, 0.66, n)); c = mix(c, vec3(0.150, 0.122, 0.082), 0.75 * worn); diffuseColor.rgb = c * (0.62 + 0.62 * fine); }` } });
+  flooded(mat, flood, 0.1); const m = new THREE.Mesh(geometry(pos, idx, { aRow: [row, 2] }), mat); m.name = 'verges'; m.receiveShadow = true; return m;
+}
+
+/** Spring: cherry trees in flower, and trees along the edge of the woods that have no leaves yet, as x, y, x, y ... The cherries stand in one row above the barrier outside Turn 2; the row is on the satellite picture, and that these are the cherries of the photographs is a guess. */
+export const CHERRIES = [1031, -393, 1034, -401, 1030, -409, 1033, -417, 1029, -425, 1032, -433, 1028, -441, 1030, -449, 1027, -457, 1030, -465, 1028, -473];
+export const LEAFLESS = [934, -395, 917, -493, 877, -473, 858, -464, 821, -388, 770, -329, 705, -287, 644, -360, 670, -281, 588, -310, 239, 125, 212, 116, 200, 115, 98, 42, 46, 62, 79, 13, 11, 27, 5, 8, 33, -36, -22, -22, -43, -25, -50, -116, -95, -30, -136, -124, -166, -104, -220, -15, -208, 4, -219, 20, -238, 171, -260, 222, -261, 242, -253, 285, -259, 293, -273, 280, -287, 248, -335, 190, -499, 153, -533, 168, -552, 171, -570, 173, -646, 252, -660, 261, -674, 267, -737, 252, -766, 279, -705, 342, -855, 571, -876, 574, -632, 151, -456, 134, -392, 113, -371, 65, -328, 91, -293, 86, -275, 84, -243, 72, -158, -9, -53, -16, 61, 84, 160, 178, 165, 198];
+const ON_BANKS = [[4112, 13], [4139, 19], [4158, 15], [4184, 17], [4203, 23], [4226, 18], [4251, 21], [4270, 17], [4296, 23], [4327, 18], [4361, 20]], ON_HILL = [[4229, 9], [4237, 14], [4246, 7.5], [4255, 12], [4263, 8], [4272, 15], [4281, 9], [4292, 7], [4300, 13], [4311, 8.5], [4322, 11]]; // [metres along the lap, metres behind the foot of the bank]
+const BARK = 0.1, FLOWERS = [[0.12, 0.4], [0.41, 0.69]], TWIGS = [[0.7, 0.99]]; // where bark, two sprays of flowers and one of bare twigs lie in the picture, from left to right
+function drawSprays(c, w, h) {
+  const r = rng(404), twig = (x, y, turn, long, thick, tint, tips) => { for (let q = 0; q < 6; q++) { const u = x + (Math.sin(turn) * long) / 6, v = y - (Math.cos(turn) * long) / 6; c.strokeStyle = tint; c.lineWidth = thick * (1 - q * 0.12); c.beginPath(); c.moveTo(x, y); c.lineTo(u, v); c.stroke(); x = u; y = v; turn += (r() - 0.5) * 0.45; tips?.push([x, y, turn]); } }; c.lineCap = 'round';
+  c.fillStyle = 'rgba(150,128,138,0.004)'; c.fillRect(0, 0, w * 0.695, h); c.fillStyle = 'rgba(70,58,48,0.004)'; c.fillRect(w * 0.695, 0, w, h); // the colour that shows through at the edges from far away
+  c.fillStyle = '#3a302c'; c.fillRect(0, 0, w * (BARK + 0.012), h); for (let k = 0; k < 420; k++) { const m = 0.7 + 0.5 * r(); c.fillStyle = `rgb(${Math.round(92 * m)},${Math.round(78 * m)},${Math.round(70 * m)})`; c.fillRect(r() * w * BARK, r() * h, 3 + 9 * r(), 1 + 2.5 * r()); } // cherry bark has short lines across it
+  for (const [a, b] of [...FLOWERS, ...TWIGS]) {
+    const cx = ((a + b) / 2) * w, R = ((b - a) / 2) * w, tips = [], flowers = a < TWIGS[0][0]; for (let k = 0; k < 7; k++) twig(cx + (r() - 0.5) * R * 0.3, h * 0.94, (k - 3) * 0.27 + (r() - 0.5) * 0.2, h * (0.86 - 0.07 * Math.abs(k - 3)), flowers ? 4 : 5, '#54443c', tips);
+    if (flowers) { for (const [x, y] of tips) for (let q = 0; q < 26; q++) { const t = r() * 6.28, d = R * 0.27 * Math.sqrt(r()), m = 0.62 + 0.42 * r() - 0.16 * (Math.sin(t) > 0 ? 1 : 0), px = Math.min(b * w - 5, Math.max(a * w + 5, x + Math.cos(t) * d)); c.fillStyle = `rgb(${Math.round(244 * m)},${Math.round((214 + 14 * r()) * m)},${Math.round((226 + 8 * r()) * m)})`; c.beginPath(); c.ellipse(px, Math.max(5, y + Math.sin(t) * d), 2 + 3 * r(), 1.6 + 2.2 * r(), r() * 3, 0, 7); c.fill(); } }
+    else for (const [x, y, turn] of [...tips]) for (let q = 0; q < 3; q++) { const t = turn + (r() - 0.5) * 1.7, l = h * (0.08 + 0.12 * r()); if (Math.abs(x + Math.sin(t) * l * 1.3 - cx) < R - 4 && y - l > 6) twig(x, y, t, l, 2.1, r() < 0.4 ? '#7b6a5a' : '#5d4d43'); }
+  }
+}
+/** One such tree. high: of the trunk; reach: of the crown, in metres; wide: how much further the crown goes sideways than up; cards: its sprays. */
+function springTree(high, reach, wide, clouds, cards, sprays, seed) {
+  const rand = rng(seed), lean = (rand() - 0.5) * 0.7, fork = [lean, high, (rand() - 0.5) * 0.5], bones = [[[0, -0.8, 0], [lean * 0.4, high * 0.5, 0], 0.26, 0.2], [[lean * 0.4, high * 0.5, 0], fork, 0.2, 0.16]], puffs = [];
+  for (let k = 0; k < clouds; k++) { const t = k * 2.39996 + rand(), out = Math.sqrt((k + 0.5) / clouds), x = fork[0] + Math.cos(t) * out * reach * wide, z = fork[2] + Math.sin(t) * out * reach * wide, y = high + reach * (0.35 + 1.0 * (1 - out) + 0.35 * rand()); bones.push([fork, [x, y - 0.2, z], 0.08, 0.025]); puffs.push([x, y, z, reach * (0.42 + 0.16 * rand())]); }
+  return clump({ bones, puffs, seed: seed + 1, bark: BARK, cards, sprays, flat: 0.8, wood: [0.95, 0.88, 0.84] });
+}
+function springTrees(C, flood, group) {
+  const T = C.track, high = new Map(), stand = []; BANKS_AT_SPOON.forEach((b, k) => { const feet = footOf(T, b); for (const [s, o] of k ? ON_HILL : ON_BANKS) { const { x, y, z } = onBank(C, b, feet[Math.round((s - b.from) / EVERY)], o); high.set(`${x},${y}`, z); stand.push(x, y); } });
+  const mat = leafy(canvasTexture(1024, 256, drawSprays, { wrap: false }), [1.05, 1.02, 1.0], flood, 0.2), ground = { ...C, groundZ: (x, y) => high.get(`${x},${y}`) ?? C.groundZ(x, y) };
+  plant(ground, group, mat, CHERRIES, [springTree(2.1, 2.9, 1.25, 13, FLOWERS, 8, 7), springTree(1.8, 3.3, 1.2, 14, FLOWERS, 8, 19), springTree(2.4, 2.6, 1.35, 12, FLOWERS, 8, 31)], { name: 'cherry', size: [0.85, 1.25], tint: [[0.98, 1.04], [0.98, 1.05]] });
+  plant(ground, group, mat, [...LEAFLESS, ...stand], [springTree(3.4, 3.4, 0.8, 11, TWIGS, 6, 43), springTree(2.6, 2.9, 0.95, 10, TWIGS, 6, 57), springTree(4.4, 3.8, 0.7, 12, TWIGS, 6, 71)], { name: 'leafless', size: [0.75, 1.35], tint: [[0.94, 1.12], [0.86, 1]] });
 }
 
 /** A frame whose floor runs downhill with the straight: za at its start, zb at its end. */
@@ -280,5 +344,5 @@ export function build(C, flood, time) {
     K.box('white', F, [0, l], [0, w], [lo, h], guest ? '#ded6c6' : '#b4c3d8', 'tb'); K.box('ribbed', F, [-0.5, l + 0.5], [-0.5, w + 0.5], [h, h + 0.5], guest ? '#5f8791' : '#8d908e'); for (let q = 0; q < floors; q++) for (const o of [[-0.18, 0.02], [w - 0.02, w + 0.18]]) if (guest) for (let s = 1.2; s < l - 2; s += 3.7) K.box('glass', F, [s, s + 2.3], o, [q * 3.3 + 0.9, q * 3.3 + 2.5]); else K.box('glass', F, [0.6, l - 0.6], o, [q * 3.3 + 1, q * 3.3 + 2.5]); return true;
   };
   small(C, site, { taken: new Set(B.flatMap((b, k) => (b.k === 'pit' ? [k] : []))), special });
-  lighten(site); const chunks = site.finish(time); site.group.add(kerbs(C, flood), wraps(C, flood), spoonBanks(C, flood)); site.group.traverse((m) => { if (FLUSH.has(m.name)) m.castShadow = false; }); return { group: site.group, chunks, update: (night) => site.update(night) };
+  lighten(site); const chunks = site.finish(time); site.group.add(kerbs(C, flood), verges(C, flood), wraps(C, flood), spoonBanks(C, flood)); springTrees(C, flood, site.group); site.group.traverse((m) => { if (FLUSH.has(m.name)) m.castShadow = false; }); return { group: site.group, chunks, update: (night) => site.update(night) };
 }

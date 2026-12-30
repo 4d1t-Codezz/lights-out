@@ -6,11 +6,12 @@ const [BLUE, GREEN, MSC, QATAR, PIRELLI, HEINEKEN, PARAMOUNT, LENOVO, GP, WHITE]
 const turns = (from, count, side) => Array.from({ length: count }, (_, k) => [from + 6 * k - 0.9, from + 6 * k + 4.9, side, k % 2 ? GREEN : BLUE]);
 export default {
   own: 'suzuka', wild: true, forest: 'ardennes', ground: 'Building the big wheel, the grandstands and the crossover',
-  sky: { as: 'white', day: { sun: 5.2, hemi: 0.55, env: 1.2 } },
-  road: [0.84, 0.83, 0.91], rubber: 0.22, patched: 0.04,
+  sky: { as: 'white', day: { sun: 3.4, hemi: 0.7, env: 1.4 } },
+  road: [0.84, 0.83, 0.91], rubber: 0.14, patched: 0.04,
   turf: '0.105, 0.112, 0.030', straw: '0.190, 0.150, 0.052', dry: 0.7, gravelTint: '0.86, 0.82, 0.76',
+  woodTint: [1.4, 0.98, 1.25], bluePaint: [0.024, 0.26, 0.1],
   fence: '#3d4144', tyres: false, wall: '#d4d6d6', boardShare: 0,
-  paint: { kerb: ['#cf2338', '#eceae6'], block: 0.3, strip: [[0.1, '#57554f'], [99, '#7d7644']] },
+  paint: { kerb: ['#cf2338', '#eceae6'], block: 0.3, strip: [[0.1, '#57554f'], [99, '#5f5b52']] },
   boards: [['#1a7fb8', '#ffffff', 'aramco'], ['#3fa63c', '#ffffff', 'aramco'], ['#151d3d', '#dfe2ea', 'MSC    MSC'], ['#571236', '#f0e9ec', 'QATAR AIRWAYS'], ['#edbd08', '#c4161f', 'PIRELLI'], ['#17713a', '#f4f4f0', 'Heineken'], ['#1c56b0', '#f4f6fa', 'Paramount+'], ['#c81e22', '#ffffff', 'Lenovo'], ['#17171a', '#e9e9e6', '#JapaneseGP'], ['#dedcd4', '#b4b3ac', '']],
   walls: [
     [-246, -89, 1, MSC], [-88.5, -85.5, 1, GREEN], ...turns(-84, 7, 1), [-42.5, -39.5, 1, GREEN], ...turns(-38, 55, 1), ...turns(294, 6, 1), [330.5, 640, 1, WHITE], // the start straight's left side; towards Turn 1 white blocks
