@@ -20,5 +20,6 @@ test('the ground beside a road that dives under a bridge stays low enough not to
 });
 for (const id of ids) test(`${id}: no bank of earth lies over the pit lane`, async () => {
   const { gradeVerges } = await import('../src/world/land.js'), b = fs.readFileSync(`public/tracks/${id}/terrain.bin`), heights = new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), T = loadTrack(id), t = T.meta.terrain, L = loadPit(id, T), groundZ = nearLand(T.meta, heights, null), C = { lane: L, track: T, heights, groundZ }; gradeVerges(T, t, heights); levelLane(C, t);
-  let over = 0; for (let i = 0; i < L.n; i++) { if (L.dig[i] > 0) continue; let up = 0; for (let d = -L.wr[i]; d <= L.wl[i]; d += 0.5) up = Math.max(up, groundZ(L.x[i] - L.ty[i] * d, L.y[i] + L.tx[i] * d) - L.z[i]); if (up > 0.05) over++; } assert.ok(over <= 35, `ground over ${over} m of the lane`); // only where it carries the edge of the track itself
+  let over = 0, most = 0; for (let i = 0; i < L.n; i++) { if (L.dig[i] > 0) continue; let up = 0; for (let d = -L.wr[i]; d <= L.wl[i]; d += 0.5) up = Math.max(up, groundZ(L.x[i] - L.ty[i] * d, L.y[i] + L.tx[i] * d) - L.z[i]); most = Math.max(most, up); if (up > 0.05) over++; }
+  assert.ok(over <= 45 && most < 0.4, `ground over ${over} m of the lane, up to ${most.toFixed(2)} m`); // at Interlagos the lane dives away so close beside the track that the ground carrying the track still covers the lane's outer edge for 44 m; without the cut it was 300 m and 0.9 m
 });
