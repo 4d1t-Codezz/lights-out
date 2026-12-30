@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { ADDED, FORO, MAIN, STEPS, TUBES, footprints, houses } from '../src/world/mexico.js';
 import { inside } from '../src/world/stands.js';
+import look from '../src/world/look/mexico.js';
 
 const read = (f) => fs.readFileSync(new URL(`../public/tracks/mexico/${f}`, import.meta.url)), T = loadTrack('mexico'), L = loadPit('mexico', T), scenery = JSON.parse(read('scenery.json')), bin = read('woods.bin'), woods = new Int16Array(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length));
 const built = footprints(scenery), ring = (b) => { const P = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i], b.p[i + 1]]); return P; }, BALL_PARK = new Set([78, 79, 80, 81, 82, 83, 84, 85]); // the parts of the ball park's own building, which its stands belong in
@@ -34,3 +35,8 @@ test('no tree grows through a stand or a building, and none in the pit lane', ()
   for (const [x, y] of trees) { for (const b of [...built, ...around]) assert.ok(!inside(b.P, x, y), `a tree at ${x}, ${y} stands in ${b.name ?? `building ${b.k}`}`); for (const h of town) assert.ok(!inside(shrunk(h.P), x, y), `a tree at ${x}, ${y} stands in house ${h.i}, ${h.j}`); for (let i = 0; i < L.n; i += 4) assert.ok(Math.hypot(x - L.x[i], y - L.y[i]) > 5, `a tree at ${x}, ${y} stands in the pit lane`); }
 });
 test('the park round the lap has its trees', () => assert.ok(trees.length > 3000));
+
+test('the green strips and the blue line lie along kerbs, and every stretch of wall has a board that exists', () => {
+  for (const [from, to, side] of look.paint.sections) { const k = side > 0 ? T.kerbL : T.kerbR; let on = 0, n = 0; for (let s = from; s < to; s += T.step) { n++; if (k[Math.round(s / T.step) % T.n] > 0.5) on++; } assert.ok(on / n > 0.6, `the strip from ${from} to ${to} m has a kerb in front of it`); }
+  for (const [from, to, , board] of look.walls) assert.ok(from < to && to <= 4297 && (board === -1 || look.boards[board]), `board ${board} from ${from} to ${to} m`);
+});
