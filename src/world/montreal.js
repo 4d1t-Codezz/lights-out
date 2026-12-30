@@ -227,12 +227,18 @@ function landmarks(C, site) {
 export const IN_THE_WAY = new Set([41]);
 /** Drawn above by their own functions: Biosphere, casino, pit building, Pavillon du Canada, boathouses, the round part of the casino, Tour Pirelli, and the docks and rafts, which are flat things on the water. */
 export const OWN_SPOT = new Set([0, 1, 2, 21, 31, 16397, 16398, 16532, 16533]);
+/** The Canada pavilion by the road, after its outline on the map: the hall and a lower wing. Each part has the two ends of its front towards the road, its depth and its height. One box round both would stand on the road. */
+export const CANADA = [[[-285.8, -264.26], [-282.85, -181.41], 72.1, 9.5], [[-290.38, -242.3], [-289.17, -203.37], 5.6, 8.4]];
 /** The larger flat-roofed buildings of the park: a white Canada pavilion with its spire, the rowers' long low sheds. */
-function hall(C, site, k, { F, l, w, lo }) {
-  const K = site.townAt(...F.ground(0, 0)), h = { 3: 9.5, 4: 7.5, 12: 6.5, 7: 7 }[k]; if (!h) return false; const roof = { 3: '#dfe0dc', 4: '#a9aba7', 12: '#a6abab', 7: '#3a3b3a' }[k];
-  if (k === 12) { for (const [s0, s1, o0, o1] of [[l * 0.05, l * 0.62, w * 0.42, w * 0.78]]) { K.box('ribbed', F, [s0, s1], [o0, o1], [lo, h], '#b4babb'); for (let s = s0 + 2; s < s1 - 5; s += 7) for (const o of [o0 - 0.05, o1]) K.box('dark', F, [s, s + 4.5], [o, o + 0.05], [0, 4]); } return true; }
+function hall(C, site, k, { F: box, l: long, w: wide, lo }) {
+  const h0 = { 3: 9.5, 4: 7.5, 12: 6.5, 7: 7 }[k]; if (!h0) return false; const parts = k === 3 ? CANADA.map(([a, b, w, h]) => { const F = frame(a, b, box.z); return { F, l: F.l, w, h }; }) : [{ F: box, l: long, w: wide, h: h0 }];
+  parts.forEach((part, i) => hallPart(site, k, { ...part, lo, spire: k === 3 && !i })); return true;
+}
+function hallPart(site, k, { F, l, w, h, lo, spire }) {
+  const K = site.townAt(...F.ground(0, 0)), roof = { 3: '#dfe0dc', 4: '#a9aba7', 12: '#a6abab', 7: '#3a3b3a' }[k];
+  if (k === 12) { for (const [s0, s1, o0, o1] of [[l * 0.05, l * 0.62, w * 0.42, w * 0.78]]) { K.box('ribbed', F, [s0, s1], [o0, o1], [lo, h], '#b4babb'); for (let s = s0 + 2; s < s1 - 5; s += 7) for (const o of [o0 - 0.05, o1]) K.box('dark', F, [s, s + 4.5], [o, o + 0.05], [0, 4]); } return; }
   K.box('white', F, [0, l], [0, w], [lo, h], '#dcdcd6', 'tb'); K.box('paint', F, [-0.6, l + 0.6], [-0.6, w + 0.6], [h, h + 0.7], roof); for (const o of [[-0.08, 0], [w, w + 0.08]]) K.box('glass', F, [2, l - 2], o, [1, h - 2.2]); for (const s of [[-0.08, 0], [l, l + 0.08]]) K.box('glass', F, s, [2, w - 2], [1, h - 2.2]); for (const o of [-0.1, w + 0.1]) for (let s = 2; s < l; s += 5.2) K.box('paint', F, [s - 0.12, s + 0.12], [o - 0.12, o + 0.12], [0.5, h - 2], '#c9cbc7', 'tb');
-  if (k === 3) { const c = F.at(l * 0.52, w * 0.45, h + 13), q = [[l * 0.36, w * 0.3], [l * 0.36, w * 0.62], [l * 0.66, w * 0.62], [l * 0.66, w * 0.3]].map(([s, o]) => F.at(s, o, h + 0.6)); q.forEach((p, i) => K.face('white', [p, q[(i + 1) % 4], c], '#e6e6e1')); } return true;
+  if (spire) { const c = F.at(l * 0.52, w * 0.45, h + 13), q = [[l * 0.36, w * 0.3], [l * 0.36, w * 0.62], [l * 0.66, w * 0.62], [l * 0.66, w * 0.3]].map(([s, o]) => F.at(s, o, h + 0.6)); q.forEach((p, i) => K.face('white', [p, q[(i + 1) % 4], c], '#e6e6e1')); }
 }
 
 export function build(C, flood, time) {

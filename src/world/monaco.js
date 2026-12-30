@@ -320,17 +320,18 @@ function hairpin(C, site) {
   const e = rows[N]; wall(e.low, e.up, e.z0, e.z0, e.z1, e.z2);
 }
 
-/** Paving laid over ground that the shared map calls grass: a mesh on the same grid as the height data, inside an outline and behind the barriers. */
-function paved(C, site, outline, colour) {
-  const K = site.kitAt(...outline[0]), o = {}, xs = outline.map((p) => p[0]), ys = outline.map((p) => p[1]), t = C.json.terrain, step = t.g / 2, P = (x, y) => new THREE.Vector3(x, C.groundZ(x, y) + 0.09, -y);
-  for (let x = t.x0 + Math.floor((Math.min(...xs) - t.x0) / step) * step; x < Math.max(...xs); x += step) for (let y = t.y0 + Math.floor((Math.min(...ys) - t.y0) / step) * step; y < Math.max(...ys); y += step) { const cx = x + step / 2, cy = y + step / 2; C.track.wall(cx, cy, o); if (o.d > -1.3 || !inside(outline, cx, cy)) continue; const c = new THREE.Color(colour).multiplyScalar(0.9 + 0.12 * hash(cx, cy)); K.face('concrete', [P(x, y), P(x + step, y), P(x + step, y + step), P(x, y + step)], c); }
+export const DEVOTE = [[-400, 36], [-392, 58], [-376, 80], [-366, 76], [-340, 82], [-318, 74], [-300, 62], [-300, 40], [-350, 5], [-372, 10]]; // the square by the chapel, at the first corner
+/** Paving laid over ground that the shared map calls grass: a mesh on the same grid as the height data, inside an outline, behind the barriers and left of the road. */
+export function paved(C, site, outline, colour) {
+  const K = site.kitAt(...outline[0]), o = {}, at = {}, xs = outline.map((p) => p[0]), ys = outline.map((p) => p[1]), t = C.json.terrain, step = t.g / 2, P = (x, y) => new THREE.Vector3(x, C.groundZ(x, y) + 0.09, -y);
+  for (let x = t.x0 + Math.floor((Math.min(...xs) - t.x0) / step) * step; x < Math.max(...xs); x += step) for (let y = t.y0 + Math.floor((Math.min(...ys) - t.y0) / step) * step; y < Math.max(...ys); y += step) { const cx = x + step / 2, cy = y + step / 2; C.track.wall(cx, cy, o); if (o.d > -1.3 || !inside(outline, cx, cy) || C.track.locate(cx, cy, C.track.nearest(cx, cy), at).d < 0) continue; /* right of the road the pit lane comes up through it */ const c = new THREE.Color(colour).multiplyScalar(0.9 + 0.12 * hash(cx, cy)); K.face('concrete', [P(x, y), P(x + step, y), P(x + step, y + step), P(x, y + step)], c); }
 }
 
 export function build(C, flood, time) {
   const site = new Site(C, flood, PRINTS), drawn = new Map();
   for (const b of C.scenery.buildings) if (b.k === 'pit') drawn.set(b, 'all');
   pits(C, site); const port = harbour(C, site, time), streets = town(C, site, drawn);
-  casino(C, site); devote(C, site); yachtClub(C, site); pool(C, site); palace(C, site); hairpin(C, site); paved(C, site, [[-400, 36], [-392, 58], [-376, 80], [-366, 76], [-340, 82], [-318, 74], [-300, 62], [-300, 40], [-350, 5], [-372, 10]], '#b9b2a4'); palms(C, site, [...C.scenery.buildings.map((b) => pairs(b.p)), ...EXTRA.map((e) => pairs(e.p)), pairs(CLUB)].filter((P) => Math.hypot(...P[0]) < 900));
+  casino(C, site); devote(C, site); yachtClub(C, site); pool(C, site); palace(C, site); hairpin(C, site); paved(C, site, DEVOTE, '#b9b2a4'); palms(C, site, [...C.scenery.buildings.map((b) => pairs(b.p)), ...EXTRA.map((e) => pairs(e.p)), pairs(CLUB)].filter((P) => Math.hypot(...P[0]) < 900));
   for (const st of STANDS) { const front = standFront(st, C.track); bleachers(C, site.kitAt(front[0], front[1]), { front, depth: st.depth }, st.style, site.blocks, site.cloths, site.flags); }
   for (const f of site.flags) if (f.kind === undefined || f.kind < 4) f.kind = 4 + Math.floor(r() * 8); // the first four flags on the shared sheet are another country's
   return { group: site.group, chunks: site.finish(time), draws: (b) => drawn.get(b), update(night) { site.update(night); port.update(night); streets.update(night); } };
