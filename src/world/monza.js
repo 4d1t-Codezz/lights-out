@@ -101,7 +101,7 @@ function kerbs(C, site) {
   const top = (e, w) => (e < w / 4 ? 0.002 + (0.0255 * e) / (w / 4) : 0.0275 + (0.0275 * (e - w / 4)) / (w * 0.75)); // how high the kerb is e metres from the line (edgeMesh in circuit.js)
   for (const side of [1, -1]) {
     const K = side > 0 ? T.kerbL : T.kerbR, W = side > 0 ? T.wl : T.wr, on = (i) => K[(i + T.n) % T.n] > 0.5; for (let i = 0; i < T.n; i++) { if (!on(i) || on(i - 1)) continue; let n = 0; while (on(i + n + 1)) n++; if (n < 2) continue;
-      const blue = within(((i + n / 2) * T.step) % L, BLUE_LINE, side), at = (e, q, c) => [W[q] + e, top(e, K[q]) + 0.007, c]; ribbon(side, i, n, (q, j) => { const worn = 0.62 + 0.24 * rnd(), white = new THREE.Color(worn, worn * 0.995, worn * 0.96), b = blue ? new THREE.Color(0.2, 0.42, 0.62) : white, w = 0.36 + 0.05 * rnd(); return [at(0.0, j, b), at(0.11, j, b), at(0.111, j, white), at(w, j, white)]; }); }
+      const blue = within(((i + n / 2) * T.step) % L, BLUE_LINE, side), at = (e, q, c) => [W[q] + e, top(e, K[q]) + 0.007, c]; ribbon(side, i, n, (q, j) => { const worn = 0.42 + 0.24 * rnd() - (rnd() < 0.18 ? 0.15 : 0), white = new THREE.Color(worn, worn * 0.995, worn * 0.96), b = blue ? new THREE.Color(0.2, 0.42, 0.62) : white, w = 0.36 + 0.05 * rnd(); return [at(-0.07, j, b), at(0.11, j, b), at(0.111, j, white), at(w, j, white)]; }); }
   }
   for (const [from, to, side] of HUMPS) {
     const K = side > 0 ? T.kerbL : T.kerbR, W = side > 0 ? T.wl : T.wr, i0 = Math.round(from / T.step), n = Math.round((to - from) / T.step); ribbon(side, i0, n, (q, i) => {
@@ -131,12 +131,12 @@ function bareTree(K, x, y, z, h, rnd) {
 function grove(C, site, flood) {
   const list = grown(C.track, C.lane, C.scenery), rnd = rng(23), leafy = list.filter((q) => q[4] !== 'bare'), brown = new Set(leafy.filter((q) => q[4] === 'rust').map(([x, y]) => `${x},${y}`)), M = new THREE.Matrix4(), tint = new THREE.Color();
   const { group } = woods(C, new Int16Array(leafy.flatMap(([x, y, h, kind]) => [x, y, kind * 1000 + Math.round(h * 10)])).buffer, flood); group.name = 'grove'; site.group.add(group);
-  for (const m of group.children) for (let k = 0; k < m.count; k++) { m.getMatrixAt(k, M); if (!brown.has(`${Math.round(M.elements[12])},${Math.round(-M.elements[14])}`)) continue; const v = 0.6 + 0.5 * rnd(), dry = rnd(); m.setColorAt(k, tint.setRGB(v * (1.05 + 0.55 * dry), v * (0.86 - 0.12 * dry), v * 0.5)); } // from a tired yellowish green to rust
+  for (const m of group.children) for (let k = 0; k < m.count; k++) { m.getMatrixAt(k, M); if (!brown.has(`${Math.round(M.elements[12])},${Math.round(-M.elements[14])}`)) continue; const v = 0.6 + 0.5 * rnd(), dry = rnd(); m.setColorAt(k, tint.setRGB(v * (0.96 + 0.26 * dry), v * (0.84 - 0.05 * dry), v * 0.56)); } // from a tired yellowish green to rust
   for (const [x, y, h, , how] of list) if (how === 'bare') bareTree(site.kitAt(x, y), x, y, C.groundZ(x, y), h, rnd);
 }
 
 /** Boards over the road as they hang there on a race weekend, on one picture: Pirelli's on the gantries of the start straight, a pale blue one after the Roggia, a dark one on the footbridge of the back straight. */
-const OVER = [['#ee9a12', '#b5121c', 'PIRELLI'], ['#8fc6dc', '#f2f6f6', 'AMEX'], ['#1b2350', '#d9d4d0', 'Barilla']];
+const OVER = [['#ee9a12', '#b5121c', 'PIRELLI'], ['#3a8cab', '#e4eef0', 'AMEX'], ['#1b2350', '#d9d4d0', 'Barilla']];
 function overhead(C, site, flood) {
   const T = C.track, pos = [], uv = [], idx = [], K = site.lattice, map = canvasTexture(1024, 192, (c, w, h) => { const H = h / OVER.length; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `700 ${H * 0.72}px "Titillium Web", system-ui`; OVER.forEach(([wall, ink, text], k) => { c.fillStyle = wall; c.fillRect(0, k * H, w, H); c.fillStyle = ink; for (const u of [0.17, 0.5, 0.83]) c.fillText(text, u * w, (k + 0.55) * H); }); }, { wrap: false });
   const at = (s, d, up) => { const p = T.posAt(s, d); return new THREE.Vector3(p.x, p.z + up, -p.y); }, board = (s, d0, d1, low, high, k) => { // d0 is on the left as you drive towards it
@@ -154,9 +154,9 @@ function masts(C, site) {
     const [x, y] = beside(T, s, -1, 1.5), z = C.groundZ(x, y), K = site.kitAt(x, y), high = 13.4 + 1.6 * rnd(), a = T.posAt(s).hd + Math.PI / 2, tilt = 0.012 * (rnd() - 0.5), P = (out, up, along = 0) => new THREE.Vector3(x + Math.cos(a) * out + Math.sin(a) * along + tilt * up, z + up, -(y + Math.sin(a) * out - Math.cos(a) * along)); K.pipe('wood', P(0, -0.5), P(0, high), 0.17, 4, '#6f675c', 0.12);
     for (let k = 0; k < 4; k++) { const h = high - 0.4 - k * 1.05, q = 0.28 * (rnd() - 0.5); K.pipe('paint', P(0.15, h), P(0.35, h), 0.05, 4, '#55585a'); K.pipe('paint', P(0.3, h + 0.05, 0), P(0.85, h - 0.18, q), 0.3, 9, '#4a4d50', 0.36); K.pipe('lamp', P(0.84, h - 0.176, q), P(0.86, h - 0.184, q), 0.3, 9, null, 0.02); }
   });
-  for (const [s, side, gap, high, lean, colour] of [[2352, 1, 26, 44, 0.05, '#b8372a'], [4035, 1, 17, 36, 0.62, '#b98a1c']]) {
-    const [x, y] = beside(T, s, side, gap), z = C.groundZ(x, y), K = site.kitAt(x, y), a = T.posAt(s).hd + Math.PI, tip = (t, dx = 0, dy = 0) => new THREE.Vector3(x + Math.cos(a) * lean * high * t + dx, z + 2.4 + high * t, -(y + Math.sin(a) * lean * high * t + dy)); T.wall(x, y, o); if (o.d > -4) continue;
-    K.pipe('paint', tip(0), tip(0.4), 0.55, 4, colour, 0.5); K.pipe('paint', tip(0.38), tip(0.75), 0.42, 4, colour, 0.38); K.pipe('paint', tip(0.73), tip(1), 0.3, 4, colour, 0.24); const F = frame([x - 4.5, y - 1.3], [x + 4.5, y - 1.3], z); K.box('paint', F, [0, 9], [-2.6, 0], [0.7, 1.7], '#3b3d40'); K.box('paint', F, [2.6, 6], [-2.5, -0.1], [1.7, 3.3], colour); for (const u of [0.8, 2.4, 6.6, 8.2]) K.box('dark', F, [u - 0.55, u + 0.55], [-2.7, 0.1], [-0.2, 0.95]);
+  for (const [s, side, gap, high, lean, colour] of [[2303, 1, 9, 46, 0.05, '#b8372a'], [4035, 1, 17, 30, 0.9, '#b98a1c']]) {
+    const [x, y] = beside(T, s, side, gap), z = C.groundZ(x, y), K = site.kitAt(x, y), a = T.posAt(s - 135).hd + Math.PI / 2, tip = (t, dx = 0, dy = 0) => new THREE.Vector3(x + Math.cos(a) * lean * high * t + dx, z + 2.4 + high * t, -(y + Math.sin(a) * lean * high * t + dy)); T.wall(x, y, o); if (o.d > -4) continue;
+    K.pipe('paint', tip(0), tip(0.4), 0.72, 4, colour, 0.66); K.pipe('paint', tip(0.38), tip(0.75), 0.58, 4, colour, 0.52); K.pipe('paint', tip(0.73), tip(1), 0.44, 4, colour, 0.36); const F = frame([x - 4.5, y - 1.3], [x + 4.5, y - 1.3], z); K.box('paint', F, [0, 9], [-2.6, 0], [0.7, 1.7], '#3b3d40'); K.box('paint', F, [2.6, 6], [-2.5, -0.1], [1.7, 3.3], colour); for (const u of [0.8, 2.4, 6.6, 8.2]) K.box('dark', F, [u - 0.55, u + 0.55], [-2.7, 0.1], [-0.2, 0.95]);
   }
 }
 
