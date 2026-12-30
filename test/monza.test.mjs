@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
-import { COVERED, MAPPED, OVAL } from '../src/world/monza.js';
+import { COVERED, HUMPS, MAPPED, OVAL, grown } from '../src/world/monza.js';
 import { inside } from '../src/world/stands.js';
 
 const read = (f) => fs.readFileSync(new URL(`../public/tracks/monza/${f}`, import.meta.url)), T = loadTrack('monza'), L = loadPit('monza', T), scenery = JSON.parse(read('scenery.json')), bin = read('woods.bin'), woods = new Int16Array(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length));
@@ -25,4 +25,15 @@ test('no tree grows through a building, in the pit lane, or on the old oval', ()
 test('the forest is thick beside the track', () => {
   let beside = 0; for (let i = 0; i < T.n; i += 50) if (trees.some(([x, y]) => Math.hypot(x - T.x[i], y - T.y[i]) < 45)) beside++;
   assert.ok(beside / Math.ceil(T.n / 50) > 0.6, `trees within 45 m along ${((100 * beside) / Math.ceil(T.n / 50)).toFixed(0)} % of the lap`);
+});
+test('the trees that monza.js plants itself keep clear of the road, the pit lane, the stands and the old oval', () => {
+  const o = {}, list = grown(T, L, scenery); assert.ok(list.length > 300 && list.some((q) => q[4] === 'rust') && list.some((q) => q[4] === 'bare'));
+  for (const [x, y] of list) {
+    T.wall(x, y, o); assert.ok(o.d < -3, `a tree at ${x}, ${y} stands inside the barriers`); assert.ok(Math.abs(Math.hypot(x - OVAL.x, y - OVAL.y) - OVAL.r) > OVAL.wide / 2, `a tree at ${x}, ${y} stands on the oval`);
+    for (let i = 0; i < L.n; i += 4) assert.ok(Math.hypot(x - L.x[i], y - L.y[i]) > 5, `a tree at ${x}, ${y} stands in the pit lane`);
+    for (const st of scenery.stands) for (let i = 0; i < st.front.length; i += 2) assert.ok(Math.hypot(x - st.front[i], y - st.front[i + 1]) > 8, `a tree at ${x}, ${y} stands in front of ${st.name}`);
+  }
+});
+test('the orange humps stand behind the kerb on the inside of the chicanes', () => {
+  for (const [from, to, side] of HUMPS) { let k = 0; for (let i = Math.round(from / T.step); i <= Math.round(to / T.step); i++) k += T.rl.k[i]; assert.equal(Math.sign(k), side, `hump at ${from} m`); }
 });
