@@ -131,7 +131,7 @@ C.lights_fragment_begin = C.lights_fragment_begin.replace(HEAD, `${HEAD}
 				#endif
 			}
 			#ifdef STANDARD
-				reflectedLight.indirectDiffuse += min( lampFloor, vec3( 1.5 * uLampLevel.y ) ) * material.diffuseContribution * RECIPROCAL_PI * ( 0.16 - 0.10 * dot( geometryNormal, viewMatrix[ 1 ].xyz ) );
+				reflectedLight.indirectDiffuse += min( lampFloor, vec3( 1.5 * uLampLevel.y ) ) * material.diffuseContribution * RECIPROCAL_PI * ( 0.25 - 0.19 * dot( geometryNormal, viewMatrix[ 1 ].xyz ) );
 				#ifdef USE_CLEARCOAT
 				for ( int k = 0; k < ${ROW}; k ++ ) { // the lamps further along the track, mirrored in the paint
 					int id = uLampRow[ k ]; if ( id < 0 ) break; if ( any( equal( ids, uvec4( id ) ) ) || ! lampBeam( uint( id ), lampAt, to, light ) ) continue;
