@@ -17,5 +17,6 @@ export default {
     [1165, 1238, -1, ARAMCO], [1262, 1400, 1, BARE], [1400, 1505, 0, BARE], [1505, 1560, 0, BARE], [1560, 1838, 1, CASINO], [1560, 1882, -1, BARE], [1838, 1882, 1, BARE], [1886, 1950, 0, LENOVO], [1950, 2066, 0, BARE],
     [2396, 2512, 1, MSC], [2396, 2512, -1, EXPLORA], [2850, 2934, 1, HEINEKEN], [2880, 2934, -1, ARAMCO], [2934, 3012, 1, PIRELLI], [3012, 3074, 1, HEINEKEN],
   ],
+  leaves: [1.45, 1.75, 1.4], // umbrella pines and holm oaks: dark, dull green
   tunnel: { tube: '#ffbf74', color: [1, 0.69, 0.45], power: 3.8 },
 };

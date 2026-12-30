@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { inside } from '../src/world/stands.js';
-import { CLUB, DEVOTE, EXTRA, REPLACED, STANDS, VIADUCT, paved } from '../src/world/monaco.js';
+import { CLUB, DEVOTE, EXTRA, REPLACED, STANDS, VIADUCT, paved, tunnelSides, boulevard } from '../src/world/monaco.js';
 import { standFront } from '../src/world/vegas.js';
 
 const T = loadTrack('monaco'), L = loadPit('monaco', T), scenery = JSON.parse(fs.readFileSync(new URL('../public/tracks/monaco/scenery.json', import.meta.url)));
@@ -60,4 +60,10 @@ test('a barrier stands on the harbour side of the pit exit until it joins the ro
   const { walls } = JSON.parse(fs.readFileSync(new URL('../public/tracks/monaco/track.json', import.meta.url))), lines = walls.map((w) => w.p ?? w);
   const reach = (x, y) => { let best = Infinity; for (const p of lines) for (let k = 0; k + 3 < p.length; k += 2) { const [a, b, c, d] = p.slice(k, k + 4), l = (c - a) ** 2 + (d - b) ** 2 || 1, f = Math.max(0, Math.min(1, ((x - a) * (c - a) + (y - b) * (d - b)) / l)); best = Math.min(best, Math.hypot(a + (c - a) * f - x, b + (d - b) * f - y)); } return best; };
   for (let i = 699; i < L.leave; i++) { const d = L.wr[i] + 0.3, gap = reach(L.x[i] + L.ty[i] * d, L.y[i] - L.tx[i] * d); assert.ok(gap < 0.5, `no barrier within ${gap.toFixed(1)} m of the lane's edge at ${i} m along it`); }
+});
+
+test('what lines the tunnel and the trees of the boulevard stand behind the barriers', () => {
+  const track = T, o = {}, { S, left, right, rail } = tunnelSides(track), behind = (x, y, what) => { track.wall(x, y, o); assert.ok(o.d <= 0.1, /* the panels cover the barrier itself where the hill lifts it, so they stand a few centimetres before it */ `${what} stands ${o.d.toFixed(2)} m before the barrier`); };
+  S.forEach((s, k) => { for (const [d, what] of [[left[k] + 0.03, 'pillar'], [rail[k] + 0.14, 'upper rail'], [0.07 - right[k], 'panel']]) { const p = track.posAt(s, d); behind(p.x, p.y, `${what} at ${s.toFixed(0)} m`); } });
+  const trees = boulevard(track); assert.ok(trees.length > 20); for (let k = 0; k < trees.length; k += 2) behind(trees[k], trees[k + 1], `tree ${k / 2}`);
 });
