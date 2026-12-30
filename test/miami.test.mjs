@@ -6,7 +6,7 @@ import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { along, frame } from '../src/world/build.js';
 import { seatLine } from '../src/world/seating.js';
 import { inside } from '../src/world/stands.js';
-import { BOXES, CABINS, CLUB, POOLS, RACE, RAMPS, SAND, TENNIS, TENTS, WATER, YACHTS, beam, clear, duplexRing, footprints, frontOf, parked, pierSpots, planted, rampPoints, spans, tentRing } from '../src/world/miami.js';
+import { BOXES, CABINS, CLUB, POOLS, RACE, RAMPS, SAND, TENNIS, TENTS, WATER, YACHTS, beam, clear, duplexRing, footprints, frontOf, parked, pierSpots, planted, postSpots, rampPoints, spans, tentRing } from '../src/world/miami.js';
 
 const T = loadTrack('miami'), L = loadPit('miami', T), scenery = JSON.parse(fs.readFileSync(new URL('../public/tracks/miami/scenery.json', import.meta.url)));
 const ring = (b) => { const P = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i], b.p[i + 1]]); return P; };
@@ -58,4 +58,7 @@ test('the yacht club has the published size and touches neither the yachts nor t
 test('the race stands are the eight the organiser sells, with the rows and the covered rows of the seat guide', () => {
   const rows = Object.fromEntries(RACE.map((st) => [st.name, [Math.min(st.style.blocks[0][1], Math.floor((st.depth - 1) / 0.82)), st.under]]));
   assert.deepEqual(rows, { 'Start and finish': [30, 12], 'Turn 1 north': [33, 14], 'Marina H': [27, 13], 'Marina J': [27, 13], 'Marina K': [27, 13], 'South Beach': [35, 15], 'North Beach': [30, 12], 'Turn 18': [24, 13] });
+});
+test('no post of a footbridge stands on the road or in the pit lane', () => {
+  for (const b of spans(scenery)) { const F = frame(b.a, b.b, 0), at = postSpots(T, L, b); assert.ok(at.length > 4, `bridge ${b.k} stands on something`); for (const [s, e] of at) { const [x, y] = F.ground(s, e); assert.ok(wall(x, y) < -1.2 && pit(x, y) > 3.8, `bridge ${b.k} at ${x.toFixed(0)}, ${y.toFixed(0)}`); } }
 });

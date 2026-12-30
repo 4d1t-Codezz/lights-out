@@ -9,6 +9,7 @@ import { Kit, along, frame } from './build.js';
 import { makeCrowd } from './crowd.js';
 import { oaks } from './oaks.js';
 import { polyline, seatLine } from './seating.js';
+import { outsideLane } from '../sim/pit.js';
 import { PIPE, Site, bleachers, facing, inside, lamps, marquee, rail } from './stands.js';
 
 const r = rng(305), V = (x, y, z) => new THREE.Vector3(x, y, z), TEAL = '#1f9aa5', CORAL = '#e0705a', TAN = '#cdb79a', WHITE = '#eceae4', SIT = 0.47, ROW = 0.82; // ROW: from one row to the next, as bleachers() builds them
@@ -92,15 +93,19 @@ function ramps(C, site) {
   }
 }
 export const spans = (S) => S.bridges.map((b, k) => ({ k, w: b.w, s: b.s, a: [b.p[0], b.p[1]], b: [b.p.at(-2), b.p.at(-1)] })).filter((b) => LATTICE[b.k]);
+/** Whether a post may stand at (x, y): behind the barriers and beside the pit lane's walls. */
+const mayStand = (T, L, x, y, o) => { T.wall(x, y, o); return o.d < -1.2 && outsideLane(L, x, y) > 1.2; };
+/** Where a footbridge's scaffold posts stand: metres along it, metres across. */
+export const postSpots = (T, L, { w, a, b }) => { const F = frame(a, b, 0), o = {}, out = []; for (let s = 0.4; s < F.l; s += 2.4) for (const e of [-w / 2 + 0.2, w / 2 - 0.2]) if (mayStand(T, L, ...F.ground(s, e), o)) out.push([s, e]); return out; };
 function footbridges(C, site) {
   const T = C.track, o = {}; for (const { k, w, s: road, a, b } of spans(C.scenery)) {
-    const z = T.z[Math.round(road / T.step) % T.n] + 7, F = frame(a, b, z), l = F.l, K = site.kitAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), c = LATTICE[k], h = w / 2, wide = w > 5, n = Math.max(3, Math.round(l / 2.6)), S = (i) => (l * i) / n, H = wide ? 3.1 : 2.7, low = (s, q) => C.groundZ(...F.ground(s, q)) - z, free = (s, q) => { T.wall(...F.ground(s, q), o); return o.d < -1.2; };
+    const z = T.z[Math.round(road / T.step) % T.n] + 7, F = frame(a, b, z), l = F.l, K = site.kitAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), c = LATTICE[k], h = w / 2, wide = w > 5, n = Math.max(3, Math.round(l / 2.6)), S = (i) => (l * i) / n, H = wide ? 3.1 : 2.7, low = (s, q) => C.groundZ(...F.ground(s, q)) - z, free = (s, q) => mayStand(T, C.lane, ...F.ground(s, q), o);
     K.box('wood', F, [0, l], [-h, h], [-0.12, 0], '#8b8578'); K.box('steel', F, [0, l], [-h, h], [-0.5, -0.42], '#777d80');
     for (const e of [-h, h]) { for (const [y, t] of [[-0.75, 0.09], [0, 0.07], [1.1, 0.045], [H, 0.08]]) K.pipe('paint', F.at(0, e, y), F.at(l, e, y), t, 5, c); for (let i = 0; i <= n; i++) { K.pipe('paint', F.at(S(i), e, -0.75), F.at(S(i), e, H), 0.055, 4, c); if (i < n) K.pipe('paint', F.at(S(i), e, i % 2 ? 0 : H), F.at(S(i + 1), e, i % 2 ? H : 0), 0.04, 4, c); } }
     for (let i = 0; i <= n; i++) { K.pipe('paint', F.at(S(i), -h, H), F.at(S(i), h, H), 0.05, 4, c); K.pipe('paint', F.at(S(i), -h, -0.6), F.at(S(i), h, -0.6), 0.06, 4, c); }
-    const print = (s0, s1, e, row) => { const N = 6, q = site.cloths, base = q.p.length / 3; for (let i = 0; i <= N; i++) for (const v of [0, 1]) { const p = F.at(s0 + ((s1 - s0) * i) / N, e, -0.55 + 1.55 * v); q.p.push(p.x, p.y, p.z); q.u.push((((s1 - s0) * (e > 0 ? i / N : 1 - i / N)) / 16), 1 - (row + 1 - v * 0.98 - 0.01) / 8); q.c.push(0.85, 0.85, 0.85); if (i && v) { const d = base + i * 2 + 1; q.i.push(d - 3, d - 1, d - 2, d - 2, d - 1, d); } } };
+    const print = (from, to, e, row) => { const n = Math.floor((to - from + 2.6) / 8), mid = (from + to) / 2, half = Math.min(to - from, 8 * n) / 2, s0 = mid - half, s1 = mid + half; if (n < 1) return; /* whole words only: one every 8 m */ const N = 6, q = site.cloths, base = q.p.length / 3; for (let i = 0; i <= N; i++) for (const v of [0, 1]) { const p = F.at(s0 + ((s1 - s0) * i) / N, e, -0.55 + 1.55 * v); q.p.push(p.x, p.y, p.z); q.u.push(n / 4 + ((e > 0 ? 1 : -1) * half * ((2 * i) / N - 1)) / 16, 1 - (row + 1 - v * 0.98 - 0.01) / 8); q.c.push(0.85, 0.85, 0.85); if (i && v) { const d = base + i * 2 + 1; q.i.push(d - 3, d - 1, d - 2, d - 2, d - 1, d); } } };
     let from = -1; for (let s = 0; s <= l; s += 0.5) { const over = !free(s, 0); if (over && from < 0) from = s; if ((!over || s + 0.5 > l) && from >= 0) { for (const e of [-h - 0.1, h + 0.1]) print(from + 1, s - 1, e, k % 3 === 0 ? 4 : k % 3 === 1 ? 0 : 2); from = -1; } } // a printed sheet over each road it crosses
-    for (let s = 0.4; s < l; s += 2.4) for (const e of [-h + 0.2, h - 0.2]) if (free(s, e)) { K.pipe('steel', F.at(s, e, low(s, e) - 0.3), F.at(s, e, -0.6), 0.07, 5, '#9a9fa2'); if (s > 2 && free(s - 2.4, e)) { K.pipe('steel', F.at(s - 2.4, e, low(s, e) + 0.2), F.at(s, e, -0.8), 0.035, 4, '#9a9fa2'); K.pipe('steel', F.at(s - 2.4, e, -3.4), F.at(s, e, -3.4), 0.035, 4, '#9a9fa2'); } }
+    for (const [s, e] of postSpots(T, C.lane, { w, a, b })) { K.pipe('steel', F.at(s, e, low(s, e) - 0.3), F.at(s, e, -0.6), 0.07, 5, '#9a9fa2'); if (s > 2 && free(s - 2.4, e)) { K.pipe('steel', F.at(s - 2.4, e, low(s, e) + 0.2), F.at(s, e, -0.8), 0.035, 4, '#9a9fa2'); K.pipe('steel', F.at(s - 2.4, e, -3.4), F.at(s, e, -3.4), 0.035, 4, '#9a9fa2'); } }
     for (const end of [0, l]) { const sg = end ? -1 : 1, foot = low(end, 0), f = Math.max(2, Math.round(-foot / 2.4)), rise = -foot / f; let room = 0; while (room < 8 && free(end + sg * (room + 1), 0)) room++; if (room < 4) continue; // flights of stairs back and forth under each end
       for (let i = 0; i < f; i++) { const s0 = end + sg * (i % 2 ? room : 0.4), s1 = end + sg * (i % 2 ? 0.4 : room), q0 = -h + 0.4 + (i % 2) * (h - 0.4), q1 = q0 + h - 0.6, y0 = foot + i * rise, y1 = y0 + rise; K.face('steel', [F.at(s0, q0, y0), F.at(s0, q1, y0), F.at(s1, q1, y1), F.at(s1, q0, y1)], '#83898c'); for (const q of [q0, q1]) K.pipe('steel', F.at(s0, q, y0 + 1), F.at(s1, q, y1 + 1), 0.035, 4); } }
     if (wide) { const folk = []; for (let s = 1; s < l - 1; s += 0.9) if (r() < 0.35) folk.push(new THREE.Matrix4().makeRotationY(facing(F) + (r() < 0.5 ? Math.PI : 0) + (r() - 0.5) * 1.6).setPosition(F.at(s, (r() - 0.5) * (w - 1.6), SIT))); site.standing.push(...folk); }
