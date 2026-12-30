@@ -7,7 +7,7 @@
 // Guessed: how full the stands are, banners, the race-week tents, the fans on the grass, and the blocks of flats on the horizon (their streets are on the picture, the buildings are not on the map).
 import * as THREE from 'three';
 import { NOISE, canvasTexture, flooded, geometry, patch, pitBuilding, rng, sunThrough } from './util.js';
-import { along, frame } from './build.js';
+import { Kit, SCALE, along, frame } from './build.js';
 import { outlines } from './barriers.js';
 import { makeLake } from './lake.js';
 import { seatLine } from './seating.js';
@@ -122,7 +122,7 @@ function pits(C, site) {
 
 // ---------- the water lilies
 /** Stands H and K: 26 rows under thirteen round roofs, one overlapping the next. roofs: the middles of the first and the last roof, read off the satellite picture. cut: rows missing at the front of the first bays. from: metres of rows before the first of them. */
-export const LILIES = { 15: { rows: 27, cut: [12, 10, 7, 2], rise: 0.46, base: 2.6, tints: ['#23717a', '#d9d6cc'], full: 0.88, prints: [1, 3, 5], clad: '#c9c2b4', deep: 0.82, roofs: [[643.2, -518.8], [482.8, -276.8]], from: 15, hub: 25.5, lean: 0.045 }, 16: { rows: 26, cut: [], rise: 0.48, base: 2.2, tints: ['#c9641f', '#d9a72c'], full: 0.83, prints: [2, 0, 6], clad: '#b7b2a6', deep: 0.86, roofs: [[376.9, -353.5], [547.8, -586.2]], from: 15, hub: 24.6, lean: -0.045 } };
+export const LILIES = { 15: { rows: 27, cut: [12, 10, 7, 2], rise: 0.46, base: 2.6, tints: ['#23717a', '#d9d6cc'], full: 0.88, prints: [1, 3, 5], clad: '#c9c2b4', deep: 0.82, roofs: [[643.2, -518.8], [482.8, -276.8]], from: 15, hub: 25.5, lean: 0.045 }, 16: { rows: 26, cut: [], rise: 0.48, base: 2.2, tints: ['#8a2f2c', '#6b2b30'], full: 0.93, prints: [2, 0, 6], clad: '#b7b2a6', deep: 0.86, roofs: [[376.9, -353.5], [547.8, -586.2]], from: 15, hub: 24.6, lean: -0.045 } };
 const AHEAD = 12; /* metres from the first row to the middle of the roofs */
 /** The front of the rows: parallel to the line through the roofs, and starting where the barrier of the hairpin's run-off lets it. */
 export const lilyLine = (k) => { const [a, b] = LILIES[k].roofs, F = frame(a, b, 0); return frame(F.ground(-LILIES[k].from, -AHEAD), F.ground(F.l + 15, -AHEAD), 0); };
@@ -218,15 +218,16 @@ function flats(C, site) {
   M.forEach(([x, y, l, w, h], i) => { m.setMatrixAt(i, new THREE.Matrix4().compose(V(x, C.groundZ(x, y) - 1, -y), turn, V(l, h, w))); m.setColorAt(i, tint.set(['#b9b2a4', '#a9a096', '#c4bfb4', '#a38f80', '#b4b8b8'][i % 5])); }); m.computeBoundingSphere(); m.name = 'flats'; site.group.add(m); return mat;
 }
 // ---------- along the barriers
-/** Where the light masts stand: the foot of each on the satellite picture. */
-export const MASTS = [[-204, 409], [-206, 465], [-106, 486], [-80, 448], [-162, 504], [-174, 347], [-91, 325], [-68, 284], [-42.5, 242], [5, 87], [66, 399], [91, 349], [110, 308], [130, 268], [152, 225], [186, 172], [222, 117], [264, 54], [296, 6], [332, -47], [365, -99], [396, -147], [429, -198], [146, 75], [175, 14], [269, -112]];
-/** Slim grey poles with a short bar of lamps, off by day. */
+/** Where the light masts stand: the foot of each on the satellite picture. The five inside Turns 12 and 13 are left out: there is no barrier round them here, so a car could drive through one. */
+export const MASTS = [[-174, 347], [-91, 325], [-68, 284], [-42.5, 242], [5, 87], [66, 399], [91, 349], [110, 308], [130, 268], [152, 225], [186, 172], [222, 117], [264, 54], [296, 6], [332, -47], [365, -99], [396, -147], [429, -198], [146, 75], [175, 14], [269, -112]];
+/** Slim grey poles with a short bar of lamps. They stand by day only: after dark the lit masts every circuit gets take over. */
 function masts(C, site) {
-  const T = C.track; for (const [x, y] of MASTS) { const i = T.nearest(x, y), z = C.groundZ(x, y), H = 17 + 3 * r(), a = Math.atan2(T.y[i] - y, T.x[i] - x) + 0.5 * (r() - 0.5), u = [-Math.sin(a), Math.cos(a)], K = site.kitAt(x, y), at = (s, o, h) => V(x + u[0] * s + Math.cos(a) * o, z + h, -(y + u[1] * s + Math.sin(a) * o)), n = 4 + Math.floor(3 * r());
+  const T = C.track, K = new Kit(SCALE), all = new THREE.Group(); for (const [x, y] of MASTS) { const i = T.nearest(x, y), z = C.groundZ(x, y), H = 17 + 3 * r(), a = Math.atan2(T.y[i] - y, T.x[i] - x) + 0.5 * (r() - 0.5), u = [-Math.sin(a), Math.cos(a)], at = (s, o, h) => V(x + u[0] * s + Math.cos(a) * o, z + h, -(y + u[1] * s + Math.sin(a) * o)), n = 4 + Math.floor(3 * r());
     K.pipe('paint', at(0, 0, -0.4), at(0, 0, H), 0.25, 7, '#6d7373', 0.14); K.pipe('paint', at(-1.35, 0, H - 0.1), at(1.35, 0, H - 0.1), 0.09, 5, '#5f6565'); K.pipe('paint', at(-0.9, 0, H - 0.9), at(0.9, 0, H - 0.9), 0.07, 5, '#5f6565'); for (let k = 0; k < n; k++) { const s = -1.2 + (2.4 * k) / (n - 1), h = H + (k % 2 ? -0.85 : -0.05), e = { at: (p, o, q) => at(s + p, 0.1 + o - q * 0.4, h + q) }; K.box('dark', e, [-0.24, 0.24], [0, 0.24], [-0.24, 0.28], '#33373a'); } }
+  K.meshes(site.M, all); site.group.add(all); return all;
 }
 /** A second row of boards over the wall: from, to (metres along the lap), side, which of UPPER_NAMES. */
-export const UPPER = [[592, 850, 1, 0], [868, 908, -1, 0], [1446, 1556, 1, 1], [4806, 4872, 1, 2]]; const UPPER_NAMES = [['#c9202c', '#ffffff', 'Lenovo'], ['#17181b', '#f2f2f0', 'TAG Heuer'], ['#2b3f9b', '#ffffff', '0.0']];
+export const UPPER = [[592, 850, 1, 0], [868, 908, -1, 0], [1446, 1556, 1, 1], [4796, 4935, 1, 2]]; const UPPER_NAMES = [['#c9202c', '#ffffff', 'Lenovo'], ['#17181b', '#f2f2f0', 'TAG Heuer'], ['#2b3f9b', '#ffffff', '0.0']];
 /** Orange blocks that close the gaps in the barriers where the service roads come in: metres along the lap, side. */
 export const BLOCKS = [[1190, 1], [1325, 1], [1482, 1], [1693, 1], [1812, 1], [1925, 1], [2074, 1], [2198, 1], [2296, 1], [2838, 1], [3816, 1], [3945, 1], [4088, 1], [4214, 1], [4338, 1], [4462, 1], [573, -1], [905, -1], [1218, -1], [1920, -1], [2368, -1], [2492, -1], [2870, -1], [3087, -1], [4895, 1], [5075, 1]];
 function sidelines(C, site) {
@@ -251,7 +252,7 @@ export function build(C, flood, time) {
   Object.assign(site.M, { chairs, lilycloth: cloth, alu: lines('alu', '3.0, 1.5', '0.3', { roughness: 0.38, metalness: 0.45 }), tile: lines('tile', '5.3, 5.3', '0.22', { roughness: 0.9 }), shell: metal({ roughness: 0.55 }), port: metal({ roughness: 0.15, metalness: 0.2 }), sky: new THREE.MeshBasicMaterial({ color: 0x9fb6c2, side: two }), solar: metal({ roughness: 0.2, metalness: 0.4 }), leaf: metal({ roughness: 1 }) });
   mainStand(C, site, S[0]); WINGS.forEach((w) => wing(C, site, w)); pits(C, site); Object.values(TERRACES).forEach((o) => terrace(C, site, o)); for (const k of [15, 16]) lilies(C, site, S[k], k);
   for (const [k, style] of Object.entries(BANKS)) bleachers(C, site.kitAt(S[k].front[0], S[k].front[1]), S[k], style, site.blocks, site.cloths, site.flags);
-  gardens(C, site, time); planting(C, site); around(C, site); masts(C, site); sidelines(C, site); const town = flats(C, site); site.lily.forEach((q) => { const m = site.mesh(geometry(q.p, q.i, { uv: [q.u, 2], color: [q.c, 3] }), cloth); m.receiveShadow = false; });
+  gardens(C, site, time); planting(C, site); around(C, site); const poles = masts(C, site); sidelines(C, site); const town = flats(C, site); site.lily.forEach((q) => { const m = site.mesh(geometry(q.p, q.i, { uv: [q.u, 2], color: [q.c, 3] }), cloth); m.receiveShadow = false; });
   const chunks = site.finish(time); site.group.traverse((o) => { if (o.name === 'lake') { o.material.envMapIntensity = 0.3; o.material.color.set(0x10211a); } /* dark and green on the picture, darker than the ponds elsewhere */ if (['lilycloth', 'shell', 'sky', 'port'].includes(o.name)) o.receiveShadow = false; if (['sky', 'port', 'chairs', 'solar', 'tile'].includes(o.name)) o.castShadow = false; }); // a thin sheet lit at a flat angle would be covered in the shadow map's own pattern
-  const mine = new Set(B.filter((b, k) => TAKEN.has(k) || b.k === 'pit' || (!b.k && b.h < 20))); return { group: site.group, chunks, draws: (b) => (mine.has(b) ? 'all' : null), update(night) { site.update(night); cloth.emissiveIntensity = 0.05 * night; site.M.sky.color.setRGB(0.35, 0.46, 0.54).multiplyScalar(1 - 0.94 * night); town.emissiveIntensity = 0.55 * night; } };
+  const mine = new Set(B.filter((b, k) => TAKEN.has(k) || b.k === 'pit' || (!b.k && b.h < 20))); return { group: site.group, chunks, draws: (b) => (mine.has(b) ? 'all' : null), update(night) { site.update(night); poles.visible = !night; cloth.emissiveIntensity = 0.05 * night; site.M.sky.color.setRGB(0.35, 0.46, 0.54).multiplyScalar(1 - 0.94 * night); town.emissiveIntensity = 0.55 * night; } };
 }
