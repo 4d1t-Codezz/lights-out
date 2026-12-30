@@ -2,14 +2,14 @@
 // Real: the place and length of the pit building, with its garages on the harbour side; the shoreline, quays and jetties (OpenStreetMap); where the boats are moored (mapped from the satellite picture).
 // Judged by eye from pictures: storeys, colours, banners, the shapes of the boats. Set by hand: the sea stands at -7.2 m on the scale of the height data, about a metre below the quay by the pool, because the data has no quay walls.
 import * as THREE from 'three';
-import { NOISE, canvasTexture, flooded, geometry, loadTexture, patch, pitBuilding, rng } from './util.js';
+import { NOISE, canvasTexture, flooded, geometry, loadTexture, patch, pitBuilding, rng, toWall } from './util.js';
 import { frame } from './build.js';
 import { PIPE, Site, banner, bleachers, facing, hash, inside, rail } from './stands.js';
 import { Fronts } from './neon.js';
 import { standFront } from './vegas.js';
 
 const r = rng(1929), PALE = '#e4e3de';
-const PRINTS = [['#b3141f', '#f4f2ec', 'GRAND PRIX DE MONACO'], ['#f1eee6', '#b3141f', 'MONACO'], ['#1b2740', '#ecebe6', 'PRINCIPAUTÉ DE MONACO'], ['#e9e6dc', '#1d2430', 'GRAND PRIX DE MONACO'], ['#b3141f', '#f4f2ec', 'FORMULA 1'], ['#24476b', '#f0eee6', 'PORT HERCULE'], ['#efece4', '#24476b', 'MONTE-CARLO'], ['#17181b', '#e9e9e6', 'FORMULA 1']];
+const PRINTS = [['#b3141f', '#f4f2ec', 'GRAND PRIX DE MONACO'], ['#f1eee6', '#b3141f', 'MONACO'], ['#1b2740', '#ecebe6', 'PRINCIPAUTÉ DE MONACO'], ['#e9e6dc', '#1d2430', 'GRAND PRIX DE MONACO'], ['#b3141f', '#f4f2ec', 'FORMULA 1'], ['#24476b', '#f0eee6', 'PORT HERCULE'], ['#a81c30', '#f0e6df', 'CASINO DE MONTE-CARLO'], ['#17181b', '#e9e9e6', 'FORMULA 1']];
 
 // The stands. No map shows them, because they are taken down after the race. Those round the port, the pool, Sainte-Dévote, the casino and Rascasse stand where stands are put up in reality; exact ends, rows and colours are judged. The one on the straight, the one at the new chicane and the one below Beau Rivage are added because there is room.
 const LEFT = 1, RIGHT = -1, open = (name, tint, blocks, more) => ({ name, base: 1.5, rise: 0.4, seat: 'bucket', tint, blocks, skirt: [0, 1], front: 'cloth', flags: 3, ...more });
@@ -327,11 +327,74 @@ export function paved(C, site, outline, colour) {
   for (let x = t.x0 + Math.floor((Math.min(...xs) - t.x0) / step) * step; x < Math.max(...xs); x += step) for (let y = t.y0 + Math.floor((Math.min(...ys) - t.y0) / step) * step; y < Math.max(...ys); y += step) { const cx = x + step / 2, cy = y + step / 2; C.track.wall(cx, cy, o); if (o.d > -1.3 || !inside(outline, cx, cy) || C.track.locate(cx, cy, C.track.nearest(cx, cy), at).d < 0) continue; /* right of the road the pit lane comes up through it */ const c = new THREE.Color(colour).multiplyScalar(0.9 + 0.12 * hash(cx, cy)); K.face('concrete', [P(x, y), P(x + step, y), P(x + step, y + step), P(x, y + step)], c); }
 }
 
+/** What the tunnel is lined with. kind 0: large stone panels behind wire mesh, on the side of the hill. kind 1: the painted wall behind the pillars on the side of the sea, where a few bays let daylight in. uv: metres along the tunnel and up. */
+function lining(flood, kind) {
+  const mat = patch(new THREE.MeshStandardMaterial({ roughness: kind ? 0.8 : 0.56, side: THREE.DoubleSide }), 'lining' + kind, {
+    vertHead: 'varying vec2 vIn;', vert: { begin_vertex: '@\nvIn = uv;' }, fragHead: `varying vec2 vIn; vec3 gDay = vec3(0.0); ${NOISE}
+      float cut(float x, float every, float w) { float f = max(fwidth(x), 1e-4), d = abs(fract(x / every + 0.5) - 0.5) * every; return smoothstep(w + f, w, d) * min(1.0, 2.0 * w / f + 0.25); } // a line every so many metres; far away it only darkens`,
+    frag: { map_fragment: kind ? `
+      float bay = floor(vIn.x / 4.0), u = fract(vIn.x / 4.0) * 4.0, dice = nHash(vec2(bay, 3.0)), aa = fwidth(vIn.x) + 0.01, ab = fwidth(vIn.y) + 0.01;
+      vec3 c = mix(vec3(0.40, 0.235, 0.125), vec3(0.33, 0.215, 0.13), nHash(vec2(floor(bay / 5.0), 8.0))) * (0.72 + 0.3 * nNoise(vIn * vec2(0.5, 0.35)) + 0.12 * nNoise(vIn * vec2(5.0, 1.3))); c *= 1.0 - 0.4 * smoothstep(1.6, 0.0, vIn.y) - 0.35 * cut(vIn.x + 2.0, 4.0, 0.03);
+      float door = step(0.88, dice) * smoothstep(1.3 - aa, 1.3 + aa, u) * smoothstep(2.5 + aa, 2.5 - aa, u) * smoothstep(3.1 + ab, 3.1 - ab, vIn.y), gap = step(dice, 0.2) * smoothstep(0.9 - aa, 0.9 + aa, u) * smoothstep(3.3 + aa, 3.3 - aa, u) * smoothstep(2.5 - ab, 2.5 + ab, vIn.y) * smoothstep(4.2 + ab, 4.2 - ab, vIn.y);
+      c = mix(c, vec3(0.03, 0.026, 0.022), max(door, gap)); gDay = vec3(0.62, 0.72, 0.80) * gap * (0.55 + 0.6 * nNoise(vIn * vec2(1.3, 2.2))); diffuseColor.rgb = c;` : `
+      float panel = floor(vIn.x / 3.72), tileX = floor(vIn.x / 1.24), tileY = floor(vIn.y / 0.62);
+      vec3 c = vec3(0.225, 0.185, 0.15) * (0.80 + 0.24 * nHash(vec2(tileX, tileY)) + 0.18 * nHash(vec2(panel, 4.0))) * (0.74 + 0.32 * nNoise(vIn * vec2(0.6, 0.22)) + 0.12 * nNoise(vIn * vec2(6.0, 1.1)));
+      c *= 1.0 - 0.5 * cut(vIn.x, 1.24, 0.008); c *= 1.0 - 0.5 * cut(vIn.y, 0.62, 0.008); c *= 1.0 - 0.72 * cut(vIn.x, 3.72, 0.075); c *= 1.0 - 0.32 * smoothstep(1.7, 0.2, vIn.y); c *= 1.0 - 0.3 * max(cut(vIn.x + 0.2, 0.5, 0.004), cut(vIn.y + 0.1, 0.5, 0.004)); // tiles, gaps between the panels, dirt from the road, and the mesh in front
+      diffuseColor.rgb = c;`,
+      emissivemap_fragment: '@\ntotalEmissiveRadiance += gDay * (1.0 - uNight);' },
+  });
+  return flooded(mat, flood, 0.35);
+}
+/** The long tunnel from the inside. structures.js builds its roof, lamps, plain wall and the columns of the open side; in reality both sides are closed: panels towards the hill, and pillars before a painted wall towards the sea, with more rails on top of the barrier. */
+export function tunnelSides(T) {
+  const [from, to] = T.tunnels.at(-1), len = to - from, n = Math.round(len / 2), S = Array.from({ length: n + 1 }, (_, k) => from + (len * k) / n), o = {};
+  const face = (s, side) => { let d = (side > 0 ? T.wl : T.wr)[Math.round(s / T.step) % T.n] + 1; for (; d < 14; d += 0.05) { const p = T.posAt(s, side * d); T.wall(p.x, p.y, o); if (o.d <= 0) break; } return d; }; // where the barrier's front stands
+  const [L, R] = [1, -1].map((side) => { const w = S.map((s) => toWall(T, Math.round(s / T.step) % T.n, side) + 0.5), wide = w.map((_, k) => Math.max(...w.slice(Math.max(0, k - 4), k + 5))); return wide.map((_, k) => { const a = wide.slice(Math.max(0, k - 2), k + 3); return Math.max(w[k], a.reduce((p, v) => p + v, 0) / a.length); }); }); // the line of the walls in structures.js
+  return { from, to, S, left: L, right: R, rail: S.map((s) => face(s, 1)) };
+}
+function tunnel(C, site, flood) {
+  const T = C.track, { from, to, S, left, right, rail } = tunnelSides(T), TOP = 5.62, V = (s, d, h) => { const p = T.posAt(s, d); return new THREE.Vector3(p.x, p.z + h, -p.y); };
+  for (const [kind, line] of [[0, right.map((d) => -d + 0.07)], [1, left.map((d) => d + 0.64)]]) { const pos = [], uv = [], idx = []; S.forEach((s, k) => { for (const h of [-0.4, TOP]) { const p = V(s, line[k], h); pos.push(p.x, p.y, p.z); uv.push(s - from, h); } if (k) { const a = 2 * k; idx.push(...(kind ? [a - 2, a - 1, a, a, a - 1, a + 1] : [a - 2, a, a - 1, a - 1, a, a + 1])); } }); site.mesh(geometry(pos, idx, { uv: [uv, 2] }), lining(flood, kind)); }
+  for (let s = from + 5; s < to - 1; s += 8) { const K = site.kitAt(...(({ x, y }) => [x, y])(T.posAt(s))), k = Math.min(S.length - 1, Math.round((s - from) / 2)), a = T.posAt(s, left[k]), b = T.posAt(s + 0.8, left[k]), F = frame([a.x, a.y], [b.x, b.y], a.z); K.box('concrete', F, [0, F.l], [-0.62, 0], [-0.5, TOP], '#8d8f8a', 'tb'); } // between the columns that stand there already
+  // three more rails above the barrier, each folded like a W, on posts
+  const FOLD = [[0.05, 0], [0, 0.05], [0, 0.1], [0.07, 0.15], [0, 0.2], [0, 0.25], [0.05, 0.3]];
+  for (let k = 0; k + 1 < S.length; k++) { const p = T.posAt(S[k]), K = site.kitAt(p.x, p.y); for (let q = 0; q < 3; q++) for (let j = 0; j + 1 < FOLD.length; j++) { const [o0, h0] = FOLD[j], [o1, h1] = FOLD[j + 1], y = 1.1 + q * 0.33, a = rail[k] + 0.14, b = rail[k + 1] + 0.14; K.face('steel', [V(S[k], a + o0, y + h0), V(S[k + 1], b + o0, y + h0), V(S[k + 1], b + o1, y + h1), V(S[k], a + o1, y + h1)]); } if (k % 2 === 0) K.pipe('steel', V(S[k], rail[k] + 0.3, 1), V(S[k], rail[k] + 0.3, 2.2), 0.06, 4); }
+  // the sign over the entrance, and printed sheets along the fence before it
+  banner(site.cloths, (u, e, h) => V(from - 0.12 - e * 0.1, 3.6 - u, h), 0, 7.2, 5.62, 6.62, 6);
+  const out = (s) => { const i = Math.round(s / T.step) % T.n; return toWall(T, i, 1) + 0.12; }; for (let s = 1452; s < 1500; s += 8) banner(site.cloths, (u, e, h) => V(u, out(u) - e * 0.1, h), s, s + 7.9, 1.12, 2.2, 6);
+}
+
+const LINE = '#a8a59c', YELLOW = '#a67a12';
+/** Paint of an ordinary town road, which the cars simply drive over. lines: [from, to, metres left of the middle at both ends, colour, length of a dash, of the gap after it, width]; bars: crossings, [from, to]; lids: manholes, [s, metres left of the middle]. Which lines run where is read off pictures from the cars; their exact places are judged. */
+export const STREET = {
+  lines: [
+    [3150, 150, 2.3, 2.3, YELLOW], [288, 640, 0.7, 0.7, LINE], [300, 600, 2.6, 2.6, LINE, 3, 5], [640, 760, 0.4, 0.9, LINE, 1.6, 1.4], [980, 1100, 0.3, 0.3, LINE], [1290, 1345, 0.6, 0.6, LINE, 1.5, 1.5], [1290, 1330, -3.0, -3.0, YELLOW],
+    [1446, 1505, 0.4, 0.9, LINE], [1505, 1884, 0.9, 0.9, LINE], [1505, 1884, -1.9, -1.9, LINE, 3, 4.5], [1884, 2062, 0.9, 1.1, LINE], [1920, 2050, 3.2, 3.0, LINE, 2.4, 4], [2176, 2350, 0.3, 0.3, LINE], [2180, 2350, -2.4, -2.4, LINE, 2.4, 4],
+    [2400, 2512, 0.2, 0.2, LINE], [2400, 2512, 2.7, 2.7, LINE, 1.2, 1.8], [2750, 2870, 0.4, 0.4, LINE, 3, 3], [2936, 3000, 2.2, 1.4, LINE, 1.6, 2.4], [3030, 3150, 0.4, 0.4, LINE, 3, 4.5],
+  ],
+  bars: [[47, 50], [68, 71], [1284, 1287.5], [1006, 1009], [3098, 3101]],
+  lids: [[24, -1.1], [92, 1.4], [337, -1.6], [409, 1.9], [512, -0.8], [655, 1.2], [868, -1.7], [905, 0.9], [1033, -1.2], [1187, 1.1], [1308, -1.9], [1467, -1.4], [1965, -1.3], [2031, 2.1], [2247, -0.9], [2438, -1.5], [2473, 1.5], [2612, 0.8], [2798, -1.6], [2982, 0.7], [3124, -1.2], [3239, 1.0]],
+};
+/** Flat shapes on the road, in pieces that end where the pieces of the road do, so that they lie on it. Each: corners as [s, metres left of the middle], and its colour. */
+export function streetPaint(T) {
+  const out = [], strip = (a, b, d0, d1, w, c) => { for (let s = a; s < b - 1e-6;) { const e = Math.min(b, (Math.floor(s / T.step + 1e-6) + 1) * T.step), D = (q) => d0 + ((d1 - d0) * (q - a)) / (b - a || 1); out.push({ c, P: [[s, D(s) - w / 2], [e, D(e) - w / 2], [e, D(e) + w / 2], [s, D(s) + w / 2]] }); s = e; } };
+  for (const [from, to_, d0, d1, c, dash = 0, gap = 0, w = 0.13] of STREET.lines) { const to = to_ < from ? to_ + T.length : to_, D = (s) => d0 + ((d1 - d0) * (s - from)) / (to - from); if (!dash) strip(from, to, d0, d1, w, c); else for (let s = from; s + dash < to; s += dash + gap) strip(s, s + dash, D(s), D(s + dash), w, c); }
+  for (const [a, b] of STREET.bars) { const i = Math.round(a / T.step) % T.n; for (let d = -T.wr[i] + 0.7; d + 0.5 < T.wl[i] - 0.5; d += 1) strip(a, b, d + 0.25, d + 0.25, 0.5, LINE); }
+  for (const [s, d] of STREET.lids) for (const [rad, c] of [[0.42, '#4a4844'], [0.34, '#2b2a29']]) out.push({ c, lid: true, P: Array.from({ length: 12 }, (_, k) => [s + rad * Math.cos((k / 6) * Math.PI), d + rad * Math.sin((k / 6) * Math.PI)]) });
+  return out;
+}
+function street(C, site, flood) {
+  const T = C.track, pos = [], idx = [], col = [], c = new THREE.Color(); for (const { P, c: h, lid } of streetPaint(T)) { const b = pos.length / 3; c.set(h); P.forEach(([s, d]) => { const p = T.posAt(s, d); pos.push(p.x, p.z + 0.006, -p.y); col.push(c.r, c.g, c.b); }); for (let k = 1; k + 1 < P.length; k++) idx.push(b, b + k, b + k + 1); }
+  const mat = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), 'street', { vertHead: 'varying vec2 vOn;', vert: { begin_vertex: '@\nvOn = position.xz;' }, fragHead: `varying vec2 vOn; ${NOISE}`,
+    frag: { color_fragment: '@\n{ float near_ = 1.0 - smoothstep(0.03, 0.14, fwidth(vOn.x) + fwidth(vOn.y)), worn = 0.55 * nNoise(vOn * 0.7) + 0.45 * nNoise(vOn * 21.0); if (near_ > 0.0 && worn < 0.33 * near_) discard; diffuseColor.rgb *= 0.66 + 0.42 * nNoise(vOn * 0.33 + 7.0) - 0.1 * nNoise(vOn * 9.0); }' } }); // thousands of tyres have worn holes in it, down to the asphalt
+  const m = new THREE.Mesh(geometry(pos, idx, { color: [col, 3] }), flooded(mat, flood)); m.receiveShadow = true; site.group.add(m);
+}
+
 export function build(C, flood, time) {
   const site = new Site(C, flood, PRINTS), drawn = new Map();
   for (const b of C.scenery.buildings) if (b.k === 'pit') drawn.set(b, 'all');
   pits(C, site); const port = harbour(C, site, time), streets = town(C, site, drawn);
-  casino(C, site); devote(C, site); yachtClub(C, site); pool(C, site); palace(C, site); hairpin(C, site); paved(C, site, DEVOTE, '#b9b2a4'); palms(C, site, [...C.scenery.buildings.map((b) => pairs(b.p)), ...EXTRA.map((e) => pairs(e.p)), pairs(CLUB)].filter((P) => Math.hypot(...P[0]) < 900));
+  casino(C, site); devote(C, site); yachtClub(C, site); pool(C, site); palace(C, site); hairpin(C, site); paved(C, site, DEVOTE, '#b9b2a4'); tunnel(C, site, flood); street(C, site, flood); palms(C, site, [...C.scenery.buildings.map((b) => pairs(b.p)), ...EXTRA.map((e) => pairs(e.p)), pairs(CLUB)].filter((P) => Math.hypot(...P[0]) < 900));
   for (const st of STANDS) { const front = standFront(st, C.track); bleachers(C, site.kitAt(front[0], front[1]), { front, depth: st.depth }, st.style, site.blocks, site.cloths, site.flags); }
   for (const f of site.flags) if (f.kind === undefined || f.kind < 4) f.kind = 4 + Math.floor(r() * 8); // the first four flags on the shared sheet are another country's
   return { group: site.group, chunks: site.finish(time), draws: (b) => drawn.get(b), update(night) { site.update(night); port.update(night); streets.update(night); } };
