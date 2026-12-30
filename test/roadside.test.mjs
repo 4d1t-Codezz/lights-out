@@ -1,12 +1,13 @@
-// Faults seen from the driver's seat at circuits whose data was put right by hand: tree trunks on the road side of a barrier, and kerbs across the mouth of the pit lane.
+// Faults seen from the driver's seat at circuits whose data was put right by hand: tree trunks on the road side of a barrier, kerbs and barriers in the mouth of the pit lane, grass on paved run-off.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
+import { SURFACE } from '../src/sim/params.js';
 
 const TRUNK = 0.16, WIDEST = 1.45; // the picture of kind 5 has its trunk this share of its width off the middle; the widest a tree is drawn for its height (woods.js)
 
-for (const id of ['barcelona', 'montreal']) test(`${id}: no tree of kind 5 can swing its trunk past the barrier`, () => {
+for (const id of ['barcelona', 'montreal', 'mexico']) test(`${id}: no tree of kind 5 can swing its trunk past the barrier`, () => {
   const T = loadTrack(id), o = {}, b = fs.readFileSync(new URL(`../public/tracks/${id}/woods.bin`, import.meta.url));
   for (let k = 0; k + 5 < b.length; k += 6) { const x = b.readInt16LE(k), y = b.readInt16LE(k + 2), v = b.readInt16LE(k + 4); if (Math.floor(v / 1000) !== 5) continue; T.wall(x, y, o); if (o.d > -2.5) continue; /* woods.js leaves these out */ assert.ok(((v % 1000) / 10) * WIDEST * TRUNK <= 0.4 - o.d, `the tree at ${x}, ${y}, ${(-o.d).toFixed(1)} m behind the barrier`); }
 });
@@ -21,4 +22,9 @@ test('madrid: the pit wall stands between the start straight and the pit lane fr
 });
 for (const [id, from, to] of [['madrid', 90, 127], ['montreal', 82, 92]]) test(`${id}: the barrier at the way in stops at the edge of the pit lane`, () => {
   const T = loadTrack(id), L = loadPit(id, T), q = {}; for (const w of T.walls) for (let k = 0; k + 1 < w.length; k += 2) { L.locate(w[k], w[k + 1], L.nearest(w[k], w[k + 1]), q); if (q.i < from || q.i > to) continue; assert.ok(q.d > 0 || q.d < -q.wr, `a corner of the barrier ${(q.d + q.wr).toFixed(1)} m inside the lane`); }
+});
+test('mexico: the run-off in the stadium and outside Turn 8 is asphalt, as on the satellite picture', () => {
+  const T = loadTrack('mexico'), o = {}, q = {}; for (const [from, to, side] of [[3790, 3930, 1], [3850, 3930, -1], [2860, 2920, -1]]) for (let s = from; s <= to; s += 3) for (let d = (side > 0 ? T.wl : T.wr)[T.posAt(s).i] + 1; ; d += 1) {
+    const { x, y } = T.posAt(s, side * d); T.wall(x, y, o); if (o.d < 0.7) break; T.locate(x, y, T.nearest(x, y), q); if (q.s < from - 20 || q.s > to + 20) break; assert.notEqual(T.surfaceAt(x, y, q.d, q), SURFACE.grass, `grass at ${s} m, ${side * d.toFixed(0)} m from the centre`);
+  }
 });
