@@ -1,9 +1,10 @@
 // The buildings of Spa-Francorchamps on their mapped spots: the F1 pits, the old endurance pits on the hill down to Eau Rouge, and the grandstands.
 // Shapes and colours come from photographs and the satellite picture; heights nobody publishes are judged by eye from the photographs.
 import * as THREE from 'three';
-import { pitBuilding } from './util.js';
+import { pitBuilding, rng } from './util.js';
 import { frame } from './build.js';
-import { Site, banner, bleachers, covered, facing, hash, lamps, marquee, r, rail, small, straight } from './stands.js';
+import { Site, banner, bleachers, covered, facing, hash, inside, lamps, marquee, r, rail, small, straight } from './stands.js';
+import { woods } from './woods.js';
 
 const BLUE = '#2a4db0', DARK = '#767e86', PRINTS = [['#111214', '#f2c71b', 'SPA-FRANCORCHAMPS'], ['#b3121c', '#f0eee8', 'FORMULA 1'], ['#e7e5de', '#17181b', 'BELGIAN GRAND PRIX'], ['#f2c71b', '#17181b', 'EAU ROUGE  RAIDILLON'], ['#1c4d34', '#e9e9e6', 'ARDENNES'], ['#17181b', '#e9e9e6', 'CIRCUIT DE SPA-FRANCORCHAMPS'], ['#e2661a', '#f4f2ec', 'ORANJE'], ['#dedcd4', '#a3202a', 'FRANCORCHAMPS 1921']];
 
@@ -23,6 +24,32 @@ export const TRACED = [
   { front: [-376.7, 507.2, -376.7, 471.6], depth: 11.5, style: roofed('Chicane 1', 12) }, { front: [-373.7, 466.3, -373.7, 436.4], depth: 11.5, style: roofed('Chicane 2', 12, { skirt: [6] }) }];
 /** The big tents of the paddock: middle, long side, short side, bearing of the long side in degrees. */
 const TENTS = [[-225, 709, 17, 12, -48], [-214.5, 698.6, 17, 12, -48], [-204, 685.5, 16, 12, -48], [-222.4, 680.2, 15, 11, -48], [-180.5, 664.5, 18, 12, -48], [-170, 656.6, 16, 12, -48], [-151.7, 641, 16, 13, -48], [-201.5, 662, 14, 11, -48], [-196.2, 612, 18, 13, -48], [-180.5, 604.3, 16, 12, -48], [-141.2, 483.6, 22, 13, -62], [-122.8, 449.6, 22, 16, -62], [-175.3, 460, 18, 14, -20], [-151.7, 460, 20, 14, -62], [-193.6, 473.2, 17, 14, -20], [-20, 497, 21, 18, -30]];
+
+/** Where spruce stands close to the road, off the satellite picture and the pictures from the cars: from and to (metres along the lap), side, and the first and last metre behind the barrier. */
+export const SPRUCE = [[1425, 1680, 1, 3, 22], [1500, 1690, -1, 4, 26], [1740, 1890, -1, 8, 24], [2045, 2370, -1, 7, 24], [2080, 2400, 1, 18, 36], [2600, 2790, -1, 6, 24], [2885, 3000, -1, 13, 28], [3210, 3310, -1, 8, 28], [3360, 3700, -1, 14, 30], [3530, 3740, 1, 4, 26], [4245, 4510, 1, 6, 26], [5300, 5600, 1, 24, 52], [5780, 6110, 1, 3, 24], [6350, 6610, 1, 5, 24]];
+/** The same as outlines in the circuit's own metres: both sides of the hollow at Eau Rouge, and the slope behind the Raidillon stand. */
+const HOLLOW = [[[-82, 463], [-63, 516], [-38, 527], [-17, 490], [-8, 470], [-31, 442], [-72, 435]], [[-98, 392], [-79, 431], [-13, 442], [-15, 385], [22, 330], [-116, 330]], [[118, 527], [150, 534], [190, 480], [190, 360], [160, 330], [142, 400], [128, 480]]];
+/** The spruce trees themselves, as woods.js reads them: metres east and north, and 1000 x the kind (1-2 old, 3-4 young, which are the pointed ones) plus the height in tenths of a metre. */
+export function spruce(C) {
+  const u = rng(1921), T = C.track, o = {}, out = [], g = C.json.ground, solid = [...C.scenery.buildings.map((b) => b.p), ...C.scenery.stands.map(({ front: f, depth: d }) => { const q = f.length - 2, l = Math.hypot(f[q] - f[0], f[q + 1] - f[1]), n = [((f[q + 1] - f[1]) / l) * d, (-(f[q] - f[0]) / l) * d]; return [f[0], f[1], f[q], f[q + 1], f[q] + n[0], f[q + 1] + n[1], f[0] + n[0], f[1] + n[1]]; })].map((p) => Array.from({ length: p.length / 2 }, (_, k) => [p[2 * k], p[2 * k + 1]]));
+  const plant = (x, y, edge) => {
+    T.wall(x, y, o); if (o.d > -3) return; const a = Math.floor((x - g.x0) / g.g), b = Math.floor((y - g.y0) / g.g); if (a < 0 || b < 0 || a >= g.w || b >= g.h || C.surf[b * g.w + a] !== 2) return; // on grass or forest floor only, never on a road or a yard
+    if (solid.some((P) => Math.abs(P[0][0] - x) < 260 && Math.abs(P[0][1] - y) < 260 && [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]].some(([p, q]) => inside(P, x + p, y + q)))) return;
+    const old = !edge && u() < 0.35, h = old ? 20 + 8 * u() : (edge ? 11 : 15) + 9 * u(); out.push(Math.round(x), Math.round(y), 1000 * ((old ? 1 : 3) + (u() < 0.5 ? 1 : 0)) + Math.round(h * 10)); };
+  for (const [from, to, side, near, far] of SPRUCE) for (let s = from; s < to; s += 3.4) { const i = Math.round(s / T.step) % T.n, wide = (side > 0 ? T.wl : T.wr)[i]; let d = wide; for (; d < 60; d += 0.5) { const p = T.posAt(s, side * d); T.wall(p.x, p.y, o); if (o.d < 0.2) break; }
+    for (let m = near + 2.5 * u(), edge = true; m < far; m += edge ? 5 + 3 * u() : 9 + 9 * u(), edge = false) { const p = T.posAt(s + 3 * (u() - 0.5), side * (d + m)); plant(p.x, p.y, edge); } }
+  for (const P of HOLLOW) { const X = P.map((p) => p[0]), Y = P.map((p) => p[1]); for (let x = Math.min(...X); x < Math.max(...X); x += 6) for (let y = Math.min(...Y); y < Math.max(...Y); y += 6) { const a = x + 5 * (u() - 0.5), b = y + 5 * (u() - 0.5); if (inside(P, a, b)) plant(a, b, false); } }
+  return new Int16Array(out);
+}
+
+/** Under the front row of the Raidillon stand: a gallery full of people that leans out over the bare rock the stand was built against. */
+function gallery(C, site, st, { base }) {
+  const K = site.kitAt(st.front[0], st.front[1]), { F, low } = straight(C, st.front), l = F.l, deck = base - 3.3, rock = ['#6f5a43', '#7c664b', '#5f4f3d', '#87714f', '#69594a'], folk = [];
+  K.box('dark', F, [0, l], [-0.5, -0.4], [deck, base - 0.45]); K.box('paint', F, [-0.2, l + 0.2], [-0.75, -0.5], [base - 0.55, base + 0.15], '#c3c7ca'); K.box('concrete', F, [0, l], [-2.6, -0.4], [deck - 0.3, deck], '#8c8f91'); K.box('paint', F, [-0.2, l + 0.2], [-2.75, -2.6], [deck - 0.5, deck + 0.2], '#c3c7ca'); rail(K, F, [0, l], -2.5, deck + 0.2, false);
+  for (let s = 1; s < l - 1; s += 0.62) if (r() < 0.82) folk.push(new THREE.Matrix4().makeRotationY(facing(F) + (r() - 0.5) * 0.8).setPosition(F.at(s, -1.1 - 1.1 * r(), deck + 0.45))); site.blocks.push(folk);
+  if (deck - low < 1) return; const n = Math.round(l / 3.1), H = deck - 0.4, at = (k, q) => F.at((k * l) / n + (k % n ? (hash(k, q) - 0.5) * 1.4 : 0), -0.25 - 1.5 * hash(k * 1.7, q * 2.3) - 0.5 * (3 - q), low + ((H - low) * q) / 3); // blocks of slate, no two alike
+  for (let k = 0; k < n; k++) for (let q = 0; q < 3; q++) { const [a, b, c, d] = [at(k, q), at(k + 1, q), at(k + 1, q + 1), at(k, q + 1)], t = rock[Math.floor(hash(k, q * 3.7) * 5)]; K.face('stone', [a, b, c], t); K.face('stone', [a, c, d], rock[Math.floor(hash(k * 2.1, q) * 5)]); }
+}
 
 function f1Pits(C, site) {
   const K = site.near, B = pitBuilding(C), L = C.lane, z = Math.max(C.groundZ(...B.ring[0]), ...[...L.boxes].map((s) => L.z[Math.round(s)] - 0.02)), F = L.right > 0 ? frame(B.a, B.b, z) : frame(B.b, B.a, z), l = F.l, D = Math.min(26, B.depth), T1 = 5.7, T2 = 9.5, TOP = 13.2;
@@ -71,7 +98,7 @@ const windowAt = (K, F, s, o, h) => { K.box('glass', F, [s, s + 1.3], o, [h, h +
 export function spa(C, flood, time) {
   const site = new Site(C, flood, PRINTS), { town, blocks, cloths, flags, tents } = site, put = (st, style) => bleachers(C, site.kitAt(st.front[0], st.front[1]), st, style, blocks, cloths, flags);
   C.scenery.stands.forEach((st, k) => {
-    if (COVERED[k]) return covered(C, site, st, COVERED[k]); if (k !== 1) return put(st, MAPPED[k]);
+    if (COVERED[k]) { covered(C, site, st, COVERED[k]); if (k === 2) gallery(C, site, st, COVERED[k]); return; } if (k !== 1) return put(st, MAPPED[k]);
     const F = straight(C, st.front).F, d = st.depth; put({ ...st, front: [...F.ground(F.l, d), ...F.ground(0, d)] }, MAPPED[1]); // this one looks the other way, into the rallycross arena
   });
   for (const st of TRACED) put(st, st.style); f1Pits(C, site); oldPits(C, site);
@@ -83,5 +110,6 @@ export function spa(C, flood, time) {
     for (let q = 0; q < floors; q++) for (const o of [[-0.05, 0.02], [w - 0.02, w + 0.05]]) for (let s = 1.4; s < l - 1.6; s += 3.1) windowAt(town, F, s, o, 0.9 + q * 3.1); return true;
   };
   small(C, site, { taken: new Set([pits, old]), special });
+  const wood = woods(C, spruce(C).buffer, flood).group; wood.name = 'spruce'; site.group.add(wood);
   const chunks = site.finish(time); return { group: site.group, chunks, update: (night) => site.update(night) };
 }
