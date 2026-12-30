@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
-import { EXTRA, MASTS, OPEN, STEEL, footprints } from '../src/world/hungaroring.js';
+import { EXTRA, HOARDINGS, MASTS, OPEN, RAMPS, STEEL, footprints, hoardingLine } from '../src/world/hungaroring.js';
 import { inside } from '../src/world/stands.js';
 
 const read = (f) => fs.readFileSync(new URL(`../public/tracks/hungaroring/${f}`, import.meta.url)), T = loadTrack('hungaroring'), L = loadPit('hungaroring', T), scenery = JSON.parse(read('scenery.json')), bin = read('woods.bin'), woods = new Int16Array(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length));
@@ -35,3 +35,7 @@ test('no tree grows through a stand or a building, and none in the pit lane', ()
   }
 });
 test('the wood in the middle of the bowl is there', () => assert.ok(trees.filter(([x, y]) => x > 0 && x < 380 && y > -200 && y < 230).length > 500));
+test('the large boards stand behind the barriers, and the orange ramps lie behind the kerbs', () => {
+  const o = {}; for (const H of HOARDINGS) for (const [x, y] of hoardingLine(T, H)) { T.wall(x, y, o); assert.ok(o.d < -1, `${H[7]} at ${x.toFixed(0)}, ${y.toFixed(0)} is ${o.d.toFixed(1)} m inside the barrier`); }
+  for (const [from, to, side, near] of RAMPS) for (let s = from; s <= to; s++) { const kerb = (side > 0 ? T.kerbL : T.kerbR)[Math.round(s / T.step)]; assert.ok(kerb > 0.5 && near > kerb, `the ramp at ${s} m starts ${near} m from the line, the kerb there is ${kerb.toFixed(1)} m wide`); }
+});
