@@ -6,7 +6,7 @@ import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { along, frame } from '../src/world/build.js';
 import { seatLine } from '../src/world/seating.js';
 import { inside } from '../src/world/stands.js';
-import { BOXES, CABINS, CLUB, POOLS, RACE, RAMPS, SAND, TENNIS, TENTS, WATER, YACHTS, beam, clear, duplexRing, footprints, frontOf, parked, pierSpots, planted, postSpots, rampPoints, spans, tentRing } from '../src/world/miami.js';
+import { BOXES, CABINS, CLUB, MURALS, POOLS, RACE, RAMPS, SAND, SCRIPTS, TENNIS, TENTS, TERRACES, WATER, YACHTS, beam, clear, duplexRing, footprints, frontOf, muralLines, parked, pierSpots, planted, postSpots, rampPoints, scriptLines, spans, tentRing, terraceRing } from '../src/world/miami.js';
 
 const T = loadTrack('miami'), L = loadPit('miami', T), scenery = JSON.parse(fs.readFileSync(new URL('../public/tracks/miami/scenery.json', import.meta.url)));
 const ring = (b) => { const P = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i], b.p[i + 1]]); return P; };
@@ -61,4 +61,10 @@ test('the race stands are the eight the organiser sells, with the rows and the c
 });
 test('no post of a footbridge stands on the road or in the pit lane', () => {
   for (const b of spans(scenery)) { const F = frame(b.a, b.b, 0), at = postSpots(T, L, b); assert.ok(at.length > 4, `bridge ${b.k} stands on something`); for (const [s, e] of at) { const [x, y] = F.ground(s, e); assert.ok(wall(x, y) < -1.2 && pit(x, y) > 3.8, `bridge ${b.k} at ${x.toFixed(0)}, ${y.toFixed(0)}`); } }
+});
+test('what is painted or hung for the look of the place lies where the road and the walls leave room', () => {
+  const json = JSON.parse(fs.readFileSync(new URL('../public/tracks/miami/track.json', import.meta.url)));
+  for (const e of TERRACES) { const [a, b, c, d] = terraceRing(e), P = [a, b, c, d]; P.forEach((p, k) => { const q = P[(k + 1) % 4]; for (let f = 0; f < 1; f += 0.1) { const x = p[0] + (q[0] - p[0]) * f, y = p[1] + (q[1] - p[1]) * f, where = `terraces at ${x.toFixed(0)}, ${y.toFixed(0)}`; assert.ok(wall(x, y) < -1.5, where); assert.ok(pit(x, y) > 5, where); for (const [u, v] of race.flat()) assert.ok(Math.hypot(u - x, v - y) > 1.5, `${where} in a stand`); } }); }
+  muralLines(T, json.walls).forEach((P, n) => { const [from, to, side] = MURALS[n]; assert.ok(P.length > 1 && P.at(-1).s - P[0].s > (to - from) / 2, `painted wall ${n} is cut short`); P.forEach((p, k) => { assert.equal(p.side, side); assert.ok(Math.abs(wall(p.x, p.y)) < 0.3 && p.s >= from && p.s <= to); if (k) for (let f = 0.1; f < 1; f += 0.1) assert.ok(Math.abs(wall(p.x + (P[k - 1].x - p.x) * f, p.y + (P[k - 1].y - p.y) * f)) < 0.4, `painted wall ${n} leaves the barrier near ${p.s.toFixed(0)}`); }); });
+  for (const one of SCRIPTS) for (const [x, y] of scriptLines(T, one).flat(2)) { const where = `Miami at ${x.toFixed(0)}, ${y.toFixed(0)}`; assert.ok(wall(x, y) > 0.2, where); assert.ok(road(x, y) > 6.5, `${where} on the road`); assert.ok(pit(x, y) > 4, `${where} in the pit lane`); }
 });
