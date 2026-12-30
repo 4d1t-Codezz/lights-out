@@ -1,7 +1,7 @@
 // What sets this circuit apart, on top of its line in places.js. Plain settings only.
 // Read off pictures from the cars, 2022 to 2026 (race hour, clear sky), and the satellite picture straightened along the edge of the road, which shows where each painted strip begins and ends.
 // Paint, as light it gives back; on the pictures red gives about twice the light of the asphalt's red, green half of its light and yellow three times.
-const RED = '#ab332f', GREEN = '#1f6d40', YELLOW = '#b0ac22', NAVY = '#202646', BLUE = '#0a598d', WHITE = '#c6c5bf', DUST = '#6d6645', ASPHALT = '#75726b', GRAVEL = '#8f8778';
+const RED = '#97302c', GREEN = '#1f6d40', YELLOW = '#9c991f', NAVY = '#202646', BLUE = '#0a598d', WHITE = '#c6c5bf', DUST = '#6d6645', ASPHALT = '#75726b', GRAVEL = '#8f8778';
 const plain = (c, c2) => ({ strip: [[99, c, c2]] }), TEETH = plain(RED, WHITE); // the white blocks of the newer kerbs run on into the red behind them
 const [MSC, PIRELLI, EMIRATES, LENOVO, AMEX, GREEN_, BLUE_, DHL, QATAR, HEINEKEN] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], BARE = -1; // places in `boards`
 const turns = (from, to, side, a, b, each) => Array.from({ length: Math.round((to - from) / each) }, (_, k) => [from + k * each, from + (k + 1) * each, side, k % 2 ? b : a]); // two sponsors in turns
@@ -56,10 +56,10 @@ const walls = [[4600, 700, 1, BARE], [4425, 4640, -1, MSC], [330, 655, -1, MSC],
   [2060, 2230, 1, DHL], [2140, 2420, -1, PIRELLI], [2420, 2700, -1, MSC], [2590, 2860, 1, AMEX], [2700, 2810, -1, AMEX], [2980, 3190, -1, BARE], [3660, 3830, 1, EMIRATES], [3830, 3970, 1, LENOVO], ...turns(3970, 4250, 1, HEINEKEN, BLUE_, 14), [4250, 4420, 1, PIRELLI], [4420, 4600, 1, BARE]];
 
 export default {
-  own: 'barcelona', wild: true, sky: 'clear',
+  own: 'barcelona', wild: true, sky: { as: 'clear', day: { sky: 4.1, env: 2.6, hemi: 0.7 } }, // the pictures show more light in the shade than this sky gives by itself
   road: [1.75, 1.71, 1.64], rubber: 0.2, paint, fields, boards, walls, boardShare: 1.2,
   tyres: false, // the boards run along the front of the barriers here, no picture shows a tyre
-  turf: '0.080, 0.088, 0.036', dry: 0.6, straw: '0.165, 0.130, 0.056', gravelTint: '0.78, 0.74, 0.65', // olive verges with straw in them in June, as linear red, green, blue; gravel hardly brighter than the asphalt
+  turf: '0.082, 0.084, 0.034', dry: 0.75, straw: '0.165, 0.130, 0.056', gravelTint: '0.78, 0.74, 0.65', // olive verges with straw in them in June, as linear red, green, blue; gravel hardly brighter than the asphalt
   bluePaint: [0.022, 0.150, 0.062], // the green in the satellite picture has a blue cast that no picture from a car shows
-  forest: 'ardennes', woodFloor: 0.045, woodTint: [0.7, 0.72, 0.8], // forest: the broad crowns of the Ardennes sheet stand in for holm oaks, whose leaves are a dark grey green (woodTint); the pines are pines.js
+  forest: 'ardennes', woodFloor: 0.045, woodTint: [0.95, 0.95, 1], // forest: the broad crowns of the Ardennes sheet stand in for holm oaks, whose leaves are a dark grey green (woodTint); the pines are pines.js
 };
