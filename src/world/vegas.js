@@ -2,7 +2,8 @@
 // Buildings stand on their mapped outlines; colours, signs and heights of details are judged by eye from photographs. The shows on the screens are invented.
 import * as THREE from 'three';
 import { geometry, patch, pitBuilding, rng } from './util.js';
-import { frame } from './build.js';
+import { beside, frame } from './build.js';
+import { trussMaterials, trusses } from './trusses.js';
 import { Fronts, Names, Screens, frontMaterial, glowing } from './neon.js';
 import { PIPE, Site, bleachers, facing, inside, rail } from './stands.js';
 
@@ -38,10 +39,10 @@ export const STANDS = [
   { from: 4592, to: 4676, side: RIGHT, depth: 13, style: open('Fountains A', [[1, 13, 0, 0.98]], { front: 'panel', skirt: [5, 1] }) }, { from: 4690, to: 4786, side: RIGHT, depth: 13, style: open('Fountains B', [[0.5, 13, 0, 0.95], [0.5, 13, 0, 0.99]], { roof: 'sail', skirt: [0, 5] }) }, { from: 4800, to: 4886, side: RIGHT, depth: 13, style: open('Fountains C', [[0.7, 13, 0, 0.96], [0.3, 11, 0.6, 0.9]], { tint: '#8fa7b8', skirt: [4, 7] }) },
   { from: 5384, to: 5484, side: RIGHT, depth: 18, style: open('Harmon South', [[0.45, 19, 0, 0.9], [0.55, 18, 0, 0.94]], { skirt: [1, 6, 0] }) }, { from: 5370, to: 5462, side: LEFT, depth: 15, style: open('Harmon North', [[1, 16, 0, 0.87]], { tint: '#93a4b5', skirt: [5, 2] }) }, { from: 5650, to: 5736, side: RIGHT, depth: 17, style: open('Harmon East', [[0.6, 18, 0, 0.93], [0.4, 15, 1, 0.8]], { roof: 'sheet', skirt: [0, 4] }) }];
 /** Signs on posts beside the Strip: metres along the lap, side, metres behind the barrier, name, height. */
+/** The light truss, as pictures from the cockpit show it: on the right from the grid to the Strip, but on the left along Sands Avenue; on both sides where the Strip ends. From, to, side. */
+export const TRUSSES = [[5960, 6208 + 460, RIGHT], [470, 1450, RIGHT], [1450, 1690, LEFT], [1700, 2060, RIGHT], [2070, 2170, LEFT], [2170, 2540, RIGHT], [2550, 3130, LEFT], [3130, 5130, RIGHT], [4760, 5100, LEFT], [5130, 5950, RIGHT]];
 const PYLONS = [[3395, RIGHT, 5, 'TREASURE ISLAND', 26], [3640, LEFT, 4, 'THE VENETIAN', 24], [3990, LEFT, 4, "HARRAH'S", 22], [4075, RIGHT, 4, 'CAESARS PALACE', 30], [4150, LEFT, 4, 'THE LINQ', 21], [4246, LEFT, 5, 'FLAMINGO', 24], [4330, RIGHT, 4, 'CAESARS PALACE', 23], [4562, LEFT, 5, 'HORSESHOE', 26], [4576, RIGHT, 4, 'BELLAGIO', 28], [4900, LEFT, 5, 'PARIS', 24], [5100, RIGHT, 9, 'THE COSMOPOLITAN', 34], [5030, LEFT, 9, 'PLANET HOLLYWOOD', 32]];
 
-/** A point beside the lap: s metres along, on one side, gap metres behind the barrier. */
-export function beside(T, s, side, gap) { const c = T.posAt(s), nx = -Math.sin(c.hd) * side, ny = Math.cos(c.hd) * side, o = {}; let w = 0; for (; w < 60; w += 0.25) { T.wall(c.x + nx * w, c.y + ny * w, o); if (o.d < 0) break; } return [c.x + nx * (w + gap), c.y + ny * (w + gap)]; }
 /** The front rail of a stand as the map would draw it: with the track on its left. */
 export function standFront({ from, to, side }, T) { const P = [], n = Math.max(1, Math.round((to - from) / 8)); for (let k = 0; k <= n; k++) P.push(beside(T, from + ((to - from) * k) / n, side, 3.6)); return (side === RIGHT ? P : P.reverse()).flat(); }
 
@@ -117,7 +118,7 @@ function landmarks(C, site) {
 
 export function vegas(C, flood, time) {
   const site = new Site(C, flood, PRINTS), { group: g, M } = site, T = C.track, near = new Fronts(), far = new Fronts(), screens = new Screens(time), B = C.scenery.buildings, signs = Object.values(HOTELS).filter((h) => h.sign).map((h) => h.sign), names = new Names([...signs, ['GRAND PRIX PLAZA', '#ff3a3f'], ...SHOPS.map((n, k) => [n, [PINK, '#ffd34a', AQUA, '#ff6a3a', '#8dff9e', '#ffffff'][k % 6]])]);
-  Object.assign(M, { neon: glowing(), gold: glowing({ roughness: 0.5, metalness: 0.3 }), pale: glowing(), wheel: patch(glowing(), 'rim', { uniforms: { uRim: time }, vertHead: 'varying vec3 vRim;', vert: { begin_vertex: '@\nvRim = position;' }, fragHead: 'varying vec3 vRim; uniform float uRim;', frag: { emissivemap_fragment: '@\ntotalEmissiveRadiance *= 0.52 + 0.48 * cos(6.2832 * (uRim * 0.025 + vRim.y * 0.0035 + vec3(0.0, 0.36, 0.68)));' } }), cabin: glowing() });
+  Object.assign(M, { neon: glowing(), gold: glowing({ roughness: 0.5, metalness: 0.3 }), pale: glowing(), wheel: patch(glowing(), 'rim', { uniforms: { uRim: time }, vertHead: 'varying vec3 vRim;', vert: { begin_vertex: '@\nvRim = position;' }, fragHead: 'varying vec3 vRim; uniform float uRim;', frag: { emissivemap_fragment: '@\ntotalEmissiveRadiance *= 0.52 + 0.48 * cos(6.2832 * (uRim * 0.025 + vRim.y * 0.0035 + vec3(0.0, 0.36, 0.68)));' } }), cabin: glowing(), ...trussMaterials(flood) });
   const road = []; for (let s = 0; s < T.length; s += 8) { const c = T.posAt(s); road.push([c.x, c.y]); } const toRoad = (x, y) => { let d = 1e9, q = road[0]; for (const p of road) { const e = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (e < d) { d = e; q = p; } } return { d: Math.sqrt(d), q }; };
   const special = new Set(Object.values(SPECIAL)), drawn = new Map(), dots = [], glow = [], rings = [];
   B.forEach((b, k) => {
@@ -143,6 +144,7 @@ export function vegas(C, flood, time) {
   // palms along the pavements, where nothing else stands
   const trees = [], o = {}; for (const [from, to, step] of [[3300, 5160, 15], [5230, 5880, 24], [2500, 3020, 27], [640, 1700, 34]]) for (let s = from; s < to; s += step * (0.75 + 0.5 * r())) for (const side of [LEFT, RIGHT]) { const [x, y] = beside(T, s, side, 2.4 + 1.6 * r()); T.wall(x, y, o); if (o.d > -1.6 || r() < 0.12 || taken.some((q) => q.side === side && s > q.from - 6 && s < q.to + 6) || PYLONS.some((q) => q[1] === side && Math.abs(q[0] - s) < 7) || rings.some((P) => inside(P, x, y))) continue; trees.push(x, y); }
   const lights = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(dots, 3)).setAttribute('color', new THREE.Float32BufferAttribute(glow, 3)), new THREE.PointsMaterial({ size: 2.4, sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); g.add(lights);
+  trusses(C, site, TRUSSES, { avoid: (x, y) => rings.some((P) => inside(P, x, y)) });
   const chunks = site.finish(time); g.add(screens.mesh(), names.mesh());
-  return { group: g, chunks, trees, draws: (b) => drawn.get(b), update(night) { site.update(night); M_.emissiveIntensity = night; M.neon.emissiveIntensity = 0.15 + 2.6 * night; M.gold.emissiveIntensity = 1.05 * night; M.pale.emissiveIntensity = 0.34 * night; M.wheel.emissiveIntensity = 0.1 + 1.15 * night; M.cabin.emissiveIntensity = 0.7 * night; screens.mat.emissiveIntensity = 0.75 + 0.6 * night; names.mat.color.setScalar(0.75 + 0.9 * night); site.beam.uniforms.uN.value = night; water.material.uniforms.uN.value = night; lights.visible = night > 0.2; lights.material.opacity = night; } };
+  return { group: g, chunks, trees, draws: (b) => drawn.get(b), update(night) { site.update(night); M_.emissiveIntensity = night; M.neon.emissiveIntensity = 0.15 + 2.6 * night; M.beam.emissiveIntensity = 5 * night; M.gold.emissiveIntensity = 1.05 * night; M.pale.emissiveIntensity = 0.34 * night; M.wheel.emissiveIntensity = 0.1 + 1.15 * night; M.cabin.emissiveIntensity = 0.7 * night; screens.mat.emissiveIntensity = 0.75 + 0.6 * night; names.mat.color.setScalar(0.75 + 0.9 * night); site.beam.uniforms.uN.value = night; water.material.uniforms.uN.value = night; lights.visible = night > 0.2; lights.material.opacity = night; } };
 }

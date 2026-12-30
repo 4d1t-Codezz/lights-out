@@ -24,7 +24,7 @@ export const PLACES = {
   'yas-marina': { name: 'Yas Marina', where: 'Abu Dhabi', sun: 243, day: [211, 36], time: 'twilight', trees: 'palm', trackside: 'YAS MARINA CIRCUIT', sea: true, bluePaint: true, masts: true, ground: 'Building the grandstands and marina', ...yasMarina },
   cota: { warmPaint: true, patched: 0.2, wild: true, own: 'cota', rails: true, name: 'Circuit of the Americas', where: 'Austin, Texas', sun: 256, day: [226, 34], time: 'day', trees: 'oak', trackside: 'CIRCUIT OF THE AMERICAS', sea: false, bluePaint: true, ground: 'Building the grandstands and the tower' },
   monza: { bluePaint: [0.032, 0.195, 0.125], crisp: true, own: 'monza', wild: true, forest: 'ardennes', arched: true, fans: 'red', name: 'Monza', where: 'Italy', sun: 266, day: [229, 40], time: 'day', trees: 'oak', rails: true, trackside: 'AUTODROMO NAZIONALE MONZA', sea: false, ground: 'Building the grandstands and the forest' },
-  'las-vegas': { own: 'vegas', uplit: true, name: 'Las Vegas', where: 'Las Vegas, Nevada', sun: 245, day: [214, 27], time: 'night', trees: 'palm', trackside: 'LAS VEGAS STRIP CIRCUIT', sea: false, masts: true, ground: 'Building the Strip' },
+  'las-vegas': { own: 'vegas', trusses: true, uplit: true, name: 'Las Vegas', where: 'Las Vegas, Nevada', sun: 245, day: [214, 27], time: 'night', trees: 'palm', trackside: 'LAS VEGAS STRIP CIRCUIT', sea: false, masts: true, ground: 'Building the Strip' },
   silverstone: { rails: true, name: 'Silverstone', where: 'Northamptonshire, England', sun: 290, day: [241, 48], time: 'day', trees: 'oak', trackside: 'SILVERSTONE', sea: false, ground: 'Building the grandstands and the Wing', ...silverstone },
   spa: { bluePaint: [0.032, 0.195, 0.125], crisp: true, own: 'spa', wild: true, lush: true, forest: 'ardennes', name: 'Spa-Francorchamps', where: 'Belgium', sun: 268, day: [230, 52], time: 'day', trees: 'oak', rails: true, trackside: 'CIRCUIT DE SPA-FRANCORCHAMPS', sea: false, roofs: /Tribune|Grandstand/, warmPaint: true, ground: 'Building the grandstands and the Ardennes forest' },
   hungaroring: { name: 'Hungaroring', where: 'Mogyoród, Hungary', sun: 285, day: [247, 45], time: 'day', trees: 'oak', rails: true, trackside: 'HUNGARORING', sea: false, roofs: /Hungaroring/, warmPaint: true, ground: 'Building the grandstands and the hills', ...hungaroring },
@@ -47,4 +47,5 @@ export const PLACES = {
 };
 const saved = () => { try { return JSON.parse(localStorage.getItem('lights-out-2') || '{}').track; } catch { return null; } };
 const id = [typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('track'), saved()].find((k) => PLACES[k]) || 'yas-marina';
-export const PLACE = { id, ...PLACES[id] };
+const trial = () => { try { return JSON.parse(new URLSearchParams(location.search).get('look')) ?? {}; } catch { return {}; } }; // while developing: try settings out without writing them down, ?look={"sky":"white"}
+export const PLACE = { id, ...PLACES[id], ...(import.meta.env?.DEV ? trial() : {}) };

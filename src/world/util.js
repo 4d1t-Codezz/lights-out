@@ -44,6 +44,10 @@ export function joined(group) {
   for (const [material, list] of kinds) if (list.length > 1) { const one = new THREE.Mesh(mergeGeometries(list.map((m) => { m.updateMatrix(); return m.geometry.clone().applyMatrix4(m.matrix); })), material); one.castShadow = list[0].castShadow; one.receiveShadow = list[0].receiveShadow; one.renderOrder = list[0].renderOrder; group.remove(...list); group.add(one); }
   return group;
 }
+/** A surface with holes in it (leaves, wire) can't tell the graphics chip beforehand what it hides, so it is drawn after everything solid. */
+export function drawLate(group) { group.traverse((o) => { if (o.isMesh && !o.renderOrder && [].concat(o.material).some((m) => m.alphaTest > 0)) o.renderOrder = 1; }); }
+/** The player's own car fills much of the picture: drawn first, it spares the chip all that lies behind it. */
+export function drawFirst(group) { group.traverse((o) => { if (o.isMesh && !o.renderOrder) o.renderOrder = -1; }); }
 export function patch(mat, key, { uniforms = {}, vertHead = '', vert = {}, fragHead = '', frag = {} }) {
   const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey?.() ?? '';
   mat.onBeforeCompile = (sh, r) => {
@@ -73,34 +77,12 @@ export const sunThrough = (mat, share, tint = [1.09, 1.06, 0.82]) => patch(mat, 
       reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(${tint.map((v) => v.toFixed(2)).join(', ')}) * RECIPROCAL_PI * ${share.toFixed(2)} * (0.55 * away + 1.6 * facing); }
   #endif` } });
 
-// After dark only the circuit is lit: a mask (bright near the track, pools under the lights, dark further out)
-// scales the light reaching every material that asks for it.
-/** How much lamplight reaches the ground, on a square grid: [x0, z0, side] in metres and `n` cells along a side. 1 is the usual level on the road. It rises under each lamp, sinks between two, and dies away beyond the fences. */
-export function floodField(track, poles, [x0, z0, side], n) {
-  const cell = side / n, reach = new Float32Array(n * n), pool = new Float32Array(n * n);
-  const around = (x, z, r, put) => { const X = (x - x0) / cell - 0.5, Z = (z - z0) / cell - 0.5, R = r / cell; for (let b = Math.max(0, Math.ceil(Z - R)); b <= Math.min(n - 1, Z + R); b++) for (let a = Math.max(0, Math.ceil(X - R)); a <= Math.min(n - 1, X + R); a++) { const d = Math.hypot(a - X, b - Z) * cell; if (d < r) put(b * n + a, d); } };
-  const NEAR = 24, FAR = 118, every = Math.max(1, Math.round(12 / track.step)); // the stands stay lit, the fields behind them do not
-  for (let i = 0; i < track.n; i += every) around(track.x[i], -track.y[i], FAR, (k, d) => { const t = Math.min(1, Math.max(0, (FAR - d) / (FAR - NEAR))); reach[k] = Math.max(reach[k], t * t); });
-  for (const p of poles) around(p.x + Math.sin(p.yaw) * 11, p.z + Math.cos(p.yaw) * 11, 42, (k, d) => { pool[k] += Math.exp(-d * d / 300); }); // a lamp points at the road, not at its own foot
-  return reach.map((v, k) => v * (poles.length ? 0.61 + 0.62 * (1 - Math.exp(-1.4 * pool[k])) : 1));
-}
-const FLOOD_TOP = 1.25; // the brightest the mask can say
-export function makeFloodMask(track, poles) {
-  const pad = 420, x0 = Math.min(...track.x) - pad, z0 = -Math.max(...track.y) - pad, size = Math.max(Math.max(...track.x) - x0, -Math.min(...track.y) - z0) + pad, n = 768;
-  const tex = new THREE.DataTexture(Uint8Array.from(floodField(track, poles, [x0, z0, size], n), (v) => Math.min(255, (v / FLOOD_TOP) * 255)), n, n, THREE.RedFormat); tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.unpackAlignment = 1; tex.needsUpdate = true;
-  return { uFloodMask: { value: tex }, uFloodBox: { value: new THREE.Vector3(x0, z0, size) }, uNight: { value: 0 } };
-}
-export const flooded = (mat, flood, floor = 0.05) => patch(mat, 'flood' + floor, {
-  uniforms: flood, vertHead: 'varying vec2 vFloodXZ;',
-  vert: { project_vertex: `@
-    vec4 floodW = vec4(transformed, 1.0);
-    #ifdef USE_INSTANCING
-      floodW = instanceMatrix * floodW;
+// After dark only the circuit is lit. What a surface shows besides lamplight (the sky's light, windows, painted glow) follows how much lamplight there is around it: full near the track, down to `floor` in the dark beyond.
+export const flooded = (mat, flood, floor = 0.05) => patch(mat, 'flood' + floor, { uniforms: flood, fragHead: 'uniform float uNight;', frag: { opaque_fragment: `
+    #ifdef HAS_LAMPS
+      { vec3 lampPart = (reflectedLight.directDiffuse + reflectedLight.directSpecular) * step(0.001, uNight); float near_ = 1.2 * (1.0 - exp(-lampSum.g / max(uLampLevel.x, 0.001) * 2.0)); outgoingLight = lampPart + (outgoingLight - lampPart) * mix(1.0, max(near_, ${floor.toFixed(3)}), uNight); }
     #endif
-    vFloodXZ = (modelMatrix * floodW).xz;` },
-  fragHead: 'varying vec2 vFloodXZ; uniform sampler2D uFloodMask; uniform vec3 uFloodBox; uniform float uNight;',
-  frag: { opaque_fragment: `outgoingLight *= mix(1.0, clamp(texture2D(uFloodMask, (vFloodXZ - uFloodBox.xy) / uFloodBox.z).r * ${FLOOD_TOP}, ${floor.toFixed(3)}, ${FLOOD_TOP}), uNight);\n@` },
-});
+    @` } });
 
 // How far from the middle of the road the barrier stands beside station i. own: the road's own walls where the circuit crosses itself, instead of the ground's.
 export function toWall(T, i, side, own = false) { const o = {}, at = own ? { i, s: i * T.step } : null; for (let d = (side > 0 ? T.wl : T.wr)[i]; d < 45; d += 0.5) { T.wall(T.x[i] - T.ty[i] * side * d, T.y[i] + T.tx[i] * side * d, o, at); if (o.d < 0.2) return d; } return 20; }

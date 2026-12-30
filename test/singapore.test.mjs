@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { inside } from '../src/world/stands.js';
 import { HEIGHTS, LOOKS, SPECIAL, STANDS, TRUSSES, plant, railOf, underStand } from '../src/world/singapore.js';
-import { beside } from '../src/world/vegas.js';
+import { beside } from '../src/world/build.js';
 import { outsideLane } from '../src/sim/pit.js';
 
 const T = loadTrack('singapore'), L = loadPit('singapore', T), scenery = JSON.parse(fs.readFileSync(new URL('../public/tracks/singapore/scenery.json', import.meta.url)));

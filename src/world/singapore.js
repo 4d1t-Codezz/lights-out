@@ -4,10 +4,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { flooded, geometry, loadTexture, patch, pitBuilding, rng, simplerFar, sunThrough, NOISE } from './util.js';
-import { frame } from './build.js';
+import { beside, frame } from './build.js';
 import { Fronts, Names, Screens, frontMaterial, glowing } from './neon.js';
 import { PIPE, Site, banner, bleachers, facing, inside, lamps, rail } from './stands.js';
-import { beside, standFront } from './vegas.js';
+import { trussMaterials, trusses } from './trusses.js';
+import { standFront } from './vegas.js';
 
 const r = rng(1965), LEFT = 1, RIGHT = -1, V = (x, y, z) => new THREE.Vector3(x, z, -y);
 const PRINTS = [['#c40d1a', '#f4f2ec', 'SINGAPORE GRAND PRIX'], ['#e7e5de', '#c40d1a', 'FORMULA 1'], ['#14203f', '#e9e9e6', 'MARINA BAY STREET CIRCUIT'], ['#17181b', '#f0eee8', 'NIGHT RACE'], ['#b3121c', '#f4d11e', 'SINGAPORE'], ['#2a1450', '#f0b8ff', 'RACE WEEK'], ['#0e4d4a', '#f0eee8', 'MARINA BAY'], ['#dedcd4', '#17181b', 'LIGHTS OUT']];
@@ -192,16 +193,8 @@ function square(C, site) {
   const T = C.track; for (let s = 3965; s < 4236; s += 9) { const a = beside(T, s, RIGHT, 3.2), b = beside(T, s + 9, RIGHT, 3.2), F = frame(a, b, C.groundZ(...a)); site.kitAt(...a).box('ribbed', F, [0, F.l], [-0.05, 0.05], [-0.6, 3], '#e8e9e6'); if (Math.round(s / 9) % 3) banner(site.cloths, (t, o, h) => F.at(F.l - t, -0.1 - o * 0.1, h), 0.3, F.l - 0.3, 0.5, 2.7, [1, 0, 3, 2][Math.round(s / 36) % 4]); }
 }
 
-/** The light trusses: 10 m up beside the track, a pylon every 32 m, a lamp every 4 m pointing down across the road. Metres along the lap from and to, and the side they stand on. */
+/** The light trusses, all round the lap: metres along it from and to, and the side they stand on. */
 export const TRUSSES = [[4700, 5210, RIGHT], [420, 730, RIGHT], [880, 1050, LEFT], [1190, 1790, LEFT], [1830, 2010, LEFT], [2040, 2210, RIGHT], [2250, 2640, LEFT], [2660, 2870, RIGHT], [3060, 3540, LEFT], [3570, 3900, RIGHT], [3910, 4290, LEFT], [4440, 4660, RIGHT]];
-function trusses(C, site) {
-  const T = C.track, H = 10, GREY = '#b7bcc0', over = (x, y) => C.scenery.bridges.some((b) => { for (let i = 0; i + 3 < b.p.length; i += 2) { const [ax, ay, bx, by] = b.p.slice(i, i + 4), l2 = (bx - ax) ** 2 + (by - ay) ** 2, t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / l2)); if (Math.hypot(x - ax - (bx - ax) * t, y - ay - (by - ay) * t) < b.w / 2 + 3) return true; } return false; });
-  for (const [from, to, side] of TRUSSES) { const n = Math.round((to - from) / 32), posts = Array.from({ length: n + 1 }, (_, k) => { const s = (from + ((to - from) * k) / n) % T.length, [x, y] = beside(T, s, side, 1.5), c = T.posAt(s), g = C.groundZ(x, y); return { x, y, g, in: [Math.sin(c.hd) * side, -Math.cos(c.hd) * side], off: over(x, y), c }; });
-    posts.forEach((p, k) => { if (p.off) return; const K = site.kitAt(p.x, p.y), q = (u, v, h) => V(p.x + u, p.y + v, p.g + h), C3 = [[0.35, 0], [-0.2, 0.32], [-0.2, -0.32]]; for (const [u, v] of C3) K.pipe('truss', q(u, v, -0.4), q(u, v, H + 0.7), 0.035, 4, GREY); for (let h = 0; h < H; h += 1) C3.forEach(([u, v], i) => { const [m, w] = C3[(i + 1) % 3]; K.pipe('truss', q(u, v, h), q(m, w, h + 1), 0.018, 3, GREY); }); K.box('concrete', frame([p.x - 0.7, p.y], [p.x + 0.7, p.y], p.g), [0, 1.4], [-0.7, 0.7], [-0.4, 0.45], '#9c9b95');
-      const o = posts[k + 1]; if (!o || o.off || Math.hypot(o.x - p.x, o.y - p.y) > 44) return; const l = Math.hypot(o.x - p.x, o.y - p.y), F = frame([p.x, p.y], [o.x, o.y], 0), dir = side > 0 ? 1 : -1, hz = (s) => lerp(p.g, o.g, s / l) + H, at = (s, e, h) => F.at(s, dir * e, hz(s) + h); if (l < 5) return; for (let i = 1; i < 5; i++) if (over(...F.ground((l * i) / 5, 0))) return; const m = Math.max(2, Math.round(l / 2));
-      for (const [e, h] of [[0.4, 0], [-0.4, 0], [0, 0.7]]) K.pipe('truss', at(0, e, h), at(l, e, h), 0.04, 4, GREY); for (let i = 0; i < m; i++) { const a = (i * l) / m, b = ((i + 1) * l) / m; for (const e of [-0.4, 0.4]) K.pipe('truss', at(a, i % 2 ? e : 0, i % 2 ? 0 : 0.7), at(b, i % 2 ? 0 : e, i % 2 ? 0.7 : 0), 0.02, 3, GREY); K.pipe('truss', at(a, i % 2 ? 0.4 : -0.4, 0), at(b, i % 2 ? -0.4 : 0.4, 0), 0.018, 3, GREY); }
-      for (let a = 2; a < l - 0.5; a += 4) { const f = (t, e, h) => at(a + t, 0.55 + e, h - 0.15); K.face('lampBack', [f(-0.36, 0.05, 0.1), f(0.36, 0.05, 0.1), f(0.36, -0.12, -0.55), f(-0.36, -0.12, -0.55)], '#2a2d31'); K.face('beam', [f(-0.33, 0.07, 0.07), f(0.33, 0.07, 0.07), f(0.33, -0.1, -0.52), f(-0.33, -0.1, -0.52)], '#f4f6ff'); K.box('lampBack', { at: (t, e, h) => f(t, e, h) }, [-0.36, 0.36], [-0.4, -0.05], [-0.3, 0.05], '#33373b'); } }); }
-}
 
 /** The bay: dark water with small waves, and the lights of the city drawn out in it. The city is painted once, as seen from the middle of the bay, and every ripple looks up its colour there. */
 /** Shores of the water past the edge of the detailed ground, read off the wide satellite picture: the south end of the bay, the channel with the Kallang basin, and the strait. */
@@ -262,11 +255,11 @@ function trees(C, flood, { rain, palms }) {
 
 export function build(C, flood, time) {
   const site = new Site(C, flood, PRINTS), { group: g, M } = site, T = C.track, S = C.scenery, screens = new Screens(time), names = new Names([['MARINA BAY STREET CIRCUIT', '#ffffff']]), drawn = new Map(); site.city = { near: new Fronts(), far: new Fronts(), dots: [], glow: [] };
-  Object.assign(M, { neon: glowing(), pale: glowing(), hull: glowing({ roughness: 0.4 }), amber: glowing({ roughness: 0.2 }), silver: glowing({ roughness: 0.35, metalness: 0.3 }), cabin: glowing({ roughness: 0.15 }), beam: glowing(), crown: glowing(), truss: flooded(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.5, roughness: 0.45 }), flood, 0.3), lampBack: flooded(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }), flood, 0.3),
+  Object.assign(M, { neon: glowing(), pale: glowing(), hull: glowing({ roughness: 0.4 }), amber: glowing({ roughness: 0.2 }), silver: glowing({ roughness: 0.35, metalness: 0.3 }), cabin: glowing({ roughness: 0.15 }), crown: glowing(), ...trussMaterials(flood),
     rim: patch(glowing(), 'flyer', { uniforms: { uRim: time }, vertHead: 'varying vec3 vRim;', vert: { begin_vertex: '@\nvRim = position;' }, fragHead: 'varying vec3 vRim; uniform float uRim;', frag: { emissivemap_fragment: '@\ntotalEmissiveRadiance *= mix(vec3(0.75, 0.82, 1.0), mix(vec3(1.0, 0.16, 0.2), vec3(0.45, 0.25, 1.0), 0.5 + 0.5 * sin(uRim * 0.11)), smoothstep(0.2, 0.8, 0.5 + 0.5 * sin(uRim * 0.2 + vRim.y * 0.03)));' } }) });
   // two of the map's bridges are not over the track: the footway of Anderson Bridge, and the other half of the Esplanade Bridge at the road's own height
   S.bridges = S.bridges.filter((b) => !(b.p[0] < -400 && b.p[1] < -300)); const green = plant(S, T); S.trees = green.rest;
-  town(C, site, drawn); pits(C, site, screens, names); colonial(C, site); anderson(C, site); domes(C, site); wheel(C, site); sands(C, site); lotus(C, site); footbridges(C, site); square(C, site); trusses(C, site);
+  town(C, site, drawn); pits(C, site, screens, names); colonial(C, site); anderson(C, site); domes(C, site); wheel(C, site); sands(C, site); lotus(C, site); footbridges(C, site); square(C, site); trusses(C, site, TRUSSES);
   for (const st of STANDS) { const front = railOf(st, T, S), K = site.kitAt(front[0], front[1]); bleachers(C, K, { front, depth: st.depth }, st.style, site.blocks, site.cloths, site.flags); }
   const { near, far, dots, glow } = site.city, walls = frontMaterial(flood), towers = frontMaterial(flood), wood = trees(C, flood, green), lights = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(dots, 3)).setAttribute('color', new THREE.Float32BufferAttribute(glow, 3)), new THREE.PointsMaterial({ size: 2.2, sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
   const chunks = site.finish(time); g.add(near.mesh(walls), far.mesh(towers), bay(C, flood, time), wood, lights, screens.mesh(), names.mesh());

@@ -6,7 +6,7 @@ import { PLACE } from './places.js';
 import { onBridge, underBridge } from './structures.js';
 import { JOIN, laneWalls, wallEnds } from './wall-ends.js';
 
-const BOARDS = [['#ffffff', '#00843d', 'aramco'], ['#ffd100', '#111', 'PIRELLI'], ['#00573f', '#c9a84c', 'ROLEX'], ['#0d1b3d', '#fff', 'crypto.com'], ['#bd8b4a', '#fff', 'ETIHAD'], ['#ffcc00', '#d40511', 'DHL'], ['#205527', '#fff', 'Heineken'], ['#e2231a', '#fff', 'Lenovo'], ['#232f3e', '#ff9900', 'aws'], ['#e10600', '#fff', 'F1']];
+const NAMES = [['#ffffff', '#00843d', 'aramco'], ['#ffd100', '#111', 'PIRELLI'], ['#00573f', '#c9a84c', 'ROLEX'], ['#0d1b3d', '#fff', 'crypto.com'], ['#bd8b4a', '#fff', 'ETIHAD'], ['#ffcc00', '#d40511', 'DHL'], ['#205527', '#fff', 'Heineken'], ['#e2231a', '#fff', 'Lenovo'], ['#232f3e', '#ff9900', 'aws'], ['#e10600', '#fff', 'F1']], BOARDS = PLACE.boards ?? NAMES; // boards: the names seen at this circuit, [wall, letters, text]
 const FH = 1.05, TH = 0.4, MESH = 2.9, LEAN = [0.6, 0.55], STEP = 2, PANEL = 3; // wall height, thickness; the fence above it: upright part, then how far its top leans over the track and rises; metres between points; points per sponsor panel
 // barrier outlines from the track data, every 2 m, with the direction away from the track
 export function outlines(C) {
@@ -40,13 +40,14 @@ function markTyres(T, lines) {
   for (const P of lines) { const n = P.length, t = P.map((p) => p.tyre); for (let k = 0; k < n; k++) if (!t[k] && !P[k].cut && P[k].gap > 5) { let a = false, b = false; for (let q = 1; q <= 5; q++) { a ||= t[(k - q + n) % n]; b ||= t[(k + q) % n]; } if (a && b) P[k].tyre = true; } } // close short gaps
 }
 // Sponsor boards come in runs of one name, mostly around the corners and along the start straight; the rest is bare wall.
-function markBoards(T, lines) {
-  const rnd = rng(7); let last = -1;
+function markBoards(T, lines) { // boardShare: how much of the rest has boards, against the usual. walls: stretches painted in one sponsor's colours, [from, to, side (0 both), number in boards, or -1 for bare wall]
+  const rnd = rng(7), share = PLACE.boardShare ?? 1, L = T.length; let last = -1;
   for (const P of lines) for (let k = 0; k + PANEL <= P.length;) {
     const p = P[k], s = p.i * T.step; let bend = 0; for (let q = -20; q <= 20; q += 4) bend = Math.max(bend, Math.abs(T.rl.k[(p.i + q + T.n) % T.n])); const start = s < 350 || s > T.length - 250, run = PANEL * (4 + Math.floor(rnd() * 6));
-    if (rnd() < (p.gap > 30 ? 0.15 : bend > 0.004 ? 0.72 : start ? 0.8 : 0.3)) { let b; do b = Math.floor(rnd() * BOARDS.length); while (b === last); last = b; for (let q = 0; q < run && k + q < P.length; q++) P[k + q].board = [b, q % PANEL]; }
+    if (rnd() < (p.gap > 30 ? 0.15 : bend > 0.004 ? 0.72 : start ? 0.8 : 0.3) * share) { let b; do b = Math.floor(rnd() * BOARDS.length); while (b === last); last = b; for (let q = 0; q < run && k + q < P.length; q++) P[k + q].board = [b, q % PANEL]; }
     k += run;
   }
+  for (const [from, to, side, k] of PLACE.walls ?? []) for (const P of lines) P.forEach((p, q) => { if ((!side || p.side === side) && ((p.i * T.step - from) % L + L) % L <= ((to - from) % L + L) % L) p.board = k < 0 ? undefined : [k, q % PANEL]; });
 }
 const boardTexture = () => canvasTexture(8192, 164, (g, w, h) => BOARDS.forEach(([bg, fg, text], k) => { const b = w / BOARDS.length; g.fillStyle = bg; g.fillRect(k * b, 0, b, h); g.fillStyle = fg; g.font = `700 ${h * 0.6}px "Titillium Web", system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, k * b + b / 2, h * 0.54); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(k * b, 0, 3, h); g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(k * b, h - 7, b, 7); }));
 // three W-beams on posts, 4 m of rail per repeat
@@ -64,7 +65,7 @@ const wallTexture = () => canvasTexture(1024, 256, (g, w, h) => {
 
 /** Chain-link fence with steel cables across it, drawn from its size in metres: single wires up close, an even grey veil far away that thickens as you look along it. */
 function fenceMaterial() {
-  return patch(new THREE.MeshStandardMaterial({ color: 0x9da2a5, transparent: true, depthWrite: false, side: THREE.DoubleSide, metalness: 0.3, roughness: 0.55 }), 'chainlink', {
+  return patch(new THREE.MeshStandardMaterial({ color: PLACE.fence ?? 0x9da2a5, transparent: true, depthWrite: false, side: THREE.DoubleSide, metalness: 0.3, roughness: 0.55 }), 'chainlink', {
     vertHead: 'varying vec2 vMesh;', vert: { begin_vertex: '@\nvMesh = uv;' },
     fragHead: `varying vec2 vMesh;
       float wire(float x, float w) { float f = max(fwidth(x), 1e-4), h = max(w, 0.5 * f); return mix(smoothstep(h + 0.5 * f, h - 0.5 * f, abs(fract(x) - 0.5)) * w / h, 2.0 * w, smoothstep(0.35, 0.8, f)); }`,
@@ -87,8 +88,8 @@ export function fencing(L) {
 }
 
 export function barriers(C, lines) {
-  const T = C.track, g = new THREE.Group(), steel = PLACE.rails; markTyres(T, lines); markBoards(T, lines);
-  const boards = new THREE.MeshStandardMaterial({ map: boardTexture(), roughness: 0.55, side: THREE.DoubleSide }), block = new THREE.MeshStandardMaterial({ map: wallTexture(), roughness: 0.9, side: THREE.DoubleSide }), bare = new THREE.MeshStandardMaterial({ map: steel ? railTexture() : block.map, roughness: steel ? 0.5 : 0.9, metalness: steel ? 0.45 : 0, side: THREE.DoubleSide }), conc = new THREE.MeshStandardMaterial({ map: block.map, color: new THREE.Color(1.15, 1.12, 1.05), roughness: 0.92, side: THREE.DoubleSide });
+  const T = C.track, g = new THREE.Group(), steel = PLACE.rails; if (PLACE.tyres !== false) markTyres(T, lines); markBoards(T, lines);
+  const boards = new THREE.MeshStandardMaterial({ map: boardTexture(), roughness: 0.55, side: THREE.DoubleSide }), block = new THREE.MeshStandardMaterial({ map: wallTexture(), roughness: 0.9, side: THREE.DoubleSide }), bare = new THREE.MeshStandardMaterial({ map: steel ? railTexture() : block.map, roughness: steel ? 0.5 : 0.9, metalness: steel ? 0.45 : 0, color: PLACE.wall ?? 0xffffff, side: THREE.DoubleSide }), conc = new THREE.MeshStandardMaterial({ map: block.map, color: new THREE.Color(1.15, 1.12, 1.05), roughness: 0.92, side: THREE.DoubleSide });
   patch(boards, 'boards', { frag: { map_fragment: 'diffuseColor *= texture2D(map, gl_FrontFacing ? vMapUv : vec2(1.0 - vMapUv.x, vMapUv.y));' } });
   const { onPitWall, fenced } = fencing(C.lane);
   const fence = fenceMaterial(), cap = [], capI = [], capU = [], posts = [], tyres = [], rnd = rng(5);
@@ -121,7 +122,7 @@ export function barriers(C, lines) {
   const M = new THREE.Matrix4(), steelPost = new THREE.MeshStandardMaterial({ color: 0x8b9093, metalness: 0.55, roughness: 0.5, side: THREE.DoubleSide }), pg = postShape(); // in chunks, so that the posts out of view cost nothing
   for (let a = 0; a < posts.length; a += 120) { const part = posts.slice(a, a + 120), m = new THREE.InstancedMesh(pg, steelPost, part.length); part.forEach(([x, y, z, yaw, lean], k) => m.setMatrixAt(k, M.makeRotationY(yaw).scale(new THREE.Vector3(lean, 1, 1)).setPosition(x, y, z))); m.computeBoundingSphere(); m.castShadow = true; m.receiveShadow = true; g.add(m); }
   // stacks of five tyres, bolted together, every other group painted white; in chunks so that the ones out of view cost nothing
-  const prof = [new THREE.Vector2(0.14, 1.04)]; for (let k = 4; k >= 0; k--) prof.push(new THREE.Vector2(0.27, k * 0.21 + 0.2), new THREE.Vector2(0.335, k * 0.21 + 0.155), new THREE.Vector2(0.335, k * 0.21 + 0.055), new THREE.Vector2(0.27, k * 0.21 + 0.01)); const tg = new THREE.LatheGeometry(prof.reverse(), 10), tf = new THREE.LatheGeometry([new THREE.Vector2(0.325, 0.01), new THREE.Vector2(0.325, 1.04), new THREE.Vector2(0.14, 1.04)], 6), rubber = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), paint = [new THREE.Color(0x17181a), new THREE.Color(PLACE.tyres || 0xd9d9d6)];
+  const prof = [new THREE.Vector2(0.14, 1.04)]; for (let k = 4; k >= 0; k--) prof.push(new THREE.Vector2(0.27, k * 0.21 + 0.2), new THREE.Vector2(0.335, k * 0.21 + 0.155), new THREE.Vector2(0.335, k * 0.21 + 0.055), new THREE.Vector2(0.27, k * 0.21 + 0.01)); const tg = new THREE.LatheGeometry(prof.reverse(), 10), tf = new THREE.LatheGeometry([new THREE.Vector2(0.325, 0.01), new THREE.Vector2(0.325, 1.04), new THREE.Vector2(0.14, 1.04)], 6), rubber = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), two = [PLACE.tyres || 0xd9d9d6].flat(), paint = (two.length > 1 ? two : [0x17181a, ...two]).map((v) => new THREE.Color(v)); // tyres: the colour of every other group, or of both; false: no tyre walls
   for (let a = 0; a < tyres.length; a += 90) { const part = tyres.slice(a, a + 90), m = new THREE.InstancedMesh(tg, rubber, part.length); part.forEach(([x, y, z, c], k) => { m.setMatrixAt(k, M.makeRotationY(rnd() * 6).setPosition(x, y, z)); m.setColorAt(k, paint[c]); }); m.computeBoundingSphere(); m.receiveShadow = true; m.castShadow = true; simplerFar(m, tf, 50); g.add(m); }
   const panels = lightPanels(C, lines); g.add(panels.group);
   return { group: g, mats: [boards, bare, block, conc, fence, steelPost, rubber, ...panels.mats], tyres: tyres.length, panels };

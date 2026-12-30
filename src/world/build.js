@@ -19,6 +19,8 @@ export function along(P, s) {
   return o;
 }
 
+/** A point beside the lap: s metres along, on one side, gap metres behind the barrier. */
+export function beside(T, s, side, gap) { const c = T.posAt(s), nx = -Math.sin(c.hd) * side, ny = Math.cos(c.hd) * side, o = {}; let w = 0; for (; w < 60; w += 0.25) { T.wall(c.x + nx * w, c.y + ny * w, o); if (o.d < 0) break; } return [c.x + nx * (w + gap), c.y + ny * (w + gap)]; }
 /** A straight wall to measure from: s metres along from a towards b, o metres out from it (positive to the right of a to b), h metres above z. */
 export function frame(a, b, z) {
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l;

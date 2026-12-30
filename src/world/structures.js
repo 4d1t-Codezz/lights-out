@@ -1,7 +1,9 @@
 // What is built over the road itself: the bridge where a circuit crosses over itself (track.json `crossings`: [[lower road, upper road]]) and covered tunnels (`tunnels`: [[from, to, open side]]), all in metres from the finish.
+import { lamp } from './lamps.js';
 import * as THREE from 'three';
 import { geometry, patch, flooded, toWall, NOISE } from './util.js';
 import { DECK } from '../sim/track.js';
+import { PLACE } from './places.js';
 import { Parts, glowMat, BOX, O } from './parts.js';
 
 const HIGH = 1.05, THICK = 0.35, ROOM = 4.6; // the bridge's walls: height and thickness, like the barriers; clear height kept over the lower road
@@ -60,7 +62,9 @@ function tunnel(C, [from, to, open], K, lights) {
   block(0, n, (k) => L[k] + 0.7, (k) => R[k] - 0.7, ROOF, ROOF + SLAB);
   for (const [side, D] of [[1, L], [-1, R]]) if (side !== open) block(0, n, (k) => D[k], (k) => D[k] + side * 0.6, -0.5, ROOF + 0.02);
     else for (let s = 1; s < len; s += BAY) { const at = from + s, k = Math.min(n, Math.round((s / len) * n)), y = T.posAt(at).z, d = D[k]; K.closed([0, 0.8].map((e) => [[d, -1], [d, ROOF + 0.02], [d + side * 0.6, ROOF + 0.02], [d + side * 0.6, -1]].map(([a, h]) => spot(T, at + e, a, y + h)))); }
-  for (let s = 3; s < len - 1; s += 6) { const at = from + s, i = st(at), p = T.posAt(at); for (const d of [T.wl[i] * 0.55, -T.wr[i] * 0.55]) { O.position.set(...spot(T, at, d, p.z + ROOF - 0.07)); O.rotation.set(0, p.hd, 0); O.scale.set(2.6, 0.12, 0.32); O.updateMatrix(); lights.add(BOX, O.matrix, '#fff4dc', 1.8); } } // two rows of lamps along the ceiling, burning day and night
+  // a dense row of small lamps down each side, where the wall meets the ceiling, burning day and night: mostly amber, some white. Light is reckoned from one in every four.
+  let k = 0; for (let s = 1; s < len - 0.5; s += 1.6, k++) { const at = from + s, p = T.posAt(at), q = Math.min(n, Math.round((s / len) * n)); for (const [side, D] of [[1, L], [-1, R]]) { const d = D[q] - side * 0.45, white = (k * 5 + (side > 0 ? 2 : 0)) % 7 === 0; O.position.set(...spot(T, at, d, p.z + ROOF - 0.22)); O.rotation.set(side * 0.6, p.hd, 0); O.scale.set(1.15, 0.12, 0.26); O.updateMatrix(); lights.add(BOX, O.matrix, white ? '#fff3df' : PLACE.tunnel?.tube ?? '#ffcf8c', 1.9);
+    if (k % 4 === 1) { const e = spot(T, at, D[q] - side * 1.1, p.z + ROOF - 0.5); (C.lamps ??= []).push(lamp({ x: e[0], y: -e[2], z: e[1], reach: 17, wide: -0.35, color: PLACE.tunnel?.color ?? [1, 0.80, 0.52], power: 0.055 * (PLACE.tunnel?.power ?? 1), under: true, always: true })); } } }
 }
 
 export function structures(C, flood) {
