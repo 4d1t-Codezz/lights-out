@@ -30,6 +30,13 @@ export function gradeVerges(T, t, h) {
   const now = new Map(cells.map((c) => [c.k, c])), at = (k) => now.get(k)?.z ?? h[k] * unit;
   for (let pass = 0; pass < 6; pass++) { const next = cells.map((c) => (c.wall > -5 && c.out > 3 ? 0.4 * c.z + 0.15 * (at(c.k - 1) + at(c.k + 1) + at(c.k - t.w) + at(c.k + t.w)) : c.z)); cells.forEach((c, i) => { c.z = next[i]; }); }
   for (const c of cells) { const f = Math.min(1, Math.max(0, (c.wall + BEYOND) / (BEYOND - 3))); h[c.k] = Math.round((c.was + (c.z - c.was) * f) / unit); }
+  clearTunnels(T, t, h);
+}
+/** The map only knows the hill over a tunnel. Between its walls the ground stays below the road. */
+function clearTunnels(T, t, h) {
+  const unit = heightUnit(t), q = {}, o = {}, seen = new Set(); for (const [from, to] of T.tunnels) for (let s = from; s <= to; s += T.step) { const i = Math.round(s / T.step) % T.n, R = Math.max(T.wl[i], T.wr[i]) + 14;
+    for (let b = Math.max(0, Math.ceil((T.y[i] - R - t.y0) / t.g)); b <= Math.min(t.h - 1, (T.y[i] + R - t.y0) / t.g); b++) for (let a = Math.max(0, Math.ceil((T.x[i] - R - t.x0) / t.g)); a <= Math.min(t.w - 1, (T.x[i] + R - t.x0) / t.g); a++) { const k = b * t.w + a; if (seen.has(k)) continue; const x = t.x0 + a * t.g, y = t.y0 + b * t.g; T.locate(x, y, i, q); if (!T.inTunnel(q.s)) continue; seen.add(k); T.wall(x, y, o); if (o.d < -1.5 * t.g) continue; // a point just behind the wall still lifts the ground in front of it
+      h[k] = Math.min(h[k], Math.floor((T.heightAt(q.i, Math.max(-q.wr, Math.min(q.wl, q.d))) - 0.1) / unit)); } }
 }
 // A pit lane is never as steep as the ground on the map can be (scripts/track/9_pit.mjs), so where the two differ the ground is brought to the lane, fading out over 8 m beside it.
 export function levelLane(C, t) {

@@ -23,3 +23,8 @@ for (const id of ids) test(`${id}: no bank of earth lies over the pit lane`, asy
   let over = 0, most = 0; for (let i = 0; i < L.n; i++) { if (L.dig[i] > 0) continue; let up = 0; for (let d = -L.wr[i]; d <= L.wl[i]; d += 0.5) up = Math.max(up, groundZ(L.x[i] - L.ty[i] * d, L.y[i] + L.tx[i] * d) - L.z[i]); most = Math.max(most, up); if (up > 0.05) over++; }
   assert.ok(over <= 45 && most < 0.4, `ground over ${over} m of the lane, up to ${most.toFixed(2)} m`); // at Interlagos the lane dives away so close beside the track that the ground carrying the track still covers the lane's outer edge for 44 m; without the cut it was 300 m and 0.9 m
 });
+for (const id of ids) test(`${id}: no hill comes through the floor of a tunnel`, async (t_) => {
+  const T = loadTrack(id); if (!T.tunnels.length) return t_.skip('no tunnel'); const { gradeVerges } = await import('../src/world/land.js'), b = fs.readFileSync(`public/tracks/${id}/terrain.bin`), h = new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); gradeVerges(T, T.meta.terrain, h);
+  const groundZ = nearLand(T.meta, h, null), o = {}; let most = -9, where = 0; for (const [from, to] of T.tunnels) for (let s = from + 6; s <= to - 6; s += 2) for (const side of [1, -1]) { const half = (side > 0 ? T.wl : T.wr)[Math.round(s / T.step) % T.n]; for (let out = 0; out < 12; out += 0.5) { const p = T.posAt(s, side * (half + out)); T.wall(p.x, p.y, o); if (o.d < 0) break; const up = groundZ(p.x, p.y) - p.z; if (up > most) { most = up; where = s; } } }
+  assert.ok(most < 0.35, `${most.toFixed(2)} m above the road at ${where.toFixed(0)} m`);
+});

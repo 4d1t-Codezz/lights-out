@@ -399,13 +399,6 @@ function tunnel(C, site, flood) {
 /** The short roof before Portier is open to daylight at both ends and has only a few weak lamps, unlike the long tunnel. */
 function underpass(C) { const [from, to] = C.track.tunnels[0], mid = C.track.posAt((from + to) / 2); for (const l of C.lamps) if (l.always && Math.hypot(l.x - mid.x, l.y - mid.y) < (to - from) / 2 + 6) l.power *= 0.3; }
 
-/** Where the hill comes through the tunnel (see `buried`) it would lie on the edge of the road as well. The ground is drawn last, after everything that is solid, so a sheet without colour, drawn just before it, hides that hill and nothing else: along the road's edge, and across at both ends. Only from the road's side: a car close to the wall is behind it. */
-function hideHill(C, site) {
-  const T = C.track, pos = [], idx = [], [from, to] = BURIED, edge = (s) => T.wr[Math.round(s / T.step) % T.n] - 0.7, put = (s, d) => { const p = T.posAt(s, -d); for (const h of [0.02, 5.5]) pos.push(p.x, p.z + h, -p.y); };
-  put(from, 12); for (let s = from; s <= to; s += 2) put(s, edge(s)); put(to, 12); for (let k = 2; k < pos.length / 3; k += 2) idx.push(k - 2, k - 1, k, k, k - 1, k + 1);
-  const m = new THREE.Mesh(geometry(pos, idx), new THREE.MeshBasicMaterial({ colorWrite: false })); m.name = 'hidden hill'; m.renderOrder = 0.5; site.group.add(m);
-}
-
 /** The hill beside the way out of the tunnel is held by a high wall of rough stone, up to the first house. */
 function retaining(C, site) {
   const T = C.track, K = site.kitAt(150, 120), V = (s, d, h) => { const p = T.posAt(s, d); return new THREE.Vector3(p.x, p.z + h, -p.y); }, out = (s) => { const i = Math.round(s / T.step) % T.n; return -toWall(T, i, -1) - 1.1; }, top = (s) => 6.9 - 0.022 * (s - 1884) + 0.15 * Math.sin(s * 0.7);
@@ -445,7 +438,7 @@ export function build(C, flood, time) {
   const site = new Site(C, flood, PRINTS), drawn = new Map();
   for (const b of C.scenery.buildings) if (b.k === 'pit') drawn.set(b, 'all');
   pits(C, site); const port = harbour(C, site, time), streets = town(C, site, drawn);
-  casino(C, site); devote(C, site); yachtClub(C, site); pool(C, site); palace(C, site); hairpin(C, site); paved(C, site, DEVOTE, '#b9b2a4'); tunnel(C, site, flood); hideHill(C, site); underpass(C); retaining(C, site); street(C, site, flood); C.scenery.trees.push(...boulevard(C.track)); palms(C, site, [...C.scenery.buildings.map((b) => pairs(b.p)), ...EXTRA.map((e) => pairs(e.p)), pairs(CLUB)].filter((P) => Math.hypot(...P[0]) < 900));
+  casino(C, site); devote(C, site); yachtClub(C, site); pool(C, site); palace(C, site); hairpin(C, site); paved(C, site, DEVOTE, '#b9b2a4'); tunnel(C, site, flood); underpass(C); retaining(C, site); street(C, site, flood); C.scenery.trees.push(...boulevard(C.track)); palms(C, site, [...C.scenery.buildings.map((b) => pairs(b.p)), ...EXTRA.map((e) => pairs(e.p)), pairs(CLUB)].filter((P) => Math.hypot(...P[0]) < 900));
   for (const st of STANDS) { const front = standFront(st, C.track); bleachers(C, site.kitAt(front[0], front[1]), { front, depth: st.depth }, st.style, site.blocks, site.cloths, site.flags); }
   for (const f of site.flags) if (f.kind === undefined || f.kind < 4) f.kind = 4 + Math.floor(r() * 8); // the first four flags on the shared sheet are another country's
   return { group: site.group, chunks: site.finish(time), draws: (b) => drawn.get(b), update(night) { site.update(night); port.update(night); streets.update(night); } };
