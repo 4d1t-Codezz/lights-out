@@ -6,7 +6,7 @@ import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { along } from '../src/world/build.js';
 import { seatLine } from '../src/world/seating.js';
 import { inside } from '../src/world/stands.js';
-import { BANKS, BAYS, HALL, LAKE, LILIES, MAIN, PAVILIONS, PONDS, RIVER, SHELLS, TAKEN, TENTS, TERRACES, WALKS, WINGS, lilyDepth, lilyFront, lilyLine, mainLine, reach, shrubs, tentFrame, terrace } from '../src/world/shanghai.js';
+import { BANKS, BAYS, HALL, LAKE, LILIES, MAIN, MASTS, PAVILIONS, PONDS, RIVER, SHELLS, TAKEN, TENTS, TERRACES, WALKS, WINGS, lilyDepth, lilyFront, lilyLine, mainLine, reach, shrubs, tentFrame, terrace } from '../src/world/shanghai.js';
 
 const read = (f) => fs.readFileSync(new URL(`../public/tracks/shanghai/${f}`, import.meta.url)), T = loadTrack('shanghai'), L = loadPit('shanghai', T), scenery = JSON.parse(read('scenery.json')), flatland = { groundZ: () => 0 };
 const ring = (b) => { const P = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i], b.p[i + 1]]); return P; }, wall = (x, y) => { const o = {}; T.wall(x, y, o); return o.d; };
@@ -67,4 +67,10 @@ test('trees stand on land, off the road, out of the stands and the buildings', (
 });
 test('shrubs of the paddock garden grow on land, clear of pavilions, walkways and the road', () => {
   const list = shrubs({ scenery }); assert.ok(list.length > 200, `${list.length} shrubs`); for (const [x, y, R] of list) { assert.ok(wall(x, y) < -3, say(x, y)); assert.ok(pit(x, y) > 12, say(x, y)); for (const P of LAKE) assert.ok(!inside(P, x, y), `in the water at ${say(x, y)}`); for (const k of PAVILIONS) assert.ok(!inside(ring(scenery.buildings[k]), x, y), `in pavilion ${k}`); for (const w of WALKS) for (const [a, b] of w) assert.ok(Math.hypot(a - x, b - y) > R + 0.9, `on a walkway at ${say(x, y)}`); }
+});
+test('the light masts stand behind the barriers, off the pit lane, out of the stands and the buildings, and only on the left of the long straight', () => {
+  for (const [x, y] of MASTS) {
+    const at = say(x, y), i = T.nearest(x, y), s = i * T.step; assert.ok(wall(x, y) < -1, `mast on the road at ${at}`); assert.ok(pit(x, y) > 12, `mast in the pit lane at ${at}`); for (const b of solid) assert.ok(!inside(b.P, x, y), `mast in building ${b.k}`); for (const [name, q] of ground) for (const [u, v] of q) assert.ok(Math.hypot(u - x, v - y) > 1.5, `mast at ${at} in ${name}`);
+    if (s > 3700 && s < 4200) assert.ok((y - T.y[i]) * T.tx[i] - (x - T.x[i]) * T.ty[i] > 0, `mast on the right at ${at}`);
+  }
 });
