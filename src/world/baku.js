@@ -5,13 +5,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { NOISE, flooded, geometry, loadTexture, patch, pitBuilding, rng, simplerFar, sunThrough } from './util.js';
-import { frame } from './build.js';
+import { beside, frame } from './build.js';
+import { outlines } from './barriers.js';
 import { Fronts, Names, glowing } from './neon.js';
 import { PIPE, Site, banner, bleachers, facing, hash, inside, lamps, rail } from './stands.js';
 import { standFront } from './vegas.js';
 
 const r = rng(1191), LEFT = 1, RIGHT = -1, V = (x, y, z) => new THREE.Vector3(x, z, -y), lerp = (a, b, t) => a + (b - a) * t;
-const PRINTS = [['#0a2a4a', '#f1efe8', 'AZERBAIJAN GRAND PRIX'], ['#e9e7e0', '#0a2a4a', 'BAKU CITY CIRCUIT'], ['#00809a', '#f3f1ea', 'BAKU'], ['#17181b', '#e9e9e6', 'FORMULA 1'], ['#b3121c', '#f3f1ea', 'LAND OF FIRE'], ['#d9c49a', '#2a2620', 'ICHERISHEHER'], ['#1c5a45', '#eef0ea', 'AZERBAIJAN'], ['#dedcd4', '#a8141c', 'FORMULA 1']];
+const PRINTS = [['#0a2a4a', '#f1efe8', 'AZERBAIJAN GRAND PRIX'], ['#e9e7e0', '#0a2a4a', 'BAKU CITY CIRCUIT'], ['#00809a', '#f3f1ea', 'BAKU'], ['#e0b51c', '#b4301c', 'PIRELLI'], ['#b3121c', '#f3f1ea', 'LAND OF FIRE'], ['#d9c49a', '#2a2620', 'ICHERISHEHER'], ['#0a4d39', '#d6bd6c', 'ROLEX'], ['#dedcd4', '#a8141c', 'FORMULA 1']];
 
 // ---------- the stands
 const open = (name, tint, blocks, more) => ({ name, base: 1.5, rise: 0.4, seat: 'bucket', tint, blocks, skirt: [0, 1], front: 'cloth', flags: 3, ...more });
@@ -56,9 +57,60 @@ function pits(C, site, names) {
   names.add('BAKU CITY CIRCUIT', frame([...F.ground(l, 0)], [...F.ground(0, 0)], z), l * 0.5, 3.62, TOP - 0.75, 1.5);
 }
 
+// ---------- the street
+/** Stretches between the corners where the city's own lane lines are left on the road for the race: [from, to, how many lanes]. */
+const LANES = [[118, 262, 4], [440, 640, 3], [716, 1470, 3], [1602, 1735, 2], [1850, 2040, 3], [2236, 2520, 2], [2620, 2694, 2], [2965, 3330, 3], [3380, 3690, 2], [3880, 4085, 3], [4195, 4690, 3], [4775, 5080, 2], [5110, 5980, 3]];
+/** Pedestrian crossings, metres along the lap; those of the wide avenues are on the satellite picture's side streets, the rest is judged from the pictures. */
+export const CROSSINGS = [862, 1012, 1306, 1952, 2476, 3022, 3546, 3902, 4306, 4752, 5122, 5452, 5702];
+/** Everything the city painted on its streets and nobody takes off for one weekend: [from, to, left edge, right edge, how pale (what part of the light it throws back), how worn]. Pictures from the cars show dashes, crossings hardly paler than the road, a pale joint down the middle of the start straight and the covers of drains. */
+export function streetPaint(T) {
+  const rand = rng(613), out = [], edge = (s, side) => (side > 0 ? T.wl : T.wr)[Math.round(s / T.step) % T.n], near = (s) => CROSSINGS.some((c) => Math.abs(c - s) < 9);
+  for (const [from, to, n] of LANES) for (let k = 1; k < n; k++) for (let s = from + 5 * rand(); s + 3 < to; s += 9.5) { if (near(s + 1.5) || rand() < 0.1) continue; const d = edge(s, 1) - ((edge(s, 1) + edge(s, -1)) * k) / n; out.push([s, s + 2.6 + 0.6 * rand(), d + 0.06, d - 0.06, 0.24 + 0.26 * rand(), 0.2 + 0.25 * rand()]); }
+  for (const c of CROSSINGS) for (let d = edge(c, 1) - 0.7; d - 0.55 > 0.6 - edge(c, -1); d -= 1.12) out.push([c - 2, c + 2, d, d - 0.55, 0.15 + 0.05 * rand(), 0.3 + 0.2 * rand()]);
+  for (let s = 6; s < 262; s += 2) out.push([s, s + 2, 0.31, 0.2, 0.17, 0.12]); for (const [from, to] of [[724, 1290], [5130, 5690]]) for (let s = from; s < to; s += 2) if (!near(s)) out.push([s, s + 2, 1.08 - edge(s, -1), 0.96 - edge(s, -1), 0.2, 0.42]); // the seam of the start straight, and an older edge line half worn away
+  return out;
+}
+/** Drain covers: [metres along the lap, offset]. */
+export const covers = (T) => { const rand = rng(97); return Array.from({ length: 44 }, (_, k) => { const s = 700 + k * 118 + 60 * rand(), i = Math.round(s / T.step) % T.n; return [s, (rand() < 0.5 ? 1 : -1) * (0.3 + 0.5 * rand()) * Math.min(T.wl[i], T.wr[i])]; }); };
+function street(C, flood) {
+  const T = C.track, pos = [], col = [], worn = [], idx = [], put = (s, d) => { const p = T.posAt(s, d); pos.push(p.x, p.z + 0.006, -p.y); };
+  for (const [a, b, d0, d1, pale, wear] of streetPaint(T)) { const n = Math.ceil((b - a) / 2.01); for (let k = 0; k <= n; k++) { const s = a + ((b - a) * k) / n, o = pos.length / 3; put(s, d0); put(s, d1); for (const _ of [0, 1]) { col.push(pale, pale * 0.985, pale * 0.94); worn.push(wear); } if (k) idx.push(o - 2, o - 1, o, o, o - 1, o + 1); } }
+  for (const [s, d] of covers(T)) { const o = pos.length / 3; put(s, d); for (let k = 0; k < 14; k++) put(s + 0.36 * Math.cos((k / 14) * 6.2832), d + 0.36 * Math.sin((k / 14) * 6.2832)); for (let k = 0; k < 15; k++) { const v = k ? 0.045 : 0.075; col.push(v, v * 0.96, v * 0.92); worn.push(0); } for (let k = 0; k < 14; k++) idx.push(o, o + 1 + k, o + 1 + ((k + 1) % 14)); }
+  const mat = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }), 'cityPaint', { vertHead: 'attribute float aWorn; varying float vWorn; varying vec2 vP;', vert: { begin_vertex: '@\nvWorn = aWorn; vP = position.xz;' }, fragHead: `varying float vWorn; varying vec2 vP; ${NOISE}`,
+    frag: { color_fragment: '@\n{ float far_ = smoothstep(0.03, 0.14, max(fwidth(vP.x), fwidth(vP.y))), chip = 0.6 * nNoise(vP * 7.0) + 0.4 * nNoise(vP * 29.0); if (far_ < 1.0 && chip < 0.85 * vWorn * (1.0 - far_)) discard; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09), min(1.0, 1.35 * vWorn) * far_) * (0.86 + 0.28 * nNoise(vP * 2.3)); }' } }); // chipped away in flakes up close, simply greyer from afar
+  const m = new THREE.Mesh(geometry(pos, idx, { color: [col, 3], aWorn: [worn, 1] }), flooded(mat, flood, 0.35)); m.receiveShadow = true; m.renderOrder = 1; m.name = 'city paint'; return m;
+}
+
+/** Trees along the avenues, which the map leaves out: [from, to, side, metres between two]. Pictures from the cars show them between the fence and the houses on nearly every street of the first half of the lap. */
+const AVENUES = [[712, 1480, -1, 10], [720, 1470, 1, 13], [1610, 1730, -1, 12], [1810, 2040, -1, 10], [2235, 2440, -1, 11], [3050, 3330, -1, 12], [3190, 3500, 1, 12], [3450, 3720, -1, 11], [5290, 5700, 1, 14], [5740, 5890, 1, 15]];
+/** Where they stand: behind the wall, clear of every building, the pit lane and the trees already there. */
+export function avenueTrees({ track: T, lane, scenery: S }) {
+  const rand = rng(271), o = {}, out = [], rings = S.buildings.filter((b) => b.k !== 'roof').map((b) => ringOf(b.p)), old = S.trees, taken = (x, y) => { for (let k = 0; k < old.length; k += 2) if (Math.abs(old[k] - x) < 6 && Math.abs(old[k + 1] - y) < 6) return true; return rings.some((P) => Math.abs(P[0][0] - x) < 150 && Math.abs(P[0][1] - y) < 150 && [[0, 0], [1.7, 0], [-1.7, 0], [0, 1.7], [0, -1.7]].some(([a, b]) => inside(P, x + a, y + b))); };
+  for (const [from, to, side, gap] of AVENUES) for (let s = from + gap * rand(); s < to; s += gap * (0.75 + 0.5 * rand())) { if (rand() < 0.08) continue; const [x, y] = beside(T, s, side, 3 + 0.9 * rand()); T.wall(x, y, o); if (o.d > -2.6 || taken(x, y) || lane?.x.some((q, i) => Math.hypot(q - x, lane.y[i] - y) < 8)) continue; out.push(x, y); }
+  return out;
+}
+
+/** Signs over the road: [metres along the lap, row of PRINTS]. A flat steel frame with a cloth print on both sides, its legs behind the walls. */
+export const OVERHEAD = [[486, 6], [1008, 3], [2440, 6], [3066, 3]];
+function overhead(C, site) {
+  const T = C.track; for (const [s, row] of OVERHEAD) {
+    const a = beside(T, s, 1, 0.95), b = beside(T, s, -1, 0.95), z = T.posAt(s).z, F = frame(a, b, z), K = site.kitAt(...a), l = F.l; for (const e of [0, l]) for (const o of [-0.35, 0.35]) K.pipe('paint', F.at(e, o, -1.2), F.at(e, o, 7.9), 0.09, 6, '#3c4043');
+    K.box('paint', F, [0, l], [-0.42, 0.42], [6.35, 7.95], '#26292c'); for (const o of [-1, 1]) banner(site.cloths, (u, e, h) => F.at(u, o * (0.47 + 0.25 * e), h), 0.4, l - 0.4, 6.42, 7.92, row, o > 0); }
+}
+/** By the Old City the low wall in front of the castle is wrapped in a print of its own stones, a shade redder: metres along the lap, on the left. */
+const WRAPPED = [2745, 2882], FOOT = [0.62, 0.15];
+/** The faces of the barriers up close: that print, and the two slots for a forklift at the foot of every four-metre block, black on every picture. */
+function wallFaces(C, site, flood) {
+  const pos = [], nor = [], idx = [], bit = new THREE.Vector3(); for (const P of outlines(C)) P.forEach((q, k) => {
+    const p = P[k + 1]; if (!p || q.cut || p.cut) return; const s = q.i * C.track.step, out = 0.035, at = (e, f, h) => bit.set(e.x + (f.x - e.x) * h[0] - e.nx * h[1], e.z + (f.z - e.z) * h[0] + h[2], -(e.y + (f.y - e.y) * h[0] - e.ny * h[1])).clone();
+    if (q.side > 0 && s > WRAPPED[0] && s < WRAPPED[1]) { const V4 = [at(q, p, [0, out, -0.1]), at(q, p, [1, out, -0.1]), at(q, p, [1, out, 1.055]), at(q, p, [0, out, 1.055])]; site.kitAt(q.x, q.y).face('castle', V4, '#a28669'); return; }
+    if (hash(k, q.side) < 0.06) return; const w = FOOT[0] / 2 / 2, m = 0.5 + 0.06 * (hash(k, 3) - 0.5), o = pos.length / 3; for (const [f, h] of [[m - w, -0.1], [m + w, -0.1], [m + w * 0.86, FOOT[1]], [m - w * 0.86, FOOT[1]]]) { const v = at(q, p, [f, 0.012, h]); pos.push(v.x, v.y, v.z); nor.push(-q.nx, 0, q.ny); } idx.push(o, o + 1, o + 2, o, o + 2, o + 3); });
+  const slots = geometry(pos, idx); slots.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); const m = new THREE.Mesh(slots, flooded(new THREE.MeshStandardMaterial({ color: 0x0d0d0e, roughness: 1, side: THREE.DoubleSide }), flood, 0.3)); m.name = 'wall slots'; return m;
+}
+
 // ---------- the town
 const CARVED = 0, FLATS = 1, BANDS = 2, OLD = 3, CURTAIN = 4, GROUND = 5;
-const HONEY = ['#cdb68a', '#c6ab7c', '#d6c398', '#bfa77c', '#d3bd92', '#c9b28c', '#dccba6'], TILED = ['#d0bd97', '#c8b48d', '#d8c9a8', '#cbbca0', '#d9cdb4'], DUST = ['#bba47c', '#c4ae88', '#b29a74', '#c9b591', '#bfa988', '#a8926e'], WOODS = ['#4b3524', '#5b4632', '#33463f', '#3d3a34', '#6a5138'];
+const HONEY = ['#cdb68a', '#d9cdb2', '#c2ad86', '#dfd8c6', '#c9bba0', '#b9a88a', '#d6c398', '#cfc6b4', '#bfa77c', '#e2dccb', '#c4b698'], TILED = ['#d0bd97', '#c8b48d', '#d8c9a8', '#cbbca0', '#d9cdb4'], DUST = ['#bba47c', '#c4ae88', '#b29a74', '#c9b591', '#bfa988', '#a8926e'], WOODS = ['#4b3524', '#5b4632', '#33463f', '#3d3a34', '#6a5138'];
 
 /** The choices a front makes from its seed, the same here and in the shader: kind of window (0 plain, 1 round, 2 a pair of round lights, 3 wide under a gable), bays between two pillars, and how an office front is divided (0 ribbons, 1 piers, 2 panels). */
 const part = (seed, k, n) => Math.floor((((seed % 97) * k) % 1) * n), windows = (seed) => part(seed, 0.37, 4), rhythm = (seed) => 1 + part(seed, 0.61, 3), division = (seed) => part(seed, 0.43, 3);
@@ -135,7 +187,7 @@ function town(C, site, drawn) {
   for (const e of list) {
     const { b, k, P, x, y, d, q, old } = e; if (drawn.has(b) || b.k === 'roof' || b.k === 'carport' || b.k === 'stadium') continue; const known = b.own || KNOWN[k] || {}, seed = known.seed ?? Math.abs(Math.round(P[0][0] * 7 + P[0][1] * 3)) + 1, area = areaOf(P), park = d < 420 && bySea(x, y, q);
     if (known.h) b.h = known.h; else if (!b.b && !park && !old && d < 420 && area > 170 && b.h < 20) b.h = b.h < 11 ? 12.4 + (seed % 3) * 2.1 : b.h + 3.4; // three or four storeys of 4.4 m, where the map counts them at 3.4
-    const mode = known.mode ?? (old ? OLD : park ? BANDS : b.h > 26 ? (seed % 4 ? FLATS : BANDS) : b.h > 19 ? FLATS : CARVED), wall = known.wall ?? (mode === OLD ? DUST : mode === CARVED ? HONEY : TILED)[seed % 5], look = { wall, glow: WOODS[seed % 5], bay: known.bay ?? (mode === OLD ? 2.7 + (seed % 4) * 0.2 : mode === BANDS ? 1.8 : 3.2 + (seed % 4) * 0.16), glass: mode, lit: 0.16 + 0.04 * (seed % 5), crown: known.wash ?? (mode === OLD ? 0.35 : mode === BANDS ? 0.1 : 0.55 + 0.15 * (seed % 3)), strip: mode === CARVED ? 4.4 : mode === OLD ? 3 : 3.4, shops: seed % 4 ? 1 : 0 };
+    const mode = known.mode ?? (old ? OLD : park ? BANDS : b.h > 26 ? (seed % 4 ? FLATS : BANDS) : b.h > 19 ? FLATS : CARVED), wall = known.wall ?? ((q) => q[seed % q.length])(mode === OLD ? DUST : mode === CARVED ? HONEY : TILED), look = { wall, glow: WOODS[seed % 5], bay: known.bay ?? (mode === OLD ? 2.7 + (seed % 4) * 0.2 : mode === BANDS ? 1.8 : 3.2 + (seed % 4) * 0.16), glass: mode, lit: 0.16 + 0.04 * (seed % 5), crown: known.wash ?? (mode === OLD ? 0.35 : mode === BANDS ? 0.1 : 0.55 + 0.15 * (seed % 3)), strip: mode === CARVED ? 4.4 : mode === OLD ? 3 : 3.4, shops: seed % 4 ? 1 : 0 };
     const z = C.groundZ(b.p[0], b.p[1]), low = b.b ? z + b.b : Math.min(...P.map((p) => C.groundZ(...p))) - 1, H = Math.max(b.h, (b.b || 0) + 2.5); (d < 420 ? near : far).add(P, z, low, z + H, look, seed); drawn.set(b, 'walls'); if (d > 160 || (park && k !== 0) || b.b || k === 68) continue;
     P.forEach((a, i) => { const c = P[(i + 1) % P.length], l = Math.hypot(c[0] - a[0], c[1] - a[1]); if (l < 5 || H < 5) return; const m = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2], out = [(c[1] - a[1]) / l, -(c[0] - a[0]) / l], t = toRoad(...m); if (t.d > 62 || (t.q[0] - m[0]) * out[0] + (t.q[1] - m[1]) * out[1] < 0.25 * t.d) return; const p = [m[0] + out[0] * 1.6, m[1] + out[1] * 1.6]; T.wall(...p, o); if (o.d > -0.4 || close.some((q) => q !== e && Math.abs(q.x - p[0]) < 90 && Math.abs(q.y - p[1]) < 90 && inside(q.P, ...p))) return; relief(site.kitAt(...m), frame(a, c, z), l, H, mode, look, seed); });
   }
@@ -199,7 +251,7 @@ function government(C, site) {
 export function cityWall(C, site) {
   const o = {}, HIGH = 8.8; for (const line of WALL) for (let i = 0; i + 1 < line.length; i++) {
     const [a, b] = [line[i], line[i + 1]], l0 = Math.hypot(b[0] - a[0], b[1] - a[1]), parts = Math.max(1, Math.round(l0 / 11)); for (let q = 0; q < parts; q++) {
-      const p = [lerp(a[0], b[0], q / parts), lerp(a[1], b[1], q / parts)], e = [lerp(a[0], b[0], (q + 1) / parts), lerp(a[1], b[1], (q + 1) / parts)], z = Math.min(C.groundZ(...p), C.groundZ(...e)), F = frame(p, e, z), l = F.l, K = site.kitAt(...p), tone = new THREE.Color('#c9b896').multiplyScalar(0.9 + 0.16 * hash(p[0], p[1])); // the line runs clockwise round the city, so out from the wall is towards the road
+      const p = [lerp(a[0], b[0], q / parts), lerp(a[1], b[1], q / parts)], e = [lerp(a[0], b[0], (q + 1) / parts), lerp(a[1], b[1], (q + 1) / parts)], z = Math.min(C.groundZ(...p), C.groundZ(...e)), F = frame(p, e, z), l = F.l, K = site.kitAt(...p), tone = new THREE.Color('#c8b28a').multiplyScalar(0.9 + 0.16 * hash(p[0], p[1])); // the line runs clockwise round the city, so out from the wall is towards the road
       const P = (s, u, h) => F.at(s, u, h); K.face('castle', [P(0, 0, -2), P(l, 0, -2), P(l, -0.35, HIGH), P(0, -0.35, HIGH)], tone); K.face('castle', [P(l, -2.6, -2), P(0, -2.6, -2), P(0, -2.4, HIGH - 0.4), P(l, -2.4, HIGH - 0.4)], tone); K.face('castle', [P(0, -0.35, HIGH), P(l, -0.35, HIGH), P(l, -2.4, HIGH - 0.4), P(0, -2.4, HIGH - 0.4)], '#9c8b6b'); if (!q || q === parts - 1) K.face('castle', [P(q ? l : 0, 0, -2), P(q ? l : 0, -2.6, -2), P(q ? l : 0, -2.4, HIGH - 0.4), P(q ? l : 0, -0.35, HIGH)], tone);
       K.box('castle', F, [0, l], [-0.95, -0.4], [HIGH - 0.1, HIGH + 0.75], tone, 'b'); const n = Math.max(1, Math.round(l / 1.55)); for (let k = 0; k < n; k++) { const s = (k * l) / n + 0.22, w = l / n - 0.5; K.box('castle', F, [s, s + w], [-0.95, -0.4], [HIGH + 0.75, HIGH + 1.45], tone, 'b'); K.box('castle', F, [s + w * 0.2, s + w * 0.8], [-0.9, -0.45], [HIGH + 1.45, HIGH + 1.8], tone, 'b'); }
       if (q % 3 === 1 || (parts < 3 && q === 0)) { const mid = F.ground(l / 2, 0); C.track.wall(...F.ground(l / 2, 2.8), o); if (o.d < -1.2) { const g = C.groundZ(...mid) - 1.5, R = 3, top = HIGH + 1.6, N = 9; for (let k = 0; k < N; k++) { const A = (k / N) * Math.PI, D = ((k + 1) / N) * Math.PI, at = (t, R_, h) => F.at(l / 2 + Math.cos(t) * R_, Math.sin(t) * R_ - 0.4, h); K.face('castle', [at(D, R + 0.3, g - z), at(A, R + 0.3, g - z), at(A, R, top), at(D, R, top)], tone); K.face('castle', [at(A, R, top), at(D, R, top), at(D, 0, top), at(A, 0, top)], '#9c8b6b'); const m = lerp(A, D, 0.5), u = 0.14; K.face('castle', [at(m + u, R, top), at(m - u, R, top), at(m - u, R, top + 1.5), at(m + u, R, top + 1.5)], tone); K.face('castle', [at(m + u, R - 0.5, top), at(m - u, R - 0.5, top), at(m - u, R - 0.5, top + 1.5), at(m + u, R - 0.5, top + 1.5)], tone); K.face('castle', [at(m + u, R - 0.5, top + 1.5), at(m - u, R - 0.5, top + 1.5), at(m - u, R, top + 1.5), at(m + u, R, top + 1.5)], tone); } } }
@@ -262,15 +314,16 @@ function greenery(C, flood, list) {
       for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.set(bx, by, bz).addScaledVector(n, R * 0.72).addScaledVector(u, x * s).addScaledVector(v, y * s); pos.push(p.x, p.y, p.z); const q = p.clone().sub(new THREE.Vector3(0, 4.2, 0)).normalize().multiplyScalar(0.7).addScaledVector(n, 0.5).normalize(), c = 0.42 + 0.58 * Math.min(1, Math.max(0, (p.y - 3) / 5)); nor.push(q.x, q.y, q.z); uv.push((x + 1) / 2, (y + 1) / 2); col.push(c, c, c); } idx.push(o, o + 1, o + 2, o, o + 2, o + 3); } }
     const q = geometry(pos, idx, { uv: [uv, 2], color: [col, 3] }); q.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return q; }, crowns = BALLS.map((b) => [crown(b, 1, 1), crown(b, 0.4, 1.45)]);
   const cells = new Map(); for (let k = 0; k < list.length; k += 2) { const x = list[k], y = list[k + 1], size = Math.hypot(x, y) > 1500 ? 1200 : 400, key = `${size},${Math.floor(x / size)},${Math.floor(y / size)}`, pine = hash(Math.floor(x / 26), Math.floor(y / 26)) < 0.45 ? 1 : 0, s = between(0.72, 1.18); if (!cells.has(key)) cells.set(key, [[], []]); cells.get(key)[pine].push(new THREE.Matrix4().compose(V(x, y, C.groundZ(x, y) - 0.1), new THREE.Quaternion().setFromEuler(new THREE.Euler(between(-0.06, 0.06), rand() * 6.28, between(-0.06, 0.06))), new THREE.Vector3(s * between(0.88, 1.15), s * between(0.85, 1.15), s * between(0.88, 1.15)))); }
-  for (const kinds of cells.values()) for (const [geo, mat, L, kind] of [[trunk, wood, kinds.flat(), 0], [crowns[0][0], green, kinds[0], 0], [crowns[1][0], green, kinds[1], 1]]) { if (!L.length) continue; const m = new THREE.InstancedMesh(geo, mat, L.length); L.forEach((q, k) => { m.setMatrixAt(k, q); const v = 0.72 + ((k * 37) % 23) / 55; if (mat === green) m.setColorAt(k, kind ? tint.setRGB(v * 0.72, v * 0.86, v * 0.8) : tint.setRGB(v * (0.94 + ((k * 13) % 7) * 0.04), v, v * 0.82)); }); m.computeBoundingSphere(); m.castShadow = true; simplerFar(m, mat === green ? crowns[kind][1] : limbs[0], 70); g.add(m); } return g;
+  // at the end of September the first trees have turned yellow, and the rest are a dusty olive
+  for (const kinds of cells.values()) for (const [geo, mat, L, kind] of [[trunk, wood, kinds.flat(), 0], [crowns[0][0], green, kinds[0], 0], [crowns[1][0], green, kinds[1], 1]]) { if (!L.length) continue; const m = new THREE.InstancedMesh(geo, mat, L.length); L.forEach((q, k) => { m.setMatrixAt(k, q); const v = 0.72 + ((k * 37) % 23) / 55; if (mat === green) m.setColorAt(k, kind ? tint.setRGB(v * 0.72, v * 0.86, v * 0.8) : (k * 29) % 12 === 5 ? tint.setRGB(v * 1.5, v * 1.16, v * 0.5) : tint.setRGB(v * (1.02 + ((k * 13) % 7) * 0.05), v * 0.97, v * 0.68)); }); m.computeBoundingSphere(); m.castShadow = true; simplerFar(m, mat === green ? crowns[kind][1] : limbs[0], 70); g.add(m); } return g;
 }
 
 export function build(C, flood, time) {
   const site = new Site(C, flood, PRINTS), { group: g, M } = site, T = C.track, S = C.scenery, names = new Names([['BAKU CITY CIRCUIT', '#ffffff']]), drawn = new Map(), tex = (f, srgb) => loadTexture(`${import.meta.env.BASE_URL}tex/${f}.webp`, { srgb });
   Object.assign(M, { pale: glowing({ roughness: 0.9 }), hull: glowing({ roughness: 0.3 }), castle: glowing({ color: new THREE.Color(1.79, 2.18, 2.98), map: tex('limestone', true), normalMap: tex('limestone_n'), roughness: 0.95 }) }); for (const k of ['pale', 'hull', 'castle']) flooded(M[k], flood, 0.3);
   M.stone.color.setRGB(1.79, 2.18, 2.98); // the photographed stone is dark; the town's is pale and warm
-  const rails = STANDS.map((st) => ({ st, f: railOf(st, T, S) })), front = town(C, site, drawn); const green = clearTrees(C, S.buildings.filter((b) => b.own || b.filled).map((b) => ringOf(b.p)));
-  S.trees = []; g.add(greenery(C, flood, green)); pits(C, site, names); government(C, site); cityWall(C, site); maiden(C, site); domes(C, site); seaside(C, site); const fire = flames(C, site, flood, time);
+  const rails = STANDS.map((st) => ({ st, f: railOf(st, T, S) })), front = town(C, site, drawn); S.trees = [...S.trees, ...avenueTrees(C)]; const green = clearTrees(C, S.buildings.filter((b) => b.own || b.filled).map((b) => ringOf(b.p)));
+  S.trees = []; g.add(greenery(C, flood, green)); pits(C, site, names); g.add(street(C, flood)); overhead(C, site); g.add(wallFaces(C, site, flood)); government(C, site); cityWall(C, site); maiden(C, site); domes(C, site); seaside(C, site); const fire = flames(C, site, flood, time);
   for (const { st, f } of rails) bleachers(C, site.kitAt(f[0], f[1]), { front: f, depth: st.depth }, st.style, site.blocks, site.cloths, site.flags);
   const chunks = site.finish(time); g.add(names.mesh());
   return { group: g, chunks, draws: (b) => drawn.get(b), update(night) { site.update(night); front.emissiveIntensity = 0.9 * night; fire.emissiveIntensity = 0.12 * night; M.pale.emissiveIntensity = 0.16 * night; M.castle.emissiveIntensity = 0.03 * night; M.hull.emissiveIntensity = 0.12 * night; names.mat.color.setScalar(0.8 + 0.6 * night); } };
