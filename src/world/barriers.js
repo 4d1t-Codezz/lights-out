@@ -90,7 +90,7 @@ export function fencing(L) {
 export function barriers(C, lines) {
   const T = C.track, g = new THREE.Group(), steel = PLACE.rails; if (PLACE.tyres !== false) markTyres(T, lines); markBoards(T, lines);
   const boards = new THREE.MeshStandardMaterial({ map: boardTexture(), roughness: 0.55, side: THREE.DoubleSide }), block = new THREE.MeshStandardMaterial({ map: wallTexture(), roughness: 0.9, side: THREE.DoubleSide }), bare = new THREE.MeshStandardMaterial({ map: steel ? railTexture() : block.map, roughness: steel ? 0.5 : 0.9, metalness: steel ? 0.45 : 0, color: PLACE.wall ?? 0xffffff, side: THREE.DoubleSide }), conc = new THREE.MeshStandardMaterial({ map: block.map, color: new THREE.Color(1.15, 1.12, 1.05), roughness: 0.92, side: THREE.DoubleSide });
-  patch(boards, 'boards', { frag: { map_fragment: 'diffuseColor *= texture2D(map, gl_FrontFacing ? vMapUv : vec2(1.0 - vMapUv.x, vMapUv.y));' } });
+  patch(boards, 'boards' + BOARDS.length, { frag: { map_fragment: `float row = vMapUv.x * ${BOARDS.length}.0; diffuseColor *= texture2D(map, gl_FrontFacing ? vMapUv : vec2((2.0 * floor(row) + 1.0 - row) / ${BOARDS.length}.0, vMapUv.y));` } }); // seen from behind, a board is turned round within its own place in the row
   const { onPitWall, fenced } = fencing(C.lane);
   const fence = fenceMaterial(), cap = [], capI = [], capU = [], posts = [], tyres = [], rnd = rng(5);
   for (const P of lines) {
@@ -102,7 +102,7 @@ export function barriers(C, lines) {
       if (solid) {
         const isB = q.board && !q.tyre && !p.tyre, [F, U, I] = set[isB ? 'board' : steel && onPitWall(p.x, p.y) ? 'block' : 'bare'], b = F.length / 3; let u0 = (((k - 1) * STEP) / total) * rep * (total / STEP / n), u1 = ((k * STEP) / total) * rep * (total / STEP / n);
         if (isB) { const [w, j] = q.board; u0 = (w + (clockwise ? 1 - j / PANEL : j / PANEL)) / BOARDS.length; u1 = (w + (clockwise ? 1 - (j + 1) / PANEL : (j + 1) / PANEL)) / BOARDS.length; }
-        for (const [a, u] of [[q, u0], [p, u1]]) { const x = a.x + a.nx * back(a), y = a.y + a.ny * back(a); F.push(x, a.z - 0.1, -y, x, a.z + FH, -y); const v = isB && !clockwise ? 1 - u : u; U.push(v, 0, v, 1); } I.push(...turned([b, b + 2, b + 1, b + 1, b + 2, b + 3]));
+        for (const [a, u] of [[q, u0], [p, u1]]) { const x = a.x + a.nx * back(a), y = a.y + a.ny * back(a); F.push(x, a.z - 0.1, -y, x, a.z + FH, -y); const v = isB && !clockwise ? (2 * q.board[0] + 1) / BOARDS.length - u : u; U.push(v, 0, v, 1); } I.push(...turned([b, b + 2, b + 1, b + 1, b + 2, b + 3]));
       }
       const bk = back(p), ix = p.x + p.nx * bk, iy = p.y + p.ny * bk, ox = p.x + p.nx * (TH + bk), oy = p.y + p.ny * (TH + bk), c = cap.length / 3; cap.push(ix, p.z + FH, -iy, ox, p.z + FH, -oy, ox, p.z - 0.2, -oy); capU.push(s / 8, 0.99, s / 8, 0.9, s / 8, 0); if (solid) for (const e of [0, 1]) capI.push(...turned([c - 3 + e, c + e, c - 2 + e, c - 2 + e, c + e, c + 1 + e]));
       if (k && p.cut !== q.cut) { const m = p.cut ? q : p, b0 = back(m), b1 = b0 + TH, e = cap.length / 3; for (const [d, h, v] of [[b0, -0.2, 0], [b0, FH, 0.9], [b1, FH, 0.9], [b1, -0.2, 0]]) { cap.push(m.x + m.nx * d, m.z + h, -(m.y + m.ny * d)); capU.push(m.s / 8 + d / 8, v); } const f = [e, e + 1, e + 2, e, e + 2, e + 3]; capI.push(...turned(p.cut ? f : f.reverse())); } // a wall is solid: where it stops you see its end
