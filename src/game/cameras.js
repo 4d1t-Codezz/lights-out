@@ -42,7 +42,7 @@ export class Cameras {
     } else {
       const inside = inCar(this.mode), head = this.mode === 'helmet' ? 2.2 : 1, [ex, ey, ez] = model.userData.eyes[inside ? 'cockpit' : this.behind ? 'tcam' : this.mode], body = model.userData.body; body.updateWorldMatrix(true, false);
       body.localToWorld(c.position.set(ex - (inside ? this.g * 0.0006 * head : 0), ey + sy * (inside ? head : 0.5), ez + (inside ? this.lat * 0.0007 * head : 0)));
-      if (this.behind) body.localToWorld(c.position.set(ex - (inside ? 1.6 : 0.5), ey + 0.28, ez)); body.localToWorld(look.set(ex + (this.behind ? -10 : 10), ey - (inside ? model.userData.eyes.down : this.mode === 'nose' && !this.behind ? 0.35 : 1.15) + sy * 2, ez - (inside ? car.steer * 7 : 0) + sx)); c.up.set(0, 1, 0).applyQuaternion(model.quaternion); if (head > 1) c.up.applyAxisAngle(this.aim.subVectors(look, c.position).normalize(), this.lat * 0.0011); fov = inside ? (head > 1 ? 58 : 54) : 62;
+      if (this.behind) body.localToWorld(c.position.set(ex - (inside ? 1.6 : 0.5), ey + 0.28, ez)); body.localToWorld(look.set(ex + (this.behind ? -10 : 10), ey - (inside ? model.userData.eyes.down : this.mode === 'nose' && !this.behind ? 0.35 : 1.15) + sy * 2, ez - (inside ? car.steer * 7 : 0) + sx)); c.up.set(0, 1, 0).applyQuaternion(model.quaternion); if (head > 1) c.up.applyAxisAngle(this.aim.subVectors(look, c.position).normalize(), this.lat * 0.0011); fov = inside ? (head > 1 ? 62 : 58) : 62;
     }
     c.lookAt(look); c.near = inCar(this.mode) ? 0.05 : 0.15; c.fov = cut ? fov : damp(c.fov, fov, 6, dt); c.updateProjectionMatrix();
   }

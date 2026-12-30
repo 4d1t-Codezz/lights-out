@@ -12,7 +12,7 @@ for v in ob.data.vertices:
 W /= W.sum(1, keepdims=True)
 def turn(axis, a):
     x, y, z = np.array(axis, float) / np.linalg.norm(axis); c, s = np.cos(a), np.sin(a); K = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]]); return np.eye(3) + s * K + (1 - c) * K @ K
-M = {b: np.eye(4) for b in bones}
+M = {b: np.eye(4) for b in bones}; THUMB = ((0.30, 0.48, -0.82), (0.16, 0.74, -0.65), (0.42, 0.55, -0.72))
 def bend(chain, axes, angles, close=0):  # each joint turns itself and all that follows
     T = np.eye(4)
     if close: T[:3, :3] = turn((0, 0, 1), np.radians(close)); T[:3, 3] = J[chain[0]] - T[:3, :3] @ J[chain[0]]
@@ -22,11 +22,15 @@ def bend(chain, axes, angles, close=0):  # each joint turns itself and all that 
         M[name] = T.copy()
 for f, a, lean in (('index', (50, 62, 34), 4), ('middle', (58, 68, 40), 1), ('ring', (62, 70, 42), -2), ('pinky', (66, 68, 42), -4)):
     c = [f'{f}-finger-{k}' for k in ('phalanx-proximal', 'phalanx-intermediate', 'phalanx-distal', 'tip')]; d = J[c[1]] - J[c[0]]; d[2] = 0; ax = np.array([np.sin(np.radians(lean)), np.cos(np.radians(lean)), 0]); bend(c, [ax] * 3, a, {'index': -2, 'middle': 4, 'ring': 11, 'pinky': 17}[f])
-t = ['thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip']; bend(t, [(0, 0.35, -1), (-0.15, 0.75, -0.65), (-0.1, 0.8, -0.6)], (38, 26, 30))
+t = ['thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip']; T = np.eye(4)  # the thumb lies up the front of the grip, where the driver sees it: each of its bones is turned to point along the wheel
+unit = lambda v: np.array(v, float) / np.linalg.norm(v)
+for a, b, way in zip(t, t[1:], THUMB):
+    d = unit(T[:3, :3] @ (J[b] - J[a])); way = unit(way); ax = np.cross(d, way); R = np.eye(4); R[:3, :3] = turn(ax, np.arctan2(np.linalg.norm(ax), d @ way)); p = (T @ np.append(J[a], 1))[:3]; R[:3, 3] = p - R[:3, :3] @ p; T = R @ T; M[a] = T.copy()
+M[t[3]] = T.copy(); print('thumb at rest', [np.round(unit(J[b] - J[a]), 2).tolist() for a, b in zip(t, t[1:])])
 H = np.concatenate([X, np.ones((len(X), 1))], 1); P = sum(W[:, k, None] * (H @ M[b].T)[:, :3] for k, b in enumerate(bones)); at = lambda n: (np.append(J[n], 1) @ M[n].T)[:3]
 # where the grip goes: as far from the bones of the first and second joints of the middle finger as from the palm
 pts = np.array([at('middle-finger-phalanx-proximal'), (at('middle-finger-phalanx-proximal') + at('middle-finger-phalanx-intermediate')) / 2, at('middle-finger-phalanx-intermediate'), at('middle-finger-phalanx-distal'), at('middle-finger-tip')])[:, [0, 2]]
-A = np.c_[2 * pts, np.ones(len(pts))]; cx, cz, _ = np.linalg.lstsq(A, (pts ** 2).sum(1), rcond=None)[0]; rad = np.linalg.norm(pts - [cx, cz], axis=1).mean(); cy = (at('index-finger-phalanx-intermediate')[1] + at('pinky-finger-phalanx-intermediate')[1]) / 2; print('grip at', cx, cy, cz, 'room to the bones', rad, 'wrist', J['wrist'] - [cx, cy, cz])
+A = np.c_[2 * pts, np.ones(len(pts))]; cx, cz, _ = np.linalg.lstsq(A, (pts ** 2).sum(1), rcond=None)[0]; rad = np.linalg.norm(pts - [cx, cz], axis=1).mean(); cy = (at('index-finger-phalanx-intermediate')[1] + at('pinky-finger-phalanx-intermediate')[1]) / 2; print('thumb from the grip (mm)', [np.round((at(n) - [cx, cy, cz]) * 1000).tolist() for n in t]); print('grip at', cx, cy, cz, 'room to the bones', rad, 'wrist', J['wrist'] - [cx, cy, cz])
 P -= [cx, cy, cz]
 for v, p in zip(ob.data.vertices, P): v.co = p
 rest = ob.data.copy(); [setattr(v, 'co', p) for v, p in zip(rest.vertices, X)]

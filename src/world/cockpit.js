@@ -1,5 +1,6 @@
 // The player's own cockpit: mirrors that show what is behind, and a live display on the steering wheel.
 import * as THREE from 'three';
+import { suitOf } from './hands.js';
 import { SEAT } from './seat.js';
 import { CAR } from '../sim/params.js';
 
@@ -11,6 +12,13 @@ const HFOV = 62, ASPECT = 4.6; // of the one rearward picture both mirrors share
 function bounds(m, side = 0) {
   const p = m.geometry.attributes.position, ix = m.geometry.index, n = ix ? ix.count : p.count, b = { z0: 9, z1: -9, y0: 9, y1: -9 };
   for (let k = 0; k < n; k++) { const i = ix ? ix.getX(k) : k, z = side ? Math.abs(p.getZ(i)) : p.getZ(i), y = p.getY(i); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z); b.y0 = Math.min(b.y0, y); b.y1 = Math.max(b.y1, y); } return new THREE.Vector4(b.z0, b.z1, b.y0, b.y1);
+}
+
+const PADS = { Ferrari: '#5c0b12' }; // photographs show Ferrari's padding in its own red; the others are taken to be black
+// How high the inner walls of the cockpit stand beside the driver.
+function rim(body, seat) {
+  const high = []; for (const o of body.children) { if (!o.isMesh || !o.geometry.attributes.normal) continue; const p = o.geometry.attributes.position, n = o.geometry.attributes.normal; for (let i = 0; i < p.count; i++) { const x = p.getX(i) - seat, z = Math.abs(p.getZ(i)), y = p.getY(i); if (x > 0.2 && x < 0.5 && z > 0.1 && z < 0.27 && y > 0.6 && y < 0.78 && Math.abs(n.getZ(i)) > 0.7) high.push(y); } }
+  return high.length ? high.sort((a, b) => a - b)[Math.floor(high.length * 0.95)] : 0.7;
 }
 
 // The halo's centre pillar stands right on the racing line. A driver's two eyes see round it, so here its middle part is drawn as a faint copy.
@@ -37,6 +45,7 @@ export class Cockpit {
   }
   attach(model) {
     if (model === this.car) return; for (const [o, m] of this.was) o.material = m; this.was = []; this.clear(false); for (const h of this.halo) { h.m.removeFromParent(); h.rest.dispose(); h.m.geometry.dispose(); h.m.material.dispose(); } this.halo = []; this.car = model; if (!model) return;
+    const seat = model.userData.eyes.cockpit[0] - model.userData.eyes.ahead; SEAT.uCab.value.set(seat, rim(model.userData.body, seat), 0); const kit = suitOf(model.userData.team, '#1a1b1e'); SEAT.uPad.value.set(PADS[model.userData.team] || '#1d1f23'); SEAT.uSew.value.set(kit.glove).multiplyScalar(0.7);
     const body = model.userData.body, wheel = body.getObjectByName('part_wheel'), list = []; body.traverse((o) => { if (!o.isMesh || o.material.isShaderMaterial || !o.geometry.attributes.position) return; for (let q = o; q && q !== body; q = q.parent) if (q === wheel) return; list.push(o); }); this.halo = list.map(split).filter(Boolean);
     model.traverse((o) => {
       if (!o.isMesh || o.material.isShaderMaterial) return; const n = o.material.name || '', mirror = /mirror(?!light)/i.test(n), lcd = /lcd/i.test(n); if (!mirror && !lcd) return; this.was.push([o, o.material]);

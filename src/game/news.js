@@ -3,6 +3,14 @@ import pkg from '../../package.json';
 export const VERSION = pkg.version;
 export const NEWS = [
   {
+    version: '0.17.1', title: 'A real driver\'s seat',
+    items: [
+      ['Thumbs on the wheel', 'The hands hold the grips where they really are, in every team\'s car.'],
+      ['Inside the cockpit', 'Stitched padding beside your head and bare carbon ahead of it, in place of painted sheets.'],
+      ['Race suits', 'Matte cloth that creases at the wrist, and hands you can see at dusk and in the rain.'],
+    ],
+  },
+  {
     version: '0.17.0', title: 'Hands on the wheel',
     items: [
       ['Real hands', 'Gloved fingers close round the grips, sleeves crease and fold, and light falls across the wheel.'],
