@@ -5,7 +5,7 @@
 // Guessed: seat colours, fullness and cloths of every stand, the shape of their roofs, all heights but the pit building's 14 m and the yacht club's, how the yachts lie, the pools and cabins of the beach club, the white tents, the parked cars, and every front not seen from above.
 import * as THREE from 'three';
 import { canvasTexture, flooded, geometry, patch, pitBuilding, rng } from './util.js';
-import { Kit, along, frame } from './build.js';
+import { Kit, along, beside, frame } from './build.js';
 import { makeCrowd } from './crowd.js';
 import { oaks } from './oaks.js';
 import { polyline, seatLine } from './seating.js';
@@ -72,6 +72,8 @@ function pits(C, site) {
 // ---------- over the road: scaffold footbridges with stairs, and the ramps of the motorway
 /** Colour of the lattice of each footbridge, by its number in scenery.json; the ramps (0 to 2) are drawn from RAMPS instead. */
 const LATTICE = { 3: '#8f979b', 4: '#8f979b', 5: '#3f6a4c', 6: '#9aa1a4', 7: '#456f52', 8: '#3c6649', 9: '#a4a9aa', 10: '#a0a6a8' };
+/** The colour of the sheet some of them carry on pictures from the cars, by its row in PRINTS: red before Turn 11, dark blue at Turn 10. */
+const SHEET = { 6: 1, 9: 0, 10: 2 };
 /** The ramps, traced on the satellite picture: [x, y, height of the road above the ground]. The first runs above the other two; its shadow is twice as long. */
 export const RAMPS = [
   { half: 5.4, line: [[372, 236, 1.6], [420, 239.6, 4], [470, 239.6, 6.6], [540, 239, 10], [600, 237.8, 12.4], [650, 235.4, 14], [700, 229, 14.7], [736, 218, 14.9], [768, 201, 14.8], [796, 176, 14.4], [818, 146, 13], [833, 110, 10.6], [841, 70, 7.8], [845, 25, 4.8], [846, -20, 2.2], [846, -55, 0.3]] },
@@ -104,7 +106,7 @@ function footbridges(C, site) {
     for (const e of [-h, h]) { for (const [y, t] of [[-0.75, 0.09], [0, 0.07], [1.1, 0.045], [H, 0.08]]) K.pipe('paint', F.at(0, e, y), F.at(l, e, y), t, 5, c); for (let i = 0; i <= n; i++) { K.pipe('paint', F.at(S(i), e, -0.75), F.at(S(i), e, H), 0.055, 4, c); if (i < n) K.pipe('paint', F.at(S(i), e, i % 2 ? 0 : H), F.at(S(i + 1), e, i % 2 ? H : 0), 0.04, 4, c); } }
     for (let i = 0; i <= n; i++) { K.pipe('paint', F.at(S(i), -h, H), F.at(S(i), h, H), 0.05, 4, c); K.pipe('paint', F.at(S(i), -h, -0.6), F.at(S(i), h, -0.6), 0.06, 4, c); }
     const print = (from, to, e, row) => { const n = Math.floor((to - from + 2.6) / 8), mid = (from + to) / 2, half = Math.min(to - from, 8 * n) / 2, s0 = mid - half, s1 = mid + half; if (n < 1) return; /* whole words only: one every 8 m */ const N = 6, q = site.cloths, base = q.p.length / 3; for (let i = 0; i <= N; i++) for (const v of [0, 1]) { const p = F.at(s0 + ((s1 - s0) * i) / N, e, -0.55 + 1.55 * v); q.p.push(p.x, p.y, p.z); q.u.push(n / 4 + ((e > 0 ? 1 : -1) * half * ((2 * i) / N - 1)) / 16, 1 - (row + 1 - v * 0.98 - 0.01) / 8); q.c.push(0.85, 0.85, 0.85); if (i && v) { const d = base + i * 2 + 1; q.i.push(d - 3, d - 1, d - 2, d - 2, d - 1, d); } } };
-    let from = -1; for (let s = 0; s <= l; s += 0.5) { const over = !free(s, 0); if (over && from < 0) from = s; if ((!over || s + 0.5 > l) && from >= 0) { for (const e of [-h - 0.1, h + 0.1]) print(from + 1, s - 1, e, k % 3 === 0 ? 4 : k % 3 === 1 ? 0 : 2); from = -1; } } // a printed sheet over each road it crosses
+    let from = -1; for (let s = 0; s <= l; s += 0.5) { const over = !free(s, 0); if (over && from < 0) from = s; if ((!over || s + 0.5 > l) && from >= 0) { for (const e of [-h - 0.1, h + 0.1]) print(from + 1, s - 1, e, SHEET[k] ?? (k % 3 === 0 ? 4 : k % 3 === 1 ? 0 : 2)); from = -1; } } // a printed sheet over each road it crosses
     for (const [s, e] of postSpots(T, C.lane, { w, a, b })) { K.pipe('steel', F.at(s, e, low(s, e) - 0.3), F.at(s, e, -0.6), 0.07, 5, '#9a9fa2'); if (s > 2 && free(s - 2.4, e)) { K.pipe('steel', F.at(s - 2.4, e, low(s, e) + 0.2), F.at(s, e, -0.8), 0.035, 4, '#9a9fa2'); K.pipe('steel', F.at(s - 2.4, e, -3.4), F.at(s, e, -3.4), 0.035, 4, '#9a9fa2'); } }
     for (const end of [0, l]) { const sg = end ? -1 : 1, foot = low(end, 0), f = Math.max(2, Math.round(-foot / 2.4)), rise = -foot / f; let room = 0; while (room < 8 && free(end + sg * (room + 1), 0)) room++; if (room < 4) continue; // flights of stairs back and forth under each end
       for (let i = 0; i < f; i++) { const s0 = end + sg * (i % 2 ? room : 0.4), s1 = end + sg * (i % 2 ? 0.4 : room), q0 = -h + 0.4 + (i % 2) * (h - 0.4), q1 = q0 + h - 0.6, y0 = foot + i * rise, y1 = y0 + rise; K.face('steel', [F.at(s0, q0, y0), F.at(s0, q1, y0), F.at(s1, q1, y1), F.at(s1, q0, y1)], '#83898c'); for (const q of [q0, q1]) K.pipe('steel', F.at(s0, q, y0 + 1), F.at(s1, q, y1 + 1), 0.035, 4); } }
@@ -188,6 +190,59 @@ function beach(C, site) {
 }
 const inBeach = (x, y) => inside([...SAND[0], ...[...SAND[1]].reverse()], x, y);
 
+// ---------- what stands straight ahead when you brake for Turn 1, and what is painted or hung along the road
+/** White hospitality blocks behind the barrier of Turn 1, as pictures from the cars show them (2022 to 2025); size and place judged by eye. front: with the track on its left. */
+export const TERRACES = [{ front: [286.8, -60.3, 299.2, -39.7], depth: 12, floors: 4 }, { front: [172, -72, 240, -57.5], depth: 13, floors: 3 }];
+export const terraceRing = ({ front: [a, b, c, d], depth }) => { const F = frame([a, b], [c, d], 0); return [F.ground(-1, -1.5), F.ground(F.l + 1, -1.5), F.ground(F.l + 1, depth + 1), F.ground(-1, depth + 1)]; };
+function terraces(C, site) {
+  TERRACES.forEach(({ front: [a, b, c, d], depth: D, floors }, n) => {
+    const F = frame([a, b], [c, d], Math.max(...terraceRing({ front: [a, b, c, d], depth: D }).map((p) => C.groundZ(...p)))), K = site.kitAt(a, b), l = F.l, m = Math.round(l / 5), w = l / m, H = 3.3, top = 0.4 + floors * H; K.box('concrete', F, [0, l], [0, D], [-1, 0.1], '#bdb9ae', 'b');
+    for (let f = 0; f < floors; f++) {
+      const h = 0.4 + f * H; K.box('white', F, [-0.3, l + 0.3], [-0.25, D], [h - 0.35, h], WHITE); K.box('glass', F, [0.2, l - 0.2], [3.1, 3.2], [h, h + H - 0.6]); rail(K, F, [0.1, l - 0.1], 0, h);
+      for (let k = 0; k <= m; k++) { const s = Math.min(l - 0.12, Math.max(0.12, k * w)); K.pipe('paint', F.at(s, 0.15, h - 0.3), F.at(s, 0.15, h + H - 0.3), 0.1, 6, PIPE); K.box('paint', F, [s - 0.06, s + 0.06], [3, 3.1], [h, h + H - 0.3], '#d9dad6', 'tb'); if (k < m) for (let q = 0; q < 7; q++) if (r() < 0.62) { const p = F.ground(k * w + 0.4 + r() * (w - 0.8), 0.45 + 2.2 * r() ** 2); person(site.standing, C, p[0], p[1], facing(F) + (r() - 0.5) * 1.4, h + F.z - C.groundZ(p[0], p[1])); } }
+    }
+    for (const s of [0, l - 0.2]) K.box('white', F, [s, s + 0.2], [3, D], [0, top - 0.3], '#dcdbd5', 'tb'); K.box('white', F, [0, l], [D - 0.2, D], [0, top - 0.3], '#d6d5cf', 'tb'); K.box('white', F, [-0.7, l + 0.7], [-0.9, D + 0.5], [top - 0.3, top], '#f0efea'); K.box('paint', F, [-0.7, l + 0.7], [-0.95, -0.9], [top - 0.4, top + 0.1], n ? '#dfe0dc' : TEAL);
+  });
+  const F = frame([255, -63], [265.5, -57.5], C.groundZ(260, -60)), K = site.kitAt(260, -60); K.box('dark', F, [0, F.l], [0, 0.9], [5.6, 12.4]); K.box('cloth', F, [0.35, F.l - 0.35], [-0.05, -0.02], [6, 11], '#27364f'); K.box('cloth', F, [0.35, F.l - 0.35], [-0.05, -0.02], [11.2, 12.2], '#12183a'); for (const s of [1.4, F.l - 1.4]) for (const o of [0.3, 2.6]) { K.pipe('steel', F.at(s, o, -0.5), F.at(s, o, 12), 0.14, 6, '#3a3e42'); if (o < 1) for (let h = 0; h < 5; h += 2.5) K.pipe('steel', F.at(s, 0.3, h), F.at(s, 2.6, h + 2.5), 0.06, 4, '#3a3e42'); } // the big screen beside them
+}
+/** Dark cloth behind the fence of the long straight, seen in 2025: from and to along the lap, side. A few lengths hang low or are missing. */
+export const SHEETS = [[3884, 4752, -1]];
+function sheeting(C, site) {
+  for (const [from, to, side] of SHEETS) for (let s = from; s < to; s += 4) {
+    if (r() < 0.05) continue; const [a, b] = [s, Math.min(to, s + 3.96)].map((q) => beside(C.track, q, side, 0.5)), low = r() < 0.1 ? 0.5 + r() : 0, top = 3.72 - 0.12 * r(), at = ([x, y], h) => V(x, C.groundZ(x, y) + h, -y); site.kitAt(a[0], a[1]).face('cloth', [at(a, 0.9), at(b, 0.9), at(b, top - low), at(a, top - low * r())], new THREE.Color('#1b1d20').multiplyScalar(0.75 + 0.6 * r()));
+  }
+}
+/** The walls of Turn 10 are painted instead of printed: from and to along the lap, side, where in the picture it starts (0 to 1). Between them hang the sponsor's plain boards (src/world/look/miami.js). */
+export const MURALS = [[2396, 2438, 1, 0], [2450, 2524, 1, 0.45], [2536, 2582, 1, 0.1], [2596, 2634, 1, 0.7], [2404, 2452, -1, 0.6], [2464, 2540, -1, 0.15], [2552, 2582, -1, 0.8], [2596, 2636, -1, 0.35]];
+const LONG = 36, HIGH = 1.05; // metres the picture covers; as high as the wall
+/** The foot of each piece of painted wall, on the barrier's own line: x, y, metres along the lap, and the way to the track. */
+export function muralLines(T, walls) {
+  const o = {}, spots = walls.flatMap((w) => Array.from({ length: w.length / 2 }, (_, k) => { const x = w[2 * k], y = w[2 * k + 1], i = T.nearest(x, y); return { x, y, s: i * T.step + (x - T.x[i]) * T.tx[i] + (y - T.y[i]) * T.ty[i], side: Math.sign((y - T.y[i]) * T.tx[i] - (x - T.x[i]) * T.ty[i]) }; }));
+  return MURALS.map(([from, to, side]) => spots.filter((p) => p.side === side && p.s >= from && p.s <= to).sort((a, b) => a.s - b.s).map((p) => { T.wall(p.x, p.y, o); return { ...p, nx: o.nx, ny: o.ny }; }));
+}
+const muralPicture = () => canvasTexture(2048, 96, (c, w, h) => { // blocks of colour, palm leaves and a sun: a drawing of its own in the colours of the real walls
+  c.scale(w / LONG, h / HIGH); const area = (colour, ...P) => { c.fillStyle = colour; c.beginPath(); P.forEach(([x, y]) => c.lineTo(x, y)); c.fill(); }, leaf = (x, y, size, turn, colour) => { c.strokeStyle = colour; c.lineCap = 'round'; for (let k = -5; k <= 5; k++) { const a = turn + k * 0.27, l = size * (1 - 0.05 * Math.abs(k)) * (0.85 + 0.3 * r()); for (let i = 0; i < 5; i++) { c.lineWidth = 0.075 * (1 - i / 6); c.beginPath(); c.moveTo(x + (Math.cos(a) * l * i) / 5, y + (Math.sin(a) * l * i) / 5); c.lineTo(x + (Math.cos(a + 0.05 * k) * l * (i + 1)) / 5, y + (Math.sin(a + 0.05 * k) * l * (i + 1)) / 5); c.stroke(); } } };
+  c.fillStyle = '#7c93ab'; c.fillRect(0, 0, LONG, HIGH); area('#1c4b96', [0, 0], [7.5, 0], [6.6, HIGH], [0, HIGH]); area('#e2ae0a', [2.2, 0], [6.9, 0], [6.2, HIGH], [3.4, HIGH]); area('#b81f34', [0, 0.18], [2.6, 0.1], [4.4, 0.42], [5.2, 0.74], [3.2, 0.8], [1.6, HIGH], [0, HIGH]); area('#8db6d4', [7.5, 0], [9.6, 0], [8.8, HIGH], [6.6, HIGH]); area('#12998f', [9.6, 0], [14.2, 0], [13.2, HIGH], [8.8, HIGH]); area('#b4bfc9', [14.2, 0], [19, 0], [18, HIGH], [13.2, HIGH]);
+  leaf(14.6, 0.75, 1.5, -0.5, '#e3e8ea'); leaf(16.6, 0.9, 1.3, -2.5, '#0f7f7c'); leaf(18.6, 0.6, 1.2, -1.2, '#e3e8ea'); leaf(20.4, 1.0, 1.3, -1.4, '#243f6b'); for (let k = 0; k < 13; k++) { const a = -0.16 - k * 0.235; area('#dcb23a', [30, 0.98], [30 + 3.2 * Math.cos(a), 0.98 + 3.2 * Math.sin(a)], [30 + 3.2 * Math.cos(a - 0.09), 0.98 + 3.2 * Math.sin(a - 0.09)]); } leaf(33, 0.95, 1.5, -1.9, '#8e2748'); leaf(34.6, 0.7, 1.4, -0.7, '#1f3a70'); leaf(28, 0.95, 1.2, -2.2, '#243f6b');
+  c.fillStyle = '#b3172b'; c.font = '700 0.62px "Titillium Web", system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Red Bull', 24.4, 0.55); for (let k = 0; k < 160; k++) { c.fillStyle = `rgba(${r() < 0.5 ? '25,24,24' : '225,222,214'},${0.03 + 0.07 * r()})`; c.fillRect(r() * LONG, r() * HIGH, 0.1 + 1.6 * r(), 0.01 + 0.05 * r()); } const foot = c.createLinearGradient(0, 0.75, 0, HIGH); foot.addColorStop(0, 'rgba(20,18,16,0)'); foot.addColorStop(1, 'rgba(20,18,16,.45)'); c.fillStyle = foot; c.fillRect(0, 0.75, LONG, 0.3); // scuffs, and dirt at the foot
+});
+function murals(C, site) {
+  const pos = [], uv = [], idx = []; muralLines(C.track, C.json.walls).forEach((P, n) => { const [, , side, from] = MURALS[n]; P.forEach((p, k) => { const x = p.x + p.nx * 0.03, y = p.y + p.ny * 0.03, z = C.groundZ(p.x, p.y), u = from + (side * p.s) / LONG, b = pos.length / 3; pos.push(x, z - 0.05, -y, x, z + HIGH, -y); uv.push(u, 0, u, 1); if (k) idx.push(...(side > 0 ? [b - 2, b, b - 1, b - 1, b, b + 1] : [b, b - 2, b + 1, b + 1, b - 2, b - 1])); }); });
+  site.mesh(geometry(pos, idx, { uv: [uv, 2] }), flooded(new THREE.MeshStandardMaterial({ map: muralPicture(), roughness: 0.6, side: THREE.DoubleSide }), site.flood, 0.35), false);
+}
+/** "Miami" in brush strokes on the run-off, where the satellite picture and the cars show it: metres along the lap at the start and the end of the word, side, metres from the white line at the foot and the top of the capital, colour. */
+export const SCRIPTS = [[414, 468, 1, 6.5, 17, '#dfe3e0'], [1612, 1534, -1, 9, 25, '#0a8f8c'], [3514, 3493, -1, 2.2, 6.2, '#dfe3e0'], [4940, 4904, -1, 4, 13, '#dfe3e0']];
+const STROKES = [[[0, 0], [0.09, 0.5], [0.2, 1], [0.27, 0.6], [0.34, 0.16], [0.48, 0.6], [0.64, 1.04], [0.63, 0.5], [0.66, 0.04], [0.76, 0.08]], [[0.84, 0.42], [0.82, 0.08], [0.9, 0.02], [0.98, 0.2]], [[1.26, 0.38], [1.12, 0.44], [1.01, 0.24], [1.08, 0.02], [1.22, 0.14], [1.29, 0.42], [1.28, 0.08], [1.36, 0.03]], [[1.42, 0.42], [1.44, 0]], [[1.44, 0.26], [1.56, 0.44], [1.62, 0.36], [1.62, 0]], [[1.62, 0.26], [1.74, 0.44], [1.81, 0.36], [1.81, 0.06], [1.9, 0.03]], [[2.0, 0.42], [1.98, 0.08], [2.08, 0.02], [2.2, 0.16]], [[0.87, 0.6], [0.89, 0.68]], [[2.03, 0.6], [2.05, 0.68]]];
+/** The strokes of one word as strips of points on the plan, left and right edge in turns. */
+export const scriptLines = (T, [from, to, side, foot, top]) => STROKES.map((S) => {
+  const P = []; S.slice(1).forEach((b, k) => { const a = S[k], n = 5; for (let q = k ? 1 : 0; q <= n; q++) { const f = q / n, u = a[0] + (b[0] - a[0]) * f, v = a[1] + (b[1] - a[1]) * f, s = from + ((to - from) * (u + 0.16 * v)) / 2.3, i = Math.round(s / T.step) % T.n, p = T.posAt(s, side * ((side > 0 ? T.wl : T.wr)[i] + foot + (top - foot) * v)); P.push([p.x, p.y]); } });
+  const wide = 0.05 * (top - foot); return P.map((p, k) => { const a = P[Math.max(0, k - 1)], b = P[Math.min(P.length - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, w = wide * (0.75 + 0.45 * Math.sin(k * 0.8) ** 2), nx = (-(b[1] - a[1]) / l) * w, ny = ((b[0] - a[0]) / l) * w; return [[p[0] + nx, p[1] + ny], [p[0] - nx, p[1] - ny]]; });
+});
+function scripts(C, site) {
+  const pos = [], col = [], idx = []; for (const one of SCRIPTS) { const c = new THREE.Color(one[5]); for (const line of scriptLines(C.track, one)) line.forEach((pair, k) => { const b = pos.length / 3; for (const [x, y] of pair) { pos.push(x, C.groundZ(x, y) + 0.015, -y); col.push(c.r, c.g, c.b); } if (k) idx.push(b - 2, b - 1, b, b, b - 1, b + 1); }); }
+  const g = geometry(pos, idx, { color: [col, 3] }), N = g.attributes.normal; for (let k = 0; k < N.count; k++) N.setXYZ(k, 0, 1, 0); const m = new THREE.Mesh(g, flooded(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -10 }), site.flood, 0.35)); m.receiveShadow = true; m.renderOrder = 2; site.group.add(m);
+}
+
 // ---------- white tents, parked cars, and which trees grow where
 /** Event tents on the car parks nobody parks on in race week: x, y of a corner, length, width, heading in degrees. */
 export const TENTS = [[84, 222, 40, 14, 0], [140, 226, 30, 12, 0], [186, 220, 50, 15, 0], [250, 222, 30, 12, 0], [92, 176, 30, 12, 0], [150, 180, 60, 14, 0], [232, 172, 40, 12, 0], [178, 134, 30, 12, 0], [226, 130, 50, 15, 0], [-528, 272, 40, 9, -2], [-476, 268, 30, 9, -2], [-160, 262, 50, 9, -3], [-346, -160, 30, 12, 25], [30, -112, 30, 10, 60]];
@@ -201,6 +256,7 @@ export function footprints(T, S) {
   for (const [front, depth] of [...RACE.map((st) => [frontOf(st, T), st.depth + 2]), ...S.stands.map((st) => [st.front, st.depth])]) { const P = polyline(front); rings.push([...P.map((p) => [p.x - p.nx * 2, p.y - p.ny * 2]), ...P.slice().reverse().map((p) => [p.x + p.nx * depth, p.y + p.ny * depth])]); }
   for (const { a, b, w } of spans(S)) { const F = frame(a, b, 0); rings.push([F.ground(-1, -w / 2 - 1), F.ground(F.l + 1, -w / 2 - 1), F.ground(F.l + 1, w / 2 + 1), F.ground(-1, w / 2 + 1)]); } for (const t of TENTS) rings.push(tentRing(t)); rings.push([...WATER[0], ...[...WATER[1]].reverse()]); rings.push([[-651, -172], [CLUB.x + CLUB.w / 2 + 1, -172], [CLUB.x + CLUB.w / 2 + 1, -110], [CLUB.x + 3, -90], [-651, -72]], duplexRing());
   for (const [ax, ay, bx, by, w] of [...CABINS, ...BOXES]) { const F = frame([ax, ay], [bx, by], 0); rings.push([F.ground(-1, -w), F.ground(F.l + 1, -w), F.ground(F.l + 1, w + 1), F.ground(-1, w + 1)]); } for (const [x, y, l, w] of POOLS) rings.push([[x - 3, y - 3], [x + l + 3, y - 3], [x + l + 3, y + w + 3], [x - 3, y + w + 3]]);
+  for (const e of TERRACES) rings.push(terraceRing(e));
   for (const R of RAMPS) { const P = rampPoints(R, 12).filter((p) => p.h < 9); rings.push([...P.map((p) => [p.x - p.nx * R.half, p.y - p.ny * R.half]), ...P.slice().reverse().map((p) => [p.x + p.nx * R.half, p.y + p.ny * R.half])]); } return rings.map((P) => ({ P, x0: Math.min(...P.map((p) => p[0])), x1: Math.max(...P.map((p) => p[0])), y0: Math.min(...P.map((p) => p[1])), y1: Math.max(...P.map((p) => p[1])) }));
 }
 /** Whether a round thing of radius R at x, y keeps out of every footprint. */
@@ -231,8 +287,8 @@ export function build(C, flood, time) {
   pits(C, site); drawn.set(S.buildings.find((b) => b.k === 'pit'), 'all');
   for (const st of RACE) { const front = frontOf(st, T); bleachers(C, site.kitAt(front[0], front[1]), { front, depth: st.depth }, st.style, site.blocks, site.cloths, site.flags); rearRoof(C, site.kitAt(front[0], front[1]), st, front); }
   S.stands.forEach((st, k) => bleachers(C, site.kitAt(st.front[0], st.front[1]), st, TENNIS[k], site.blocks, site.cloths, site.flags));
-  ramps(C, site); footbridges(C, site); marina(C, site); duplex(C, site); beach(C, site); TENTS.forEach((e, k) => { const c = tentRing(e), z = Math.max(...c.map((p) => C.groundZ(...p))), F = tentFrame(e, z); marquee(site.kitAt(e[0], e[1]), F, e[2], e[3], -0.8, site.tents, k); for (let q = 0; q < 14; q++) { const p = F.ground(-4 + r() * (e[2] + 8), r() < 0.5 ? -1.5 - 4 * r() : e[3] + 1.5 + 4 * r()); if (clear(rings, p[0], p[1], 0.5)) person(site.standing, C, p[0], p[1], r() * 6.3); } });
-  const { palms, broad } = planted(T, S, rings); cars(C, site, parked(T, rings, [...palms, ...broad])); S.trees = palms; const crowns = oaks(Object.create(C, { scenery: { value: { ...S, trees: broad } } }), flood); crowns.traverse((o) => { if (o.material?.alphaTest) o.material.color.setRGB(1.35, 1.75, 1.45); }); site.group.add(crowns); /* live oaks and figs are a darker, colder green than the park trees elsewhere */ // the shared code plants what is left in the list as palms
+  ramps(C, site); footbridges(C, site); marina(C, site); duplex(C, site); beach(C, site); terraces(C, site); sheeting(C, site); murals(C, site); scripts(C, site); TENTS.forEach((e, k) => { const c = tentRing(e), z = Math.max(...c.map((p) => C.groundZ(...p))), F = tentFrame(e, z); marquee(site.kitAt(e[0], e[1]), F, e[2], e[3], -0.8, site.tents, k); for (let q = 0; q < 14; q++) { const p = F.ground(-4 + r() * (e[2] + 8), r() < 0.5 ? -1.5 - 4 * r() : e[3] + 1.5 + 4 * r()); if (clear(rings, p[0], p[1], 0.5)) person(site.standing, C, p[0], p[1], r() * 6.3); } });
+  const { palms, broad } = planted(T, S, rings); cars(C, site, parked(T, rings, [...palms, ...broad])); S.trees = palms; const crowns = oaks(Object.create(C, { scenery: { value: { ...S, trees: broad } } }), flood); crowns.traverse((o) => { if (o.material?.alphaTest) o.material.color.setRGB(1.3, 1.7, 1.9); }); site.group.add(crowns); /* live oaks and figs are a darker, colder green than the park trees elsewhere */ // the shared code plants what is left in the list as palms
   const chunks = site.finish(time);
   if (site.standing.length) { const c = makeCrowd(site.standing, time, { stand: 1 }); site.group.add(c.group); chunks.push(c); }
   return { group: site.group, chunks, draws: (b) => drawn.get(b), update(night) { site.update(night); } };
