@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
-import { COAST, PIT, PONDS, SCREENS, STANDS, TENTS, VANS, dune, wildness } from '../src/world/zandvoort.js';
+import { ARCHES, COAST, PIT, PONDS, SCREENS, STANDS, TENTS, VANS, archFeet, banks, dune, wildness } from '../src/world/zandvoort.js';
 import { inside } from '../src/world/stands.js';
 
 const read = (f) => fs.readFileSync(new URL(`../public/tracks/zandvoort/${f}`, import.meta.url)), T = loadTrack('zandvoort'), L = loadPit('zandvoort', T), scenery = JSON.parse(read('scenery.json')), bin = read('woods.bin'), woods = new Int16Array(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length));
@@ -33,4 +33,8 @@ test('no dune rises on the road, the pit lane, a pond, or under a stand or a bui
 });
 test('no tree stands in the sea, a stand or a building', () => {
   const water = [...COAST, [-12000, -11000], [-12000, 11200]], solid = [...stands.map((s) => s.P), ...scenery.buildings.filter((b) => Math.hypot(b.p[0], b.p[1]) < 1200).map(pairs)]; for (let k = 0; k < woods.length; k += 3) { assert.ok(!inside(water, woods[k], woods[k + 1]), `a tree in the sea at ${woods[k]}, ${woods[k + 1]}`); if (Math.hypot(woods[k], woods[k + 1]) < 1200) for (const P of solid) if (inside(P, woods[k], woods[k + 1])) assert.fail(`a tree in a building at ${woods[k]}, ${woods[k + 1]}`); }
+});
+test('the banks people stand on and the feet of the arches are outside the barriers and clear of the pit lane', () => {
+  const o = {}, bank = banks(T, []); for (let i = 0; i < T.n; i += 2) for (const d of [-T.wr[i], 0, T.wl[i]]) { const x = T.x[i] - T.ty[i] * d, y = T.y[i] + T.tx[i] * d; T.wall(x, y, o); assert.equal(bank(x, y, -o.d), 0, `a bank on the road at ${i * T.step}`); }
+  for (const [s] of ARCHES) for (const [x, y] of archFeet(T, s)) { T.wall(x, y, o); assert.ok(o.d < 0.2, `an arch at ${s} stands ${o.d.toFixed(2)} m inside the barriers`); let r = 1e9, k = 0; for (let i = 0; i < L.n; i++) { const d = Math.hypot(x - L.x[i], y - L.y[i]); if (d < r) { r = d; k = i; } } assert.ok(r > L.wl[k], `the arch at ${s} stands ${(L.wl[k] - r).toFixed(2)} m inside the pit lane`); }
 });
