@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
-import { CRANES, FLAG, HALLS, LOT, OUTDOORS, PIT_FLOORS, PIT_PARTS, PIT_TOP, SHELLS, SITE, SOUTH, STANDS, TENTS, YARD, corners, extraTrees, pairs, sortTrees, standAt } from '../src/world/madrid.js';
+import { CRANES, FLAG, HALLS, LOT, OUTDOORS, OVER, PIT_FLOORS, PIT_PARTS, PIT_TOP, SHELLS, SITE, SOUTH, STANDS, TALL, TENTS, YARD, corners, extraTrees, pairs, projectors, sortTrees, standAt } from '../src/world/madrid.js';
+import LOOK from '../src/world/look/madrid.js';
+import { pieces } from '../src/world/paint.js';
 import { frame } from '../src/world/build.js';
 import { inside } from '../src/world/stands.js';
 import { pitBuilding } from '../src/world/util.js';
@@ -53,4 +55,15 @@ test('the motorway clears the race track, climbs gently, and nobody on it stands
   const all = lanes(S), { broad, pines } = sortTrees([...scenery.trees, ...extraTrees()], scenery), trees = pairs([...broad, ...pines]).filter(([x, y]) => Math.abs(y) < 600), rings = B.map((b) => pairs(b.p)).filter(([[x, y]]) => Math.hypot(x, y) < 1500); assert.equal(all.length, 2 * LANES.length);
   all.forEach((lane, k) => { lane.P.forEach(([x, y, z], i) => { if (i) assert.ok(Math.abs(z - lane.P[i - 1][2]) / 4 < 0.075, `too steep at ${x.toFixed(0)}`); assert.ok(!trees.some(([u, v]) => Math.hypot(u - x, v - y) < 2.5), `a tree on the motorway at ${x.toFixed(0)}, ${y.toFixed(0)}`); if (i % 3 === 0) assert.ok(!rings.some((R) => inside(R, x, y)), `a building on the motorway at ${x.toFixed(0)}, ${y.toFixed(0)}`); });
     const cars = traffic(lane, 300 + k), end = (lane.P.length - 1) * 4; assert.ok(cars.length > 12); cars.forEach((c, i) => assert.ok((cars[i + 1]?.s ?? end + cars[0].s) - c.s >= 26)); });
+});
+test('both tunnels are lit from the right wall: projectors all the way through, out of reach of the cars, pointing across the road', () => {
+  const list = projectors(T), o = {}; for (const [from, to] of T.tunnels) { const S = list.map((l) => l.s).filter((s) => s > from && s < to); assert.ok(S[0] - from < 3 && to - S.at(-1) < 4, 'light from end to end'); S.slice(1).forEach((s, k) => assert.ok(s - S[k] < 3, `a dark gap at ${s.toFixed(0)}`)); }
+  for (const l of list) { const p = T.posAt(l.s), left = [-Math.sin(p.hd), Math.cos(p.hd)], d = (l.x - p.x) * left[0] + (l.y - p.y) * left[1]; T.wall(l.x, l.y, o); assert.ok(d < 0, `the projector at ${l.s.toFixed(0)} hangs on the left`); assert.ok(o.d < 0.7 && l.z - p.z > 4, `the projector at ${l.s.toFixed(0)} hangs over the road`); assert.ok(l.aim[0] * left[0] + l.aim[1] * left[1] > 0.5 && l.aim[2] < 0, `the projector at ${l.s.toFixed(0)} points away from the road`); }
+});
+test('every footbridge and every sheet on the fence carries one of the sponsors of the walls', () => {
+  const names = new Set(LOOK.boards.map((b) => b[2])); assert.deepEqual(Object.keys(OVER).map(Number).sort((a, b) => a - b), scenery.bridges.map((b) => b.s).sort((a, b) => a - b)); for (const n of [...Object.values(OVER), ...TALL.map((t) => t[3])]) assert.ok(names.has(n), n);
+});
+test('the paved verges never lie under a painted field, where the two would flicker', () => {
+  const all = pieces(T, LOOK.fields), paved = all.filter((q) => q.c === LOOK.fields[0][5]), paint = all.filter((q) => q.c !== LOOK.fields[0][5]), mid = ({ P: Q }) => [0, 1].map((k) => Q.reduce((s, p) => s + p[k], 0) / Q.length); assert.ok(paved.length && paint.length);
+  for (const a of paved) for (const b of paint) assert.ok(!inside(b.P, ...mid(a)) && !inside(a.P, ...mid(b)) && !a.P.some((p) => inside(b.P, ...p)) && !b.P.some((p) => inside(a.P, ...p)), `paving under paint near ${mid(a).map(Math.round)}`);
 });
