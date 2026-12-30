@@ -12,8 +12,8 @@ const walls = [[1, LEFT], [-1, RIGHT]].flatMap(([side, list]) => [...list.map(([
 const RED = '#c3262b', YELLOW = '#e8c81e', MAROON = '#652c42', BLUE = '#1743a4', NAVY = '#1d3566', BLACK = '#3a3b3e', GREY = '#5c5b59', ASPHALT = '#565553';
 /** Long stripes behind the white line, as down the inside of La Monumental. */
 const stripes = (from, to, side, edges) => edges.slice(1).map((far, k) => [from, to, side, edges[k], far, k % 2 ? RED : YELLOW]);
-// Grass grows between road and wall on the older map; on every picture the asphalt runs up to the wall. [side, from, to, ...]
-const PAVED = [[1, 195, 220, 515, 565, 615, 645, 1155, 1180, 1515, 1622, 1875, 1965, 2320, 2425, 2515, 2825, 2915, 3000, 3590, 3955, 4222, 4400, 4495, 4985, 5075, 5100, 5255, 5285], [-1, 395, 485, 595, 765, 1075, 1120, 1155, 1180, 1235, 1280, 1415, 1622, 1815, 1885, 1915, 1985, 2035, 2185, 2295, 2405, 2515, 3005, 3775, 3845, 4222, 4325, 4415, 4440, 4475, 4945]];
+// Grass grows between road and wall on the older map; on every picture the asphalt runs up to the wall. [side, from, to, ...]; never where paint lies, because both would be at the same height and flicker.
+const PAVED = [[1, 195, 220, 515, 565, 615, 645, 1155, 1180, 1566, 1622, 1875, 1965, 2515, 2825, 2915, 3000, 3590, 3955, 4222, 4400, 4495, 4985, 5075, 5100, 5255, 5285], [-1, 595, 765, 1075, 1120, 1155, 1180, 1235, 1280, 1415, 1556, 1815, 1885, 1915, 1985, 2035, 2185, 2295, 2405, 3775, 3845, 4222, 4325, 4415, 4440, 4475, 4945]];
 const paved = PAVED.flatMap(([side, ...at]) => at.flatMap((from, k) => (k % 2 ? [] : [[from, at[k + 1], side, 0.4, 2.2, ASPHALT], [from, at[k + 1], side, 2.2, 16, ASPHALT]])));
 const fields = [
   ...paved,

@@ -6,6 +6,7 @@ import zlib from 'node:zlib';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { CRANES, FLAG, HALLS, LOT, OUTDOORS, OVER, PIT_FLOORS, PIT_PARTS, PIT_TOP, SHELLS, SITE, SOUTH, STANDS, TALL, TENTS, YARD, corners, extraTrees, pairs, projectors, sortTrees, standAt } from '../src/world/madrid.js';
 import LOOK from '../src/world/look/madrid.js';
+import { pieces } from '../src/world/paint.js';
 import { frame } from '../src/world/build.js';
 import { inside } from '../src/world/stands.js';
 import { pitBuilding } from '../src/world/util.js';
@@ -61,4 +62,8 @@ test('both tunnels are lit from the right wall: projectors all the way through, 
 });
 test('every footbridge and every sheet on the fence carries one of the sponsors of the walls', () => {
   const names = new Set(LOOK.boards.map((b) => b[2])); assert.deepEqual(Object.keys(OVER).map(Number).sort((a, b) => a - b), scenery.bridges.map((b) => b.s).sort((a, b) => a - b)); for (const n of [...Object.values(OVER), ...TALL.map((t) => t[3])]) assert.ok(names.has(n), n);
+});
+test('the paved verges never lie under a painted field, where the two would flicker', () => {
+  const all = pieces(T, LOOK.fields), paved = all.filter((q) => q.c === LOOK.fields[0][5]), paint = all.filter((q) => q.c !== LOOK.fields[0][5]), mid = ({ P: Q }) => [0, 1].map((k) => Q.reduce((s, p) => s + p[k], 0) / Q.length); assert.ok(paved.length && paint.length);
+  for (const a of paved) for (const b of paint) assert.ok(!inside(b.P, ...mid(a)) && !inside(a.P, ...mid(b)) && !a.P.some((p) => inside(b.P, ...p)) && !b.P.some((p) => inside(a.P, ...p)), `paving under paint near ${mid(a).map(Math.round)}`);
 });
