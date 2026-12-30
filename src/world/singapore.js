@@ -7,7 +7,8 @@ import { flooded, geometry, loadTexture, patch, pitBuilding, rng, simplerFar, su
 import { beside, frame } from './build.js';
 import { Fronts, Names, Screens, frontMaterial, glowing } from './neon.js';
 import { PIPE, Site, banner, bleachers, facing, inside, lamps, rail } from './stands.js';
-import { trussMaterials, trusses } from './trusses.js';
+import { lamp } from './lamps.js';
+import { trussMaterials } from './trusses.js';
 import { standFront } from './vegas.js';
 
 const r = rng(1965), LEFT = 1, RIGHT = -1, V = (x, y, z) => new THREE.Vector3(x, z, -y);
@@ -23,7 +24,7 @@ export const STANDS = [
   { front: [673, 396, 671, 412, 669, 428, 667, 440], depth: 16, style: open('Turn 1', [[1, 17, 0, 0.96]], { roof: 'deck', front: 'panel', skirt: [0] }) },
   { front: [652, 466, 632, 466, 612, 466, 592, 466], depth: 17, style: open('Turn 2', [[0.5, 19, 0, 0.94], [0.5, 17, 0.8, 0.88]], { tint: '#93a4b5', skirt: [5, 1] }) },
   { from: 476, to: 528, side: LEFT, depth: 10, style: open('Chicane', [[1, 9, 0, 0.93]], { base: 1.2, flags: 2, skirt: [4] }) },
-  { from: 872, to: 976, side: RIGHT, depth: 17, style: open('Republic', [[0.42, 18, 0, 0.86], [0.58, 19, 0, 0.93]], { skirt: [6, 0, 2] }) },
+  { from: 872, to: 976, side: LEFT, depth: 17, style: open('Republic', [[0.42, 18, 0, 0.86], [0.58, 19, 0, 0.93]], { skirt: [6, 0, 2] }) },
   { from: 1236, to: 1306, side: LEFT, depth: 10, style: open('Raffles', [[1, 9, 0, 0.95]], { tint: '#b98a4a', roof: 'sheet', front: 'panel', skirt: [2] }) },
   { from: 1866, to: 1972, side: RIGHT, depth: 18, style: open('Stamford', [[0.3, 19, 0, 0.9], [0.4, 20, 0, 0.97], [0.3, 17, 1.2, 0.84]], { skirt: [1, 4, 0], flags: 5 }) },
   { from: 2414, to: 2484, side: LEFT, depth: 24, style: open('Padang A', [[0.5, 26, 0, 0.98], [0.5, 26, 0, 0.95]], { base: 2.2, rise: 0.43, seat: 'bucket', tint: '#c4c8c8', front: 'panel', flags: 5, skirt: [0, 5] }) },
@@ -193,8 +194,42 @@ function square(C, site) {
   const T = C.track; for (let s = 3965; s < 4236; s += 9) { const a = beside(T, s, RIGHT, 3.2), b = beside(T, s + 9, RIGHT, 3.2), F = frame(a, b, C.groundZ(...a)); site.kitAt(...a).box('ribbed', F, [0, F.l], [-0.05, 0.05], [-0.6, 3], '#e8e9e6'); if (Math.round(s / 9) % 3) banner(site.cloths, (t, o, h) => F.at(F.l - t, -0.1 - o * 0.1, h), 0.3, F.l - 0.3, 0.5, 2.7, [1, 0, 3, 2][Math.round(s / 36) % 4]); }
 }
 
-/** The light trusses, all round the lap: metres along it from and to, and the side they stand on. */
-export const TRUSSES = [[4700, 5210, RIGHT], [420, 730, RIGHT], [880, 1050, LEFT], [1190, 1790, LEFT], [1830, 2010, LEFT], [2040, 2210, RIGHT], [2250, 2640, LEFT], [2660, 2870, RIGHT], [3060, 3540, LEFT], [3570, 3900, RIGHT], [3910, 4290, LEFT], [4440, 4660, RIGHT]];
+/** The light trusses, all round the lap: metres along it from and to, and the side they stand on. Seen on pictures from the cars: right on the pit straight, inside Turn 5, before Turn 13 and past the Esplanade; left before Turn 9 and on Raffles Avenue. */
+export const TRUSSES = [[4700, 5210, RIGHT], [420, 730, RIGHT], [880, 1050, RIGHT], [1190, 1790, LEFT], [1830, 2010, LEFT], [2040, 2210, LEFT], [2250, 2640, LEFT], [2660, 2870, RIGHT], [2962, 3024, RIGHT], [3060, 3540, LEFT], [3570, 3900, RIGHT], [3910, 4290, LEFT], [4440, 4660, RIGHT]];
+const RIG = { high: 10, span: 32, reach: 37, every: 4, each: 12 }; // m: height of the truss, from pylon to pylon, how far the light goes, between lamps, and between the lamps that are counted (three real ones each)
+/** Which way each lamp in a row is turned, in radians from straight across the road, and how far down it looks. Neighbours differ, so some show their face and others their back. */
+const TURNS = [[0.1, 0.62], [-0.75, 0.7], [0.5, 0.95], [-0.2, 0.58], [0.95, 0.75], [-0.45, 0.9], [0.25, 0.66], [-1.05, 0.8], [0.7, 0.6]];
+const under = (C, x, y) => C.scenery.bridges.some((b) => { for (let i = 0; i + 3 < b.p.length; i += 2) { const [ax, ay, bx, by] = b.p.slice(i, i + 4), t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2))); if (Math.hypot(x - ax - (bx - ax) * t, y - ay - (by - ay) * t) < b.w / 2 + 3) return true; } return false; });
+/** Lamps on straight pieces of lattice truss between slim square pylons behind the fence. Where the row changes sides, a piece of it crosses the road. */
+function lighting(C, site) {
+  const T = C.track, { high: H, span, reach, every, each } = RIG, GREY = '#a4a9ac', rand = rng(16), up = new THREE.Vector3(0, 1, 0); let count = 0;
+  const slab = (K, m, c, [r, u, f], w, h, d0, d1, color) => { const p = (a, b, d) => c.clone().addScaledVector(r, a * w).addScaledVector(u, b * h).addScaledVector(f, d), Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]]; K.face(m, Q.map(([a, b]) => p(a, b, d1)), color); K.face(m, Q.map(([a, b]) => p(-a, b, d0)), color); Q.forEach(([a, b], k) => { const [e, g] = Q[(k + 1) % 4]; K.face(m, [p(a, b, d0), p(e, g, d0), p(e, g, d1), p(a, b, d1)], color); }); };
+  const rows = TRUSSES.map(([from, to, side]) => { const n = Math.round((to - from) / span); return Array.from({ length: n + 1 }, (_, k) => { const s = (from + ((to - from) * k) / n) % T.length, [x, y] = beside(T, s, side, 1.5), hd = T.posAt(s).hd; return { x, y, side, g: C.groundZ(x, y), hd, off: under(C, x, y) }; }); });
+  rows.forEach((row, q) => row.forEach((p, k) => {
+    if (p.off) return; const K = site.kitAt(p.x, p.y), c = Math.cos(p.hd), s = Math.sin(p.hd), F = frame([p.x - 0.16 * c, p.y - 0.16 * s], [p.x + 0.16 * c, p.y + 0.16 * s], p.g), tip = H + 1.7;
+    K.box('truss', F, [0, 0.32], [-0.16, 0.16], [-0.4, tip], GREY); K.box('concrete', F, [-0.55, 0.87], [-0.7, 0.7], [-0.4, 0.5], '#8f8e88'); K.box('truss', F, [-0.18, 0.5], [-0.42, 0.42], [H - 0.12, H + 0.08], '#6d7174'); if ((k * 5 + q) % 7 < 2) K.box('neon', F, [0.1, 0.22], [-0.06, 0.06], [tip, tip + 0.16], '#2bff66');
+    const o = row[k + 1] ?? rows[(q + 1) % rows.length][0], cross = o.side !== p.side, l = Math.hypot(o.x - p.x, o.y - p.y); if (o.off || l > 44 || l < 5) return; for (let i = 1; i < 6; i++) if (under(C, p.x + ((o.x - p.x) * i) / 6, p.y + ((o.y - p.y) * i) / 6)) return;
+    const S = frame([p.x, p.y], [o.x, o.y], 0), dir = -p.side, at = (t, e, h) => S.at(t, dir * -e, lerp(p.g, o.g, t / l) + H + h), m = Math.max(2, Math.round(l / 1.3)), along = at(1, 0, 0).sub(at(0, 0, 0)).setY(0).normalize(), over = at(0, 1, 0).sub(at(0, 0, 0)).normalize();
+    for (const [e, h] of [[0.28, 0], [-0.28, 0], [0, 0.5]]) K.pipe('truss', at(0, e, h), at(l, e, h), 0.035, 4, GREY); for (let i = 0; i < m; i++) { const a = (i * l) / m, b = ((i + 1) * l) / m, odd = i % 2; for (const e of [-0.28, 0.28]) K.pipe('truss', at(a, odd ? e : 0, odd ? 0 : 0.5), at(b, odd ? 0 : e, odd ? 0.5 : 0), 0.017, 3, GREY); }
+    for (const [a, b] of [[0, 5], [l, l - 5]]) K.pipe('truss', at(a, 0, 1.6), at(b, 0, 0.5), 0.012, 3, '#54585b');
+    const n = Math.max(2, Math.round(l / every)); for (let i = 0; i < n; i++) { // the lamps: a dark finned back, and a face that stands out a little, so that it is seen from the side as well
+      const [yaw, tilt] = TURNS[(count++ * 4 + q) % TURNS.length], turn = yaw + 0.16 * (rand() - 0.5), down = tilt + 0.12 * (rand() - 0.5), t = ((i + 0.5 + 0.16 * (rand() - 0.5)) * l) / n, to = over.clone().multiplyScalar(Math.cos(turn) * (cross ? (i % 2 ? 1 : -1) : 1)).addScaledVector(along, Math.sin(turn)).multiplyScalar(Math.cos(down)).addScaledVector(up, -Math.sin(down)), r = to.clone().cross(up).normalize(), axes = [r, r.clone().cross(to), to], c3 = at(t, 0.12, -0.52);
+      K.pipe('truss', at(t, 0.12, 0), c3, 0.03, 4, '#54585b'); slab(K, 'lampBack', c3, axes, 0.37, 0.29, -0.2, 0.02, '#26282b'); slab(K, 'beam', c3, axes, 0.33, 0.25, 0.02, 0.09, '#f7f8ff');
+    }
+    const e = Math.max(2, Math.round(l / each)); for (let i = 0; i < e; i++) { const [x, y] = S.ground(((i + 0.5) * l) / e, -0.12 * dir), h = lerp(p.g, o.g, (i + 0.5) / e) + H - 0.6; C.lamps.push(lamp(cross ? { x, y, z: h, wide: 0.15, reach } : { x, y, z: h, aim: [over.x, -over.z, -0.62], wide: 0.4, reach })); } // turned towards the far side, as they are on the real trusses: that keeps the road even and leaves what is behind the lamps dark
+  }));
+}
+
+/** Lines of the public roads that the race borrows, which stay under the racing line: metres along the lap from and to, then how far each broken line is left of the middle. Read off the satellite picture. */
+const LANES = [[638, 742, 1.6, -3.1], [860, 975, 1.6, -1.9], [1050, 1080, 2.4, -1.2], [1165, 1478, 3.6, 0.5, -2.7], [1545, 1775, 2.4, -0.9], [1822, 1882, 2, -0.8, -3.6], [1884, 1985, 0.2, -3.1], [2014, 2150, 2.7, -0.9], [2252, 2425, 3.1, 0.3, -2.7], [2440, 2585, 3, 0.2], [3064, 3425, 2, -0.8, -3.4], [3430, 3535, 0.3, -2.4], [3596, 3758, 4.1, 1.7, -0.7], [3765, 3955, 2.7, -0.9], [3965, 4236, 2.9, -0.5]];
+/** The ones without a break: the bus lane of Raffles Avenue, and the double yellow line past the Esplanade. */
+const SOLID = [[4030, 4238, -2.8, 0.2, '#d9d9d4'], [3612, 3796, -3.45, 0.11, '#c9a21c'], [3612, 3796, -3.72, 0.11, '#c9a21c'], [1412, 1478, -5.1, 0.11, '#b9b04a']];
+function lanes(C, flood) {
+  const T = C.track, pos = [], col = [], idx = [], rand = rng(48), road = new THREE.Color(0.085, 0.084, 0.081), c = new THREE.Color();
+  const dash = (a, b, d, w, colour) => { const line = T.line[Math.round(a / T.step) % T.n], rubbed = Math.exp(-(((d - line) / 1.3) ** 2)), left = Math.max(0, 0.8 - 0.5 * rubbed - 0.35 * rand()); if (left < 0.12) return; c.set(colour).lerp(road, 1 - left); const k = pos.length / 3; for (const s of [a, b]) for (const e of [d + w / 2, d - w / 2]) { const p = T.posAt(s, e); pos.push(p.x, p.z + 0.005, -p.y); col.push(c.r, c.g, c.b); } idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }; // worn by traffic, most of all where the race cars go
+  for (const [from, to, ...D] of LANES) for (const d of D) { const off = rand(); for (let s = from + off; s < to - 1.5; s += 3.75) dash(s, s + 1.3, d, 0.13, '#deded9'); } for (const [from, to, d, w, colour] of SOLID) for (let s = from; s < to; s += 2) dash(s, s + 2, d, w, colour);
+  const m = new THREE.Mesh(geometry(pos, idx, { color: [col, 3] }), flooded(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -5 }), flood, 0.35)); m.receiveShadow = true; m.name = 'lanes'; return m;
+}
 
 /** The bay: dark water with small waves, and the lights of the city drawn out in it. The city is painted once, as seen from the middle of the bay, and every ripple looks up its colour there. */
 /** Shores of the water past the edge of the detailed ground, read off the wide satellite picture: the south end of the bay, the channel with the Kallang basin, and the strait. */
@@ -259,10 +294,10 @@ export function build(C, flood, time) {
     rim: patch(glowing(), 'flyer', { uniforms: { uRim: time }, vertHead: 'varying vec3 vRim;', vert: { begin_vertex: '@\nvRim = position;' }, fragHead: 'varying vec3 vRim; uniform float uRim;', frag: { emissivemap_fragment: '@\ntotalEmissiveRadiance *= mix(vec3(0.75, 0.82, 1.0), mix(vec3(1.0, 0.16, 0.2), vec3(0.45, 0.25, 1.0), 0.5 + 0.5 * sin(uRim * 0.11)), smoothstep(0.2, 0.8, 0.5 + 0.5 * sin(uRim * 0.2 + vRim.y * 0.03)));' } }) });
   // two of the map's bridges are not over the track: the footway of Anderson Bridge, and the other half of the Esplanade Bridge at the road's own height
   S.bridges = S.bridges.filter((b) => !(b.p[0] < -400 && b.p[1] < -300)); const green = plant(S, T); S.trees = green.rest;
-  town(C, site, drawn); pits(C, site, screens, names); colonial(C, site); anderson(C, site); domes(C, site); wheel(C, site); sands(C, site); lotus(C, site); footbridges(C, site); square(C, site); trusses(C, site, TRUSSES);
+  town(C, site, drawn); pits(C, site, screens, names); colonial(C, site); anderson(C, site); domes(C, site); wheel(C, site); sands(C, site); lotus(C, site); footbridges(C, site); square(C, site); lighting(C, site);
   for (const st of STANDS) { const front = railOf(st, T, S), K = site.kitAt(front[0], front[1]); bleachers(C, K, { front, depth: st.depth }, st.style, site.blocks, site.cloths, site.flags); }
   const { near, far, dots, glow } = site.city, walls = frontMaterial(flood), towers = frontMaterial(flood), wood = trees(C, flood, green), lights = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(dots, 3)).setAttribute('color', new THREE.Float32BufferAttribute(glow, 3)), new THREE.PointsMaterial({ size: 2.2, sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-  const chunks = site.finish(time); g.add(near.mesh(walls), far.mesh(towers), bay(C, flood, time), wood, lights, screens.mesh(), names.mesh());
+  const chunks = site.finish(time); g.add(near.mesh(walls), far.mesh(towers), bay(C, flood, time), wood, lights, lanes(C, flood), screens.mesh(), names.mesh());
   const NIGHT = { neon: [0.15, 2.2], pale: [0, 0.17], hull: [0, 0.05], amber: [0, 0.62], silver: [0, 0.03], cabin: [0, 0.45], beam: [0, 5], crown: [0, 0.75], rim: [0, 1.1] };
   return { group: g, chunks, draws: (b) => drawn.get(b), update(night) { site.update(night); for (const [k, [day, dark]] of Object.entries(NIGHT)) M[k].emissiveIntensity = day + dark * night; walls.emissiveIntensity = 1.15 * night; towers.emissiveIntensity = 3.4 * night; wood.userData.lit(night); screens.mat.emissiveIntensity = 0.75 + 0.5 * night; names.mat.color.setScalar(0.75 + 0.7 * night); lights.visible = night > 0.2; lights.material.opacity = night; } };
 }
