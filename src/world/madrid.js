@@ -8,9 +8,12 @@
 // Guessed: every wall not seen from above, heights of the halls (12 to 21 m), all colours of seats, steel and banners, rows and how full each stand is, the pit building's colours, glass, columns, roofs and stair towers and where each annex ends (no source describes its front), tents, cars, containers, the size and exact spot of the flag, which trees are stone pines, the trees on the golf course.
 import * as THREE from 'three';
 import { makeCrowd } from './crowd.js';
-import { GRAIN, NOISE, flooded, geometry, loadTexture, noiseMap, patch, pitBuilding, rng, sunThrough } from './util.js';
+import { GRAIN, NOISE, canvasTexture, flooded, geometry, loadTexture, noiseMap, patch, pitBuilding, rng, sunThrough, toWall } from './util.js';
 import { frame } from './build.js';
-import { Fronts, Names, frontMaterial } from './neon.js';
+import { Fronts, Names, frontMaterial, glowing } from './neon.js';
+import { lamp } from './lamps.js';
+import { outsideLane } from '../sim/pit.js';
+import LOOK from './look/madrid.js';
 import { glazing, roomGlass } from './rooms.js';
 import { EDGE, WAYS, motorway } from './madrid-motorway.js';
 import { PIPE, Site, banner, bleachers, facing, hash, inside, marquee, rail, small } from './stands.js';
@@ -226,6 +229,89 @@ function town(C, site, drawn) {
 }
 const K_ = (site, F) => site.townAt(...F.ground(0, 0));
 
+/** Whose sheet hangs on the footbridge at so many metres along the lap. Seen: 730, 2488, 3216, 3664 and 4502; the others carry the colours of the walls below them. */
+export const OVER = { 730: 'LOUIS VUITTON', 1056: 'LOUIS VUITTON', 1264: 'LOUIS VUITTON', 2488: 'MSC CRUISES', 3216: 'QATAR AIRWAYS', 3460: 'QATAR AIRWAYS', 3664: 'PIRELLI', 4502: 'DHL', 4678: 'DHL', 5298: 'TAG HEUER' };
+/** Tall sheets on the fence, above the wall: [from, to, side, whose, how often]. Seen before the first tunnel, in the left-hander before La Monumental and at Turn 1. */
+export const TALL = [[1566, 1616, 1, 'crypto.com', 4], [2329, 2347, -1, 'QATAR AIRWAYS', 2], [2399, 2409, -1, 'QATAR AIRWAYS', 1], [432, 452, 1, 'TAG HEUER', 2]];
+const LINES = LOOK.boards.length, SHEET = [1024, 1024];
+/** Printed cloth in the sponsors' colours, all from one picture with a row for every entry of `boards`. */
+class Sheets {
+  constructor() { Object.assign(this, { p: [], u: [], i: [] }); }
+  /** Hangs one along its foot, a line of points from left to right as people read it. high: metres; times: how often the words stand on it. */
+  add(whose, foot, high, times = 1) {
+    const row = LOOK.boards.findIndex((b) => b[2] === whose), far = [0]; foot.forEach((a, k) => { if (k) far.push(far[k - 1] + a.distanceTo(foot[k - 1])); }); const l = far.at(-1), at = (s) => { let k = 1; while (k < far.length - 1 && far[k] < s) k++; return foot[k - 1].clone().lerp(foot[k], (s - far[k - 1]) / (far[k] - far[k - 1])); };
+    const one = l / times, n = Math.max(1, Math.round(one / 2.5)), wide = ((one / high) * SHEET[1]) / LINES / SHEET[0], [low, top] = [row + 0.96, row + 0.04].map((v) => 1 - v / LINES);
+    for (let q = 0; q < times; q++) for (let k = 0; k <= n; k++) { const a = at(q * one + (one * k) / n), b = this.p.length / 3, u = 0.5 + (k / n - 0.5) * wide; this.p.push(a.x, a.y - 0.03 * r(), a.z, a.x, a.y + high - 0.05 * r(), a.z); this.u.push(u, low, u, top); if (k) this.i.push(b - 2, b, b - 1, b - 1, b, b + 1); } // tied at the edges, so never quite straight
+  }
+  mesh(flood) {
+    const map = canvasTexture(...SHEET, (c, w, h) => { const H = h / LINES; c.textAlign = 'center'; c.textBaseline = 'middle'; LOOK.boards.forEach(([cloth, ink, words], k) => { c.fillStyle = cloth; c.fillRect(0, k * H, w, H); c.fillStyle = ink; c.font = `700 ${H * 0.66}px "Titillium Web", system-ui`; c.fillText(words, w / 2, (k + 0.53) * H, w * 0.62); }); for (let k = 0; k < 500; k++) { c.fillStyle = `rgba(${k % 2 ? '16,14,12' : '230,226,218'},${0.02 + 0.04 * r()})`; c.fillRect(r() * w, r() * h, 1 + 10 * r(), H * (0.1 + 0.5 * r())); } }, { wrap: false });
+    const m = new THREE.Mesh(geometry(this.p, this.i, { uv: [this.u, 2] }), flooded(new THREE.MeshStandardMaterial({ map, roughness: 0.75, side: THREE.DoubleSide }), flood, 0.35)); m.castShadow = m.receiveShadow = true; m.name = 'sheets'; return m;
+  }
+}
+/** The footbridges: scaffolding under a black lattice, hung with cloth from end to end, and a covered stair tower at each end where there is room for one. */
+function footbridges(C, site, sheets) {
+  const T = C.track, W = 2.2, FOOT = 6.15, HIGH = 3.2, DEEP = 2.8, o = {}, stands = C.scenery.stands.map(standAt), free = (x, y) => { T.wall(x, y, o); return o.d < -1.2 && outsideLane(C.lane, x, y) > 1.5; };
+  const empty = (x, y) => free(x, y) && !C.scenery.buildings.some((b) => inside(pairs(b.p), x, y)) && !stands.some((st) => { const f = pairs(st.front); return f.slice(1).some((b, i) => { const a = f[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.3) return false; const F = frame(a, b, 0), s = (x - a[0]) * F.ux + (y - a[1]) * F.uy, d = (x - a[0]) * F.uy - (y - a[1]) * F.ux; return s > -1 && s < l + 1 && d > -0.5 && d < st.depth + 0.5; }); });
+  for (const b of C.scenery.bridges) {
+    const F = frame(b.p.slice(0, 2), b.p.slice(-2), T.z[Math.round(b.s / T.step) % T.n]), l = F.l, K = site.kitAt(b.p[0], b.p[1]), whose = OVER[b.s], cloth = LOOK.boards.find((q) => q[2] === whose)[0], BLACK = '#1b1c1e';
+    K.box('paint', F, [0, l], [-W, W], [FOOT, FOOT + HIGH - 0.1], BLACK); sheets.add(whose, [F.at(0, W + 0.04, FOOT), F.at(l, W + 0.04, FOOT)], HIGH); sheets.add(whose, [F.at(l, -W - 0.04, FOOT), F.at(0, -W - 0.04, FOOT)], HIGH);
+    const n = Math.round(l / 1.6), low = FOOT - 0.42; for (const e of [-W + 0.1, 0, W - 0.1]) { K.pipe('paint', F.at(0, e, low), F.at(l, e, low), 0.05, 4, BLACK); for (let k = 0; k < n; k++) K.pipe('paint', F.at((k * l) / n, e, k % 2 ? low : FOOT), F.at(((k + 1) * l) / n, e, k % 2 ? FOOT : low), 0.03, 3, BLACK); } for (let k = 0; k <= n; k += 2) K.pipe('paint', F.at((k * l) / n, -W + 0.1, low), F.at((k * l) / n, W - 0.1, low), 0.03, 3, BLACK);
+    for (const [a, c] of [[0, DEEP], [l - DEEP, l]]) { const spots = [a, c].flatMap((s) => [-W, W].map((e) => F.ground(s, e))), foot = Math.min(...spots.map((p) => C.groundZ(...p))) - F.z - 0.3; // a tower, or bare posts wherever one can stand
+      if (spots.every((p) => empty(...p))) { K.box('paint', F, [a, c], [-W - 0.02, W + 0.02], [foot, FOOT + HIGH + 0.25], cloth); for (const s of [a, c]) for (const e of [-1, 1]) K.pipe('steel', F.at(s, e * (W + 0.07), foot), F.at(s, e * (W + 0.07), FOOT + HIGH + 0.9), 0.03, 4, '#c3c6c8'); }
+      else for (const s of [a + 0.3, c - 0.3]) for (const e of [-W + 0.3, W - 0.3]) { const p = F.ground(s, e); if (free(...p)) K.pipe('steel', F.at(s, e, C.groundZ(...p) - F.z - 0.3), F.at(s, e, FOOT), 0.09, 6, '#8f9497'); } }
+  }
+}
+/** The point d metres out from the middle of the road on one side, h metres above the road. */
+const off = (T, s, side, d, h) => { const p = T.posAt(s, side * d); return V(p.x, T.posAt(s).z + h, -p.y); };
+function tallSheets(C, sheets) {
+  const T = C.track, o = {}, wall = (s, side) => { let d = toWall(T, Math.round(s / T.step) % T.n, side); for (let k = 0; k < 3; k++) { const p = T.posAt(s, side * d); T.wall(p.x, p.y, o); d += o.d; } return d; };
+  for (const [from, to, side, whose, times] of TALL) { const n = Math.ceil((to - from) / 2), foot = Array.from({ length: n + 1 }, (_, k) => { const s = from + ((to - from) * k) / n; return off(T, s, side, wall(s, side) + 0.14, 1.12); }); sheets.add(whose, side > 0 ? foot : foot.reverse(), 1.35, times); } // on the right people read against the direction of travel
+}
+
+/** The light in both tunnels, m. A truss runs along the right wall just under the roof, with a hooded projector about every 2 m that points across the road and along with the traffic. The amber lamps high on both walls are the tunnel's own. Seen at the mouth of the first tunnel; guessed: the second one, and how strong and how white the projectors are. */
+export const TRUSS = { side: -1, high: 4.2, out: 0.1, every: 2 }, AMBER = { first: 2.6, every: 6.4, high: 4.3 };
+/** How far the inside of a tunnel's wall stands from the middle of the road at s: always a little in front of the concrete of structures.js, without the small steps of the barrier. */
+export function tunnelSide(T, [from, to], side) {
+  const n = Math.max(1, Math.round((to - from) / 2)), w = Array.from({ length: n + 1 }, (_, k) => toWall(T, Math.round((from + ((to - from) * k) / n) / T.step) % T.n, side) + 0.5), even = w.map((v, k) => { const a = w.slice(Math.max(0, k - 2), k + 3); return Math.max(v - 0.08, a.reduce((p, q) => p + q, 0) / a.length - 0.04); });
+  return (s) => { const q = Math.min(n - 1e-6, Math.max(0, ((s - from) / (to - from)) * n)), k = Math.floor(q); return even[k] + (even[k + 1] - even[k]) * (q - k); };
+}
+/** Every projector: where it hangs, x and y on the plan and z up, and the way it points as [east, north, up]. */
+export function projectors(T) {
+  const q = rng(77), { side, high, out, every } = TRUSS; return T.tunnels.flatMap((t) => { const wall = tunnelSide(T, t, side); return Array.from({ length: Math.floor((t[1] - t[0] - 1.5) / every) }, (_, k) => {
+    const s = t[0] + 1 + k * every + (q() - 0.5) * 0.6, c = T.posAt(s), p = T.posAt(s, side * (wall(s) - 0.5 + out)), ahead = 0.3 + (q() - 0.5) * 0.24, [tx, ty] = [Math.cos(c.hd), Math.sin(c.hd)]; return { s, x: p.x, y: p.y, z: c.z + high + 0.62, aim: [ty * side + tx * ahead, -tx * side + ty * ahead, -0.62 - 0.18 * q()] }; }); }); // hung by hand: never quite the same distance or angle
+}
+/** What is built into the tunnels of structures.js: brick on the walls, a dark roof on girders, the truss and all lamps. */
+function tunnels(C, site, flood) {
+  const T = C.track, M = site.M, { side, high, out } = TRUSS, ROOF = 5.57, LEDGE = 5.1, brick = { p: [], u: [], i: [] }, GREY = '#b4b9bc', DIM = '#4b4845';
+  M.projector = glowing({ emissiveIntensity: 2.6 }); M.amber = glowing({ emissiveIntensity: 1.5 });
+  for (const t of T.tunnels) {
+    const [from, to] = t, len = to - from, n = Math.round(len / 2), S = Array.from({ length: n + 1 }, (_, k) => from + (len * k) / n), m = T.posAt((from + to) / 2), K = site.kitAt(m.x, m.y), wall = { 1: tunnelSide(T, t, 1), '-1': tunnelSide(T, t, -1) };
+    const strip = (tint, a, b) => { for (let k = 0; k < n; k++) K.face('concrete', [a(S[k]), a(S[k + 1]), b(S[k + 1]), b(S[k])], tint); }, across = (s, u, h) => off(T, s, 1, wall[1](s) * (1 - u) - wall[-1](s) * u, h);
+    for (const e of [1, -1]) {
+      S.forEach((s, k) => { const b = brick.p.length / 3; for (const h of [-0.4, ROOF]) { const v = off(T, s, e, wall[e](s), h); brick.p.push(v.x, v.y, v.z); brick.u.push(s - from, h); } if (k) brick.i.push(b - 2, b, b - 1, b - 1, b, b + 1); });
+      const lip = (d, h) => (s) => off(T, s, e, wall[e](s) - d, h); strip(DIM, lip(0.75, LEDGE), lip(0.75, ROOF)); strip(DIM, lip(0, LEDGE), lip(0.75, LEDGE)); for (const s of [from, to]) K.face('concrete', [lip(0, LEDGE)(s), lip(0.75, LEDGE)(s), lip(0.75, ROOF)(s), lip(0, ROOF)(s)], DIM); // the ledge that carries the girders; it also hides the shared rows of lamps
+      for (let s = from + AMBER.first; s < to - 0.5; s += AMBER.every) { const F = [0, 0.16].map((d) => [-0.14, 0.14].map((a) => [0, 0.16].map((h) => off(T, s + a, e, wall[e](s) - d, AMBER.high + h - d * 0.5)))), [back, front] = F, dim = 0.7 + 0.3 * hash(Math.round(s), e + 2); K.face('amber', [front[0][0], front[1][0], front[1][1], front[0][1]], new THREE.Color('#ffc27a').multiplyScalar(dim)); K.face('amber', [back[0][0], back[1][0], front[1][0], front[0][0]], new THREE.Color('#ffb060').multiplyScalar(dim)); K.face('dark', [back[0][1], back[1][1], front[1][1], front[0][1]]); for (const a of [0, 1]) K.face('dark', [back[a][0], front[a][0], front[a][1], back[a][1]]); }
+    }
+    strip('#373532', (s) => across(s, 0, ROOF), (s) => across(s, 1, ROOF)); for (const u of [0.18, 0.34, 0.5, 0.66, 0.82]) { const g = 0.018; for (const [a, b] of [[[u - g, ROOF], [u - g, ROOF - 0.26]], [[u - g, ROOF - 0.26], [u + g, ROOF - 0.26]], [[u + g, ROOF - 0.26], [u + g, ROOF]]]) strip(DIM, (s) => across(s, ...a), (s) => across(s, ...b)); }
+    const at = (s, e, h) => off(T, s, side, wall[side](s) - 0.5 + out + e, high + h), bays = Math.round(len / 0.9), at_ = (k) => from + 0.3 + ((len - 0.6) * k) / bays; // three chords and the zigzag between them
+    for (const [e, h] of [[0.17, 0], [-0.17, 0], [0, 0.34]]) for (let k = 0; k < bays; k += 2) K.pipe('steel', at(at_(k), e, h), at(at_(Math.min(bays, k + 2)), e, h), 0.025, 4, GREY);
+    for (let k = 0; k < bays; k++) { for (const e of [0.17, -0.17]) K.pipe('steel', at(at_(k), k % 2 ? e : 0, k % 2 ? 0 : 0.34), at(at_(k + 1), k % 2 ? 0 : e, k % 2 ? 0.34 : 0), 0.013, 3, GREY); if (k % 8 === 3) K.pipe('steel', at(at_(k), 0, 0.34), at(at_(k), 0.1, LEDGE - high), 0.02, 4, GREY); }
+  }
+  projectors(T).forEach((l, k) => {
+    const c = V(l.x, l.z, -l.y), f = V(l.aim[0], l.aim[2], -l.aim[1]).normalize(), a = f.clone().cross(V(0, 1, 0)).normalize(), u = a.clone().cross(f), K = site.kitAt(l.x, l.y), q = (x, y, z) => c.clone().addScaledVector(a, x).addScaledVector(u, y).addScaledVector(f, z);
+    K.box('dark', { at: (x, z, y) => q(x, y, z) }, [-0.27, 0.27], [-0.14, 0.1], [-0.17, 0.17]); K.face('projector', [q(-0.23, -0.14, 0.11), q(0.23, -0.14, 0.11), q(0.23, 0.14, 0.11), q(-0.23, 0.14, 0.11)], '#fff6e6'); K.face('paint', [q(-0.36, 0.2, -0.24), q(0.36, 0.2, -0.24), q(0.36, 0.24, 0.34), q(-0.36, 0.24, 0.34)], '#c9cdcf'); K.pipe('steel', c, V(c.x, c.y - 0.3, c.z), 0.025, 4, GREY);
+    if (k % 2 === 0) C.lamps.push(lamp({ x: l.x + l.aim[0] * 0.3, y: l.y + l.aim[1] * 0.3, z: l.z - 0.1, aim: l.aim, wide: 0.05, reach: 18, color: [1, 0.96, 0.89], power: 0.06, under: true, always: true, fixed: true })); // one lamp for every two projectors
+  });
+  const wash = `vec2 lampAt = vec2((fract((vW.x - ${AMBER.first.toFixed(2)}) / ${AMBER.every.toFixed(2)} + 0.5) - 0.5) * ${AMBER.every.toFixed(2)}, ${AMBER.high.toFixed(2)} - vW.y); float cone = 0.28 + 0.42 * max(lampAt.y, 0.0), pool = exp(-lampAt.x * lampAt.x / (2.0 * cone * cone)) * (lampAt.y > 0.0 ? exp(-lampAt.y / 1.3) : exp(lampAt.y / 0.18)) * (0.65 + 0.5 * nHash(vec2(floor((vW.x - ${AMBER.first.toFixed(2)}) / ${AMBER.every.toFixed(2)} + 0.5), 3.0)));`;
+  const mat = patch(new THREE.MeshStandardMaterial({ roughness: 0.92, side: THREE.DoubleSide }), 'madridbrick', { vertHead: 'varying vec2 vW;', vert: { begin_vertex: '@\nvW = uv;' }, fragHead: `varying vec2 vW; ${NOISE}`, frag: { color_fragment: `@
+      { vec2 b = vec2(vW.x / 0.25, vW.y / 0.075); float fine = 1.0 - smoothstep(0.12, 0.55, fwidth(b.y)), wide = 1.0 - smoothstep(0.12, 0.55, fwidth(b.x)); b.x += 0.5 * mod(floor(b.y), 2.0); vec2 e = abs(fract(b) - 0.5); float joint = max(fine * smoothstep(0.38, 0.44, e.y), wide * fine * smoothstep(0.455, 0.475, e.x));
+        vec3 c = vec3(0.235, 0.088, 0.058) * (0.78 + 0.44 * mix(0.5, nHash(floor(b)), fine * wide)) * (0.62 + 0.42 * nNoise(vW * vec2(0.23, 0.9)) + 0.2 * nNoise(vW * vec2(1.9, 0.35))); diffuseColor.rgb = mix(c, vec3(0.21, 0.185, 0.16), 0.55 * joint) * mix(0.6, 1.0, smoothstep(5.6, 2.2, vW.y)); }`, // soot under the roof
+    emissivemap_fragment: `{ ${wash} totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.56, 0.23) * 1.6 * pool; }` } }); // the scallop of light below each amber lamp
+  const o = new THREE.Mesh(geometry(brick.p, brick.i, { uv: [brick.u, 2] }), flooded(mat, flood, 0.3)); o.receiveShadow = true; site.group.add(o);
+}
+/** The sponsor's cloth over the mouth of the first tunnel. */
+function lintel(C, sheets) { const T = C.track, t = T.tunnels[0], s = t[0] - 0.12; sheets.add('crypto.com', [1, -1].map((e) => off(T, s, e, tunnelSide(T, t, e)(t[0]) + 0.4, 5.3)), 1.25, 2); }
+
 export function build(C, flood, time) {
   const site = new Site(C, flood, PRINTS), { group: g, M, blocks, cloths, flags, tents } = site, B = C.scenery.buildings, drawn = new Map(), names = new Names([['IFEMA MADRID', '#f4f4f1'], ...[...Object.values(HALLS), ...Object.values(SHELLS)].filter((h) => h.no).map((h) => [`${h.no}`, '#f4f4f1'])]);
   // roofs in long sheets with standing seams, walls in upright panels; the lines fade out before they are too fine to draw
@@ -237,6 +323,7 @@ export function build(C, flood, time) {
   C.scenery.stands.forEach((st, k) => bleachers(C, site.kitAt(st.front[0], st.front[1]), standAt(st, k), STANDS[k], blocks, cloths, flags));
   TENTS.forEach((t, k) => { const P = corners(t), F = frame(P[3], P[2], Math.max(...P.map((p) => C.groundZ(...p)))); marquee(site.town, F, t[2], t[3], -1.5, tents, k * 5 + 2); });
   CRANES.forEach((c) => crane(C, site, c)); SITE.forEach((s, k) => skeleton(C, site, s, 5 - k)); skyline(C, site); flag(C, site, time); pines(C, site, sorted.pines); carPark(C, site); earth(C, site); yard(C, site);
+  const cloth = new Sheets(); footbridges(C, site, cloth); tallSheets(C, cloth); lintel(C, cloth); tunnels(C, site, flood); g.add(cloth.mesh(flood));
   const drive = motorway(C, site, time), near = town(C, site, drawn), front = frontMaterial(flood); g.add(near.mesh(front));
   const chunks = site.finish(time); g.add(names.mesh());
   for (const [x, y, w, d, n] of CROWDS) { const list = [], o = {}; for (let k = 0; k < n; k++) { const u = x + (r() - 0.5) * w, v = y + (r() - 0.5) * d; C.track.wall(u, v, o); if (o.d > -4 || TENTS.some((t) => inside(corners(t), u, v))) continue; list.push(new THREE.Matrix4().makeRotationY(r() * 6.28).setPosition(u, C.groundZ(u, v) + 0.47, -v)); } const c = makeCrowd(list, time, { stand: 1 }); g.add(c.group); chunks.push(c); }

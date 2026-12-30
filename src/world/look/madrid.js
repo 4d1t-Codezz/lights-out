@@ -9,10 +9,14 @@ const LEFT = [[555, LV], [1287, CRYPTO], [1789, null], [2159, QATAR], [2477, MSC
 const TURNS = { 1: [4775, 4784, 4805, 4817, 4823, 4829, 4835, 4839, 4849, 4853, 4859, 4865, 4871, 4877, 4883, 4889, 4895, 4903, 4909, 4915, 4921, 4927, 4931, 4937, 4941, 4945, 4949, 4953, 4957, 4961, 4967, 4971, 4977, 4983, 4989, 4995, 5001, 5007, 5013, 5019, 5025, 5031, 5037, 5043, 5049, 5055, 5061, 5067, 5073, 5079, 5083, 5089, 5095, 5101, 5107, 5113, 5119, 5125, 5131, 5137, 5143, 5149, 5155, 5161, 5167, 5173, 5179, 5185, 5191, 5197, 5203, 5209], '-1': [4775, 4781, 4785, 4789, 4799, 4803, 4815, 4819, 4825, 4831, 4839, 4848, 4855, 4861, 4867, 4873, 4879, 4885, 4891, 4897, 4903, 4909, 4915, 4921, 4927, 4933, 4942, 4952, 4961, 4969, 4975, 4981, 4987, 4993, 4999, 5005, 5011, 5017, 5023, 5029, 5035, 5041, 5047, 5053, 5059, 5065, 5071, 5077, 5083, 5089, 5095, 5101, 5107, 5113, 5119, 5125, 5131, 5137, 5143, 5149, 5155, 5161, 5167, 5173, 5181, 5187, 5193, 5199, 5205, 5211] };
 const walls = [[1, LEFT], [-1, RIGHT]].flatMap(([side, list]) => [...list.map(([s, k], i) => [s, k, list[(i + 1) % list.length][0]]).filter(([, k]) => k !== null).map(([s, k, end]) => [s, end - 1, side, k]), ...TURNS[side].map((s, i, all) => [s, (all[i + 1] ?? list.find(([, k]) => k === TAG)[0]) - 1, side, ARAMCO + (i % 2)])]);
 
-const RED = '#c3262b', YELLOW = '#e8c81e', MAROON = '#8f2a55', BLUE = '#1743a4', NAVY = '#1d3566', BLACK = '#3a3b3e', GREY = '#5c5b59';
+const RED = '#c3262b', YELLOW = '#e8c81e', MAROON = '#652c42', BLUE = '#1743a4', NAVY = '#1d3566', BLACK = '#3a3b3e', GREY = '#5c5b59', ASPHALT = '#565553';
 /** Long stripes behind the white line, as down the inside of La Monumental. */
 const stripes = (from, to, side, edges) => edges.slice(1).map((far, k) => [from, to, side, edges[k], far, k % 2 ? RED : YELLOW]);
+// Grass grows between road and wall on the older map; on every picture the asphalt runs up to the wall. [side, from, to, ...]
+const PAVED = [[1, 195, 220, 515, 565, 615, 645, 1155, 1180, 1515, 1622, 1875, 1965, 2320, 2425, 2515, 2825, 2915, 3000, 3590, 3955, 4222, 4400, 4495, 4985, 5075, 5100, 5255, 5285], [-1, 395, 485, 595, 765, 1075, 1120, 1155, 1180, 1235, 1280, 1415, 1622, 1815, 1885, 1915, 1985, 2035, 2185, 2295, 2405, 2515, 3005, 3775, 3845, 4222, 4325, 4415, 4440, 4475, 4945]];
+const paved = PAVED.flatMap(([side, ...at]) => at.flatMap((from, k) => (k % 2 ? [] : [[from, at[k + 1], side, 0.4, 2.2, ASPHALT], [from, at[k + 1], side, 2.2, 16, ASPHALT]])));
 const fields = [
+  ...paved,
   // Turn 1: thin lines of red, yellow and red down the outside, and blacker asphalt beyond them
   [398, 497, -1, 0.7, 1.02, RED], [398, 497, -1, 1.02, 1.36, YELLOW], [398, 497, -1, 1.36, 1.7, RED], { p: [-48.8, -850.7, -51.2, -855.5, -52.8, -860.4, -53.7, -865.3, -54, -870, -54.1, -874, -54.1, -877.8, -54.1, -881.4, -54.4, -884.6, -54.8, -887.5, -55.7, -889.4, -56.7, -891, -57.8, -892.2, -60.8, -891.5, -63, -888.6, -65.8, -886.5, -66.4, -885.5, -66.9, -884.1, -67.6, -882.2, -68.3, -879.6, -69.1, -876.4, -68.9, -872, -68.4, -866.7, -67.5, -860.4, -65.5, -853.6, -58.2, -848.9, -50.5, -846], c: BLACK },
   // Turns 5 and 6: red and yellow inside the first, blue inside the second
@@ -32,5 +36,5 @@ export default {
   sky: 'clear', road: [0.52, 0.57, 0.63], rubber: 0.22, patched: 0.02, runoff: [0.6, 0.62, 0.65],
   boards: BOARDS, walls, boardShare: 1.35,
   paint: { kerb: [RED, YELLOW], block: 1.7, strip: [[0.2, '#deded9'], [99, GREY]], sections: [[2545, 2653, -1, { kerb: [RED, RED] }], [2653, 2806, -1, { kerb: [GREY, GREY] }], [2806, 2992, -1, { kerb: [RED, RED] }]] },
-  fields, tunnel: { tube: '#3a2610', color: [1, 0.66, 0.34], power: 0.25 },
+  fields, arched: true, tunnel: { tube: '#0d0b09', color: [1, 0.60, 0.27], power: 0.2 }, // madrid.js hides the shared rows of tubes behind a ledge and hangs the real lamps; the shared light is that of the amber lamps on the walls
 };
