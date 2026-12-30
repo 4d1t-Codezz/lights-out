@@ -1,10 +1,6 @@
 // What sets this circuit apart, on top of its line in places.js. Plain settings only, read off pictures from the cars (2022 to 2026) and, for the shapes of the painted run-off, off the satellite picture.
-// The painted run-off: stripes and stars in the flag's colours outside turns 2, 4 to 6 and 16 to 18, and the Texas flag outside turn 12. Stripes are listed in metres along the lap, everything else in the circuit's own metres.
+// The painted run-off: stripes in the flag's colours outside turns 2, 4 to 6 and 16 to 18, and the Texas flag outside turn 12. The real ones carry stars as well: two shapes in one place flicker in the shared mesh (paint.js), so those are left out. Stripes are listed in metres along the lap, everything else in the circuit's own metres.
 const NAVY = '#2c2f66', RED = '#a62a26', WHITE = '#c4c8c8', GREEN = '#23754f', FRESH = '#4b4b4d'; // FRESH: asphalt laid anew
-/** A star: its middle, how far its tips reach, and where the first of them points (degrees, anticlockwise from east). */
-const star = (x, y, r, turn, c) => ({ c, p: Array.from({ length: 10 }, (_, k) => { const a = ((turn + 36 * k) * Math.PI) / 180, d = k % 2 ? r * 0.382 : r; return [+(x + d * Math.cos(a)).toFixed(2), +(y + d * Math.sin(a)).toFixed(2)]; }).flat() });
-/** The same with a painted rim. */
-const rimmed = (x, y, r, turn, c, rim) => [star(x, y, r, turn, rim), star(x, y, r - 0.9, turn, c)];
 /** The ground between two lines that run the same way. */
 const between = (a, b, c) => ({ c, p: [...a, ...b.reduceRight((all, v, k) => (k % 2 ? all : [...all, v, b[k + 1]]), [])] });
 const stripes = (from, to, list) => list.map(([near, far, c]) => [from, to, 1, near, far, c]);
@@ -32,16 +28,11 @@ const FIELDS = [
   { c: WHITE, p: [-410.9, 25.2, -417, 32.8, -428.9, 47.7, -428.2, 44.8, -411.9, 24.4] },
   { c: NAVY, p: [-411.9, 24.4, -418, 32, -428.2, 44.8, -425.6, 34.9, -415.1, 21.9] },
   { c: WHITE, p: [-415.1, 21.9, -421.2, 29.5, -425.6, 34.9, -424.6, 31.6, -416.2, 21] },
-  { c: RED, p: [-416.2, 21, -424.6, 31.6, -421.9, 21.2, -419.7, 18.3] },
-  star(-111.2, 298.1, 15, 20, WHITE),
-  star(-142.7, -240.9, 11.5, 34, RED), star(-118.6, -208.6, 4.5, 20, RED), star(-87.3, -192.3, 3.8, 50, RED), ...rimmed(-103.2, -204.1, 4.2, 10, NAVY, WHITE), star(-115.6, -218, 2.2, 0, WHITE), star(-66.2, -178.2, 2.1, 30, WHITE), star(-49.3, -162.3, 2.1, 15, WHITE), ...rimmed(-126.2, -229.1, 3.4, 40, NAVY, WHITE), ...rimmed(-152.6, -302.4, 4.2, 25, NAVY, WHITE), star(-152, -324.4, 2.5, 10, RED), star(-155.6, -285.6, 2, 0, WHITE), star(-147.6, -260.3, 2, 50, WHITE), star(-141.8, -258.2, 2, 20, WHITE), star(-147, -271.8, 2.1, 35, WHITE),
-  ...rimmed(141.5, -45.9, 17.7, 4, NAVY, WHITE), ...rimmed(129.2, -70.8, 8.5, 12, NAVY, WHITE), star(119.6, -56.5, 5.5, 11, RED), star(165.1, -39.5, 7.6, 33, WHITE), star(144.1, -66.4, 4, -5, WHITE), ...rimmed(165, -18.6, 5.2, 2, NAVY, WHITE), star(153.6, -28.8, 3.2, 20, RED), star(171.4, -26.8, 2.6, 40, WHITE), star(178.6, -21.4, 3.8, 15, RED), ...rimmed(153.6, -53.6, 4.8, -20, RED, WHITE), star(123.6, -83.2, 2.7, 10, WHITE), star(113.9, -81.4, 2.8, 30, RED), ...rimmed(161.8, -50.5, 3.2, 8, NAVY, WHITE),
-  star(-62.7, -4.3, 15, 4, RED), star(-65, 14.1, 5, 22, RED), ...rimmed(-65, 27.8, 5, 0, NAVY, WHITE), ...rimmed(-71.1, -21.7, 6.5, -3, NAVY, WHITE), star(-77.8, -34.8, 5.5, 5, WHITE), star(-68.6, -42, 6.3, 31, RED), star(-77.2, -52.4, 3.5, 10, NAVY), star(-86.1, -56.7, 2.8, 0, WHITE), star(-95.6, -65.6, 2.7, 40, RED), star(-85.9, -66.4, 4.2, 25, RED), star(-96.1, -73.9, 2.4, 8, WHITE), star(-104.4, -75.9, 2, 0, WHITE), star(-108.1, -80.6, 2, 30, RED), star(-109.7, -87.2, 2, 15, WHITE), star(-56.1, 15.2, 2.5, 0, WHITE), ...rimmed(-51.7, 5.9, 2.8, 20, NAVY, WHITE),
-  star(-402.3, 5.6, 16, -10, RED), star(-421.5, 38.5, 5.5, 27, RED), star(-418.5, 25.2, 5.5, 23, WHITE), star(-406.5, 24.2, 3.3, 20, RED), ...rimmed(-389, -12.5, 8, 24, NAVY, WHITE), ...rimmed(-378.2, -17.8, 2.8, 5, NAVY, WHITE), star(-386, -28.5, 6, 24, WHITE), star(-369.8, -29, 6.2, 0, RED), star(-375.5, -43, 6, 35, RED), star(-361.7, -45.5, 4.5, 10, WHITE), ...rimmed(-367.5, -56, 4.4, 5, NAVY, WHITE), star(-356.5, -56.5, 3.3, 10, RED), star(-359, -65, 3, 20, WHITE), ...rimmed(-350.3, -65, 3, 45, NAVY, WHITE), star(-352.8, -73, 1.6, 0, NAVY), star(-342.5, -75.2, 2.2, 12, WHITE)];
+  { c: RED, p: [-416.2, 21, -424.6, 31.6, -421.9, 21.2, -419.7, 18.3] }];
 // Race weekend paint: green behind the kerbs a car runs over on its way out of a corner, closed by a white line, and red everywhere else.
 const LIP = '#8a867d', exit = (from, to, side) => [from, to, side, { strip: [[-0.24, GREEN], [-0.04, '#d6d8d4'], [99, LIP]] }];
 export default {
-  sky: 'cumulus', bluePaint: false, warmPaint: 'red', ownGrass: true, turf: '0.112, 0.104, 0.040', straw: '0.165, 0.138, 0.062', dry: 0.8, tyres: false, boardShare: 0.1, runoff: [1.12, 1.08, 0.98],
+  sky: { day: { sky: 1.8, veil: [[1, 1.4, 1.55], 0.4, [0.34, 0.7, 0.88]] } }, bluePaint: false, warmPaint: 'red', ownGrass: true, turf: '0.112, 0.104, 0.040', straw: '0.165, 0.138, 0.062', dry: 0.8, tyres: false, boardShare: 0.1, runoff: [1.12, 1.08, 0.98],
   paint: { kerb: ['#9c2624', '#d9d9d5'], strip: [[99, RED]], turf: [], sections: [exit(480, 622, -1), exit(676, 772, -1), exit(1216, 1299, -1), exit(1302, 1393, 1), exit(1988, 2164, -1), exit(2185, 2540, -1), exit(2594, 2655, -1), exit(3776, 3916, -1), exit(4285, 4398, -1), exit(5043, 5165, -1), exit(5341, 5484, -1), [5484, 372, -1, { strip: [[99, '#262c52']] }], [1299, 1512, -1, { strip: [[-0.2, RED], [99, '#d6d8d4']] }]] },
   fields: FIELDS,
   boards: [['#20232e', '#d9dadb', 'MSC'], ['#1f4a90', '#e6e8ea', 'AMEX'], ['#2a2668', '#e8e6ea', 'Barilla'], ['#1c7f88', '#e6eeee', 'allwyn'], ['#1d4a2b', '#e4e8e4', 'Heineken'], ['#d9a514', '#a8161a', 'DHL'], ['#dcb411', '#a3141b', 'PIRELLI'], ['#1b2a5a', '#dfe4ea', 'salesforce'], ['#5a1231', '#e6e0e2', 'QATAR AIRWAYS'], ['#141518', '#c9cacb', 'FORMULA 1']],
