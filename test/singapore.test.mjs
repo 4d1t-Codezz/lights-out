@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { inside } from '../src/world/stands.js';
-import { HEIGHTS, LOOKS, SPECIAL, STANDS, TRUSSES, plant, railOf, underStand } from '../src/world/singapore.js';
+import { HEIGHTS, LOOKS, SPECIAL, STANDS, TRUSSES, overhead, plant, railOf, rigging, underStand } from '../src/world/singapore.js';
+import { balance, shine } from '../src/world/lamps.js';
 import { beside } from '../src/world/build.js';
 import { outsideLane } from '../src/sim/pit.js';
 
@@ -39,6 +40,16 @@ test('the light trusses leave the stands and the pit lane alone', () => {
   const rails = STANDS.map((st) => ({ f: railOf(st, T, scenery), depth: st.depth })), bad = [];
   for (const [from, to, side] of TRUSSES) { const n = Math.round((to - from) / 32); for (let k = 0; k <= n; k++) { const [x, y] = beside(T, (from + ((to - from) * k) / n) % T.length, side, 1.5); if (underStand(rails, x, y, 0.4)) bad.push(`pylon at ${x.toFixed(0)}, ${y.toFixed(0)}: in a stand`); for (let i = 0; i < L.n; i += 4) if (Math.hypot(L.x[i] - x, L.y[i] - y) <= 4) { bad.push(`pylon at ${x.toFixed(0)}, ${y.toFixed(0)}: in the pit lane`); break; } } }
   assert.deepEqual(bad, []);
+});
+test('the lamps light the road from one side: the wall across from them is bright, the one below them and the town behind it are dark', () => {
+  const { lights } = rigging(T, overhead(scenery.bridges), () => 0); balance(lights, T); assert.ok(lights.length < 450, `${lights.length} lamps`);
+  // the side the lamps are on, as seen on pictures taken from the cars: the grid, Turn 5, before Turn 9, before the hairpin, the Esplanade, Raffles Avenue
+  for (const [s, side] of [[100, -1], [975, -1], [2112, 1], [2995, -1], [3300, 1], [3700, -1], [4090, 1]]) {
+    const c = T.posAt(s), i = Math.round(s / T.step), nx = -Math.sin(c.hd), ny = Math.cos(c.hd), lit = (d, z, face) => lights.reduce((a, l) => { const p = T.posAt(s, d), v = [l.x - p.x, l.y - p.y, l.z - z], q = Math.hypot(...v), cos = face ? (v[0] * nx + v[1] * ny) * face : v[2]; return a + (cos > 0 ? (shine(l, p.x, p.y, z) * cos) / q : 0); }, 0);
+    const edge = (q) => q * ((q > 0 ? T.wl : T.wr)[i] + 1.5), road = [-4, -2, 0, 2, 4].map((d) => lit(d, 0)), mean = road.reduce((a, v) => a + v) / 5, far = lit(edge(-side), 0.6, side), near = lit(edge(side), 0.6, -side);
+    assert.ok(far > 0.3 * mean, `${s} m: the far wall gets ${(far / mean).toFixed(2)} of the road's light`); assert.ok(near < 0.1 * far, `${s} m: the wall below the lamps gets ${(near / far).toFixed(2)} of the light of the one across`);
+    if (Math.abs(T.rl.k[i]) < 0.006) assert.ok(Math.max(...road) < 3 * Math.min(...road), `${s} m: the road is lit from ${Math.min(...road).toFixed(2)} to ${Math.max(...road).toFixed(2)}`); assert.ok(lit(edge(side) + side * 12, 3, side) < 0.05 * mean && lit(edge(-side) - side * 14, 3, side) < 0.2 * mean, `${s} m: the town is dark`);
+  }
 });
 test('heights and looks belong to buildings the map has', () => { for (const k of [...Object.keys(HEIGHTS), ...Object.keys(LOOKS), ...Object.values(SPECIAL).flat()]) assert.ok(scenery.buildings[k], `building ${k}`); });
 test('the columns of the expressway stand clear of the pit lane', () => { // surroundings.js puts one every 14 m along each bridge, from 2 m on, wherever it is behind the barriers
