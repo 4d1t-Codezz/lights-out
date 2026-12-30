@@ -3,7 +3,7 @@
 // road, runoff: dark and neutral, never brown. tyres: false, because no picture has a row of bare tyres: concrete blocks in one sponsor's colours go right round the outside of every corner.
 // vergeWidth: the ground data has 2 m of asphalt outside the white lines; in every picture the grass begins right behind them.
 // boards and walls: who had which corner, from pictures of 2022 to 2026; the lakeside from Turn 8 on and the stretches in between are partly guessed.
-const bed = (beyond) => ({ strip: [[1.5, '#aaa28c'], [99, beyond]] }), BED = bed('#55692a'), WORN = bed('#2c493b'); // green and gold kerbs lie in a bed of bare concrete, with grass or old green asphalt behind
+const bed = (beyond) => ({ strip: [[1.5, '#aaa28c'], [99, beyond]] }), BED = bed('#466026'), WORN = bed('#2c493b'); // green and gold kerbs lie in a bed of bare concrete, with grass or old green asphalt behind
 // Shapes on the ground, x and y in the circuit's own metres. Where the gravel lies: the bare earth of the satellite picture, taken out of season. Its colour and what is painted behind the kerbs: onboard pictures of Turns 1, 3, 7, 11, 13 and 14. The green behind the other kerbs is a guess.
 const FIELDS = [
   /* gravel: Turn 1 */ { p: [-409.3, -172.5, -406.5, -167.4, -402.4, -163.1, -399.7, -159.4, -397.6, -156.1, -395.8, -153.1, -393.8, -150.5, -392.1, -148.4, -391.1, -145.7, -390.2, -142.8, -389.1, -140.2, -388.3, -137.9, -387.8, -135.5, -387, -133.4, -386.3, -131.2, -386.4, -128.6, -386.6, -125.9, -386.5, -123.2, -386.9, -120.5, -387.3, -117.9, -387.1, -115.4, -387, -112.9, -387.9, -110.3, -388.7, -107.7, -389.5, -105.1, -390.4, -102.7, -390.9, -100.4, -391.3, -98.1, -392.1, -95.7, -392.8, -93.3, -393, -93.3, -393.3, -95.8, -393.5, -98.1, -393.8, -100.4, -394.2, -102.6, -394.5, -104.8, -395, -107.1, -395.6, -109.4, -396.2, -111.7, -396.9, -113.9, -397.4, -116, -397.8, -118.1, -398.4, -120.3, -398.9, -122.6, -399.4, -124.8, -399.8, -126.8, -400.3, -128.3, -400.9, -129.8, -401.5, -131.7, -402.3, -133.3, -403.5, -135.7, -404.8, -138.2, -406, -140.7, -406.9, -142.7, -408.7, -145.6, -410.5, -149.2, -412.4, -153.5, -414.6, -158.7, -416.3, -165.1, -414.3, -171.9], c: '#cdc0a6' },
@@ -27,10 +27,10 @@ export default {
   wild: true,
   sea: false,
   forest: 'ardennes',
-  leaves: [1.45, 1.6, 2.3],
-  woodTint: [0.88, 0.8, 0.86],
-  turf: '0.072, 0.128, 0.018',
-  dry: 0.14,
+  leaves: [1.6, 1.6, 2.9],
+  woodTint: [1.15, 0.94, 1.7],
+  turf: '0.058, 0.122, 0.018',
+  dry: 0.08,
   straw: '0.125, 0.110, 0.040',
   road: [0.66, 0.74, 0.84],
   runoff: [0.66, 0.74, 0.84],
@@ -41,6 +41,6 @@ export default {
   boards: [['#4d1428', '#ece6e2', 'QATAR AIRWAYS'], ['#1f2140', '#e9e9ee', 'MELBOURNE'], ['#f2b90d', '#c8191e', 'PIRELLI'], ['#d93a22', '#f7f2ee', 'Lenovo'], ['#0c4a33', '#cdb56a', 'ROLEX'], ['#15602f', '#f1f1ec', 'Heineken'], ['#17191d', '#efefec', 'aws'], ['#13204c', '#f1f1f1', 'crypto.com'], ['#241f45', '#d9cdb8', 'LOUIS VUITTON'], ['#1a2038', '#dcdce2', 'MSC']],
   walls: [[4890, 5190, 0, 0], [5190, 70, 0, 1], [70, 335, 0, 0], [335, 505, 1, 0], [335, 610, -1, 4], [640, 1186, 0, 2], [1186, 1232, 1, 6], [1240, 1420, 0, 2], [1845, 2062, 0, 3], [2085, 2300, 0, 5], [2300, 2560, 0, 9], [4040, 4330, 0, 0], [4600, 4735, 0, 7], [4735, 4890, 1, 8], [4735, 4890, -1, 0]],
   town: { glass: 48, balconies: 5, walls: ['#dcd9d0', '#cbc7bd', '#b9b2a6', '#c9cdcf', '#e6e3da', '#b08a72', '#a9adae'] },
-  paint: { kerb: ['#cf921a', '#1c9062'], block: 1.3, vergeWidth: 1.7, strip: [[0.15, '#5a574e'], [99, '#55692a']], sections: [[408, 452, 1, WORN], [470, 548, -1, BED], [340, 380, -1, BED], [1090, 1130, -1, BED], [1134, 1164, 1, WORN], [1236, 1270, 1, BED], [1278, 1348, -1, BED], [1454, 1490, -1, BED], [1488, 1556, 1, WORN], [1890, 1934, -1, BED], [1954, 2010, 1, bed('#4a4b4f')], [2014, 2048, -1, BED], [3314, 3350, 1, BED], [3434, 3470, -1, BED], [3494, 3536, 1, WORN], [4172, 4232, 1, BED], [4394, 4414, -1, BED], [4434, 4474, 1, WORN], [4694, 4712, -1, BED], [4826, 4890, 1, WORN], [4147, 4172, -1, { ...bed('#c25a50'), block: 2.6 }], [4648, 4696, 1, { ...bed('#c25a50'), block: 2.6 }], [4782, 4826, -1, bed('#3f1f26')]] },
+  paint: { kerb: ['#cf921a', '#1c9062'], block: 1.3, vergeWidth: 1.7, strip: [[0.15, '#5a574e'], [99, '#466026']], sections: [[408, 452, 1, WORN], [470, 548, -1, BED], [340, 380, -1, BED], [1090, 1130, -1, BED], [1134, 1164, 1, WORN], [1236, 1270, 1, BED], [1278, 1348, -1, BED], [1454, 1490, -1, BED], [1488, 1556, 1, WORN], [1890, 1934, -1, BED], [1954, 2010, 1, bed('#4a4b4f')], [2014, 2048, -1, BED], [3314, 3350, 1, BED], [3434, 3470, -1, BED], [3494, 3536, 1, WORN], [4172, 4232, 1, BED], [4394, 4414, -1, BED], [4434, 4474, 1, WORN], [4694, 4712, -1, BED], [4826, 4890, 1, WORN], [4147, 4172, -1, { ...bed('#c25a50'), block: 2.6 }], [4648, 4696, 1, { ...bed('#c25a50'), block: 2.6 }], [4782, 4826, -1, bed('#3f1f26')]] },
   fields: FIELDS,
 };
