@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
-import { BANKS, BULL, OPEN, PONDS, STANDS, TENTS, HALLS, outlines, placed } from '../src/world/red-bull-ring.js';
+import { BANKS, BULL, OPEN, PONDS, STANDS, TENTS, HALLS, denser, outlines, placed, sawTeeth } from '../src/world/red-bull-ring.js';
 import { inside } from '../src/world/stands.js';
 import { polyline, seatLine } from '../src/world/seating.js';
 
@@ -39,3 +39,15 @@ test('no tree grows through a stand or a building, in the pit lane, or in a pond
   for (const [x, y] of trees) { if (Math.abs(x) > 760 || Math.abs(y) > 540) continue; for (const s of solid) assert.ok(!inside(s.ring, x, y), `a tree at ${x}, ${y} stands in ${s.name}`); for (let i = 0; i < L.n; i += 4) assert.ok(Math.hypot(x - L.x[i], y - L.y[i]) > 5, `a tree at ${x}, ${y} stands in the pit lane`); }
 });
 test('the spruce woods are there', () => { let near = 0; for (const [x, y] of trees) if (Math.hypot(x, y) < 800) near++; assert.ok(near > 3500, `${near} trees round the circuit`); });
+test('the saw teeth lie behind the kerbs of Turns 6 and 8, never on the road, a kerb or in the pit lane', () => {
+  const teeth = sawTeeth(T), q = {}; assert.ok(teeth.length > 100, `${teeth.length} teeth`);
+  for (const { side, P } of teeth) for (const [s, d] of P) {
+    const { x, y } = T.posAt(s, side * d); T.locate(x, y, T.nearest(x, y), q); const kerb = (side > 0 ? T.kerbL : T.kerbR)[q.i], out = side * q.d - (side > 0 ? q.wl : q.wr) - kerb;
+    assert.ok(out > 0.05 && out < 2, `a tooth at ${s.toFixed(0)} m reaches ${out.toFixed(2)} m past the kerb`); assert.ok(wallGap(x, y) < -1, `a tooth at ${s.toFixed(0)} m is under the barrier`);
+    for (let i = 0; i < L.n; i += 4) assert.ok(Math.hypot(x - L.x[i], y - L.y[i]) > 8, `a tooth at ${s.toFixed(0)} m reaches the pit lane`);
+  }
+});
+test('the trees added on the slopes stay away from the circuit, its buildings and ponds, and within what a fanless Mac can draw', () => {
+  const more = denser(T, woods), solid = [...stands, ...things, ...PONDS.map((ring) => ({ name: 'a pond', ring }))]; assert.ok(more.length / 3 > 5000 && (more.length / 3) * 2 < 60000, `${more.length / 3} more trees`);
+  for (let k = 0; k < more.length; k += 3) { const [x, y, v] = [more[k], more[k + 1], more[k + 2]], kind = Math.floor(v / 1000); assert.ok(kind >= 1 && kind <= 8 && v % 1000 > 0, `a tree of kind ${kind}, ${v % 1000} tenths of a metre high`); for (let i = 0; i < T.n; i += 4) assert.ok(Math.hypot(x - T.x[i], y - T.y[i]) > 90, `a tree at ${x}, ${y} stands by the track`); for (const s of solid) assert.ok(!inside(s.ring, x, y), `a tree at ${x}, ${y} stands in ${s.name}`); }
+});
