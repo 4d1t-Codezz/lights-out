@@ -142,7 +142,7 @@ function groundMeshes(C, tex) {
         c *= mix(1.0, 0.66 + 0.68 * (0.6 * clump.g + 0.4 * tNoise(vG * 1.9).r), near_ * (cl.r * 0.8 + 0.35)) * mix(1.0, 0.8 + 0.12 * stain.r, other * near_); // weathered concrete is darker than it looks from above
         ${PLACE.runoff ? `c *= mix(vec3(1.0), vec3(${PLACE.runoff.map((v) => v.toFixed(3)).join(', ')}), other * near_ * plain * (1.0 - blu));` : ''} // the asphalt beside the road
         diffuseColor.rgb = c * mix(1.0, clamp(dt, 0.3, 2.2), k) * (0.9 + 0.2 * stain.b);`,
-      roughnessmap_fragment: 'float roughnessFactor = mix(roughness, 0.18, gSea);', lights_physical_fragment: '@\nmaterial.specularF90 *= mix(0.2, 1.0, max(uWet, gSea));',
+      roughnessmap_fragment: 'float roughnessFactor = mix(roughness, 0.18, gSea);', lights_physical_fragment: '@\nmaterial.specularF90 *= mix(0.2, 1.0, max(uWet * (1.0 - smoothstep(60.0, 260.0, length(vViewPosition))), gSea));',
     },
   });
   const mat = make(false), low = make(false, true), CH = 48, T = C.track;
@@ -158,8 +158,9 @@ function groundMeshes(C, tex) {
 
 function gantries(C) {
   const T = C.track, g = new THREE.Group(), steel = new THREE.MeshStandardMaterial({ color: 0xb9bdc2, metalness: 0.5, roughness: 0.45 }), dark = new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 0.6 }); let lights = null;
-  const face = canvasTexture(2048, 128, (c, w, h) => { c.fillStyle = '#e10600'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = '700 74px "Titillium Web", system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(`FORMULA 1   ${C.json.event.toUpperCase()}   2026`, w / 2, h * 0.54); }, { wrap: false }), sign = new THREE.MeshStandardMaterial({ map: face, roughness: 0.6 });
+  const face = ([ground, ink, words]) => canvasTexture(2048, 128, (c, w, h) => { c.fillStyle = ground; c.fillRect(0, 0, w, h); c.fillStyle = ink; c.font = '700 74px "Titillium Web", system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; const wide = c.measureText(words).width + 260, n = Math.max(1, Math.floor(w / wide)); for (let k = 0; k < n; k++) c.fillText(words, ((k + 0.5) * w) / n, h * 0.54); }, { wrap: false }), signs = (PLACE.gantries || [['#e10600', '#ffffff', `FORMULA 1   ${C.json.event.toUpperCase()}   2026`]]).map((look) => new THREE.MeshStandardMaterial({ map: face(look), roughness: 0.6 })); // a short name is printed several times across
   T.gantries.forEach((s, q) => {
+    const sign = signs[q % signs.length];
     const i = Math.round(s / T.step) % T.n, [dl, dr] = [1, -1].map((sd) => { const d = toWall(T, i, sd, true), foot = pt(T, i, sd * (d + 0.9)); return d + (outsideLane(C.lane, foot[0], -foot[2]) < 0.4 ? 0.6 : 1.2); }), /* where the pit lane is right behind it the legs stand on the wall itself */ w = dl + dr, f = new THREE.Group(), a = pt(T, i, (dl - dr) / 2), H = 6.6; f.position.set(...a); f.rotation.y = T.hd[i]; // local +x forward, -z left
     const beam = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.5, w), steel); beam.position.y = H + 0.75; const bw = Math.min(w - 1, 22), fr = new THREE.Mesh(new THREE.PlaneGeometry(bw, 1.35), sign); fr.position.set(-1.22, H + 0.75, 0); fr.rotation.y = -Math.PI / 2; const bk = fr.clone(); bk.position.x = 1.22; bk.rotation.y = Math.PI / 2; f.add(beam, fr, bk);
     for (const sd of [1, -1]) for (const x of [-0.9, 0.9]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.35, H + 0.6, 0.35), steel); p.position.set(x, H / 2 - 0.3, sd * (w / 2 - 0.3)); f.add(p); }
@@ -168,7 +169,7 @@ function gantries(C) {
     }
     f.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); g.add(joined(f));
   });
-  return { group: g, lights, mats: [steel, sign] };
+  return { group: g, lights, mats: [steel, ...signs] };
 }
 function paintMarks(T) { // finish line, start line and grid boxes
   const g = new THREE.Group(), white = new THREE.MeshStandardMaterial({ color: 0xcfcfcd, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });

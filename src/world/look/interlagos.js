@@ -48,4 +48,6 @@ const walls = [
 
 export default {
   own: 'interlagos', wild: true, turf: '0.054, 0.090, 0.015', dry: 0.25, forest: 'ardennes', sky: { as: 'white', day: { sky: 3.6 } }, road: [0.8, 0.79, 0.84], rubber: 0.18, patched: 0.03, tyres: false, bluePaint: [0.04, 0.1, 0.088],
-  paint: { kerb: ['#d8c432', '#318c4e', '#2f55a4'], block: 0.95 }, fields, boards, walls, boardShare: 0.35 };
+  paint: { kerb: ['#d8c432', '#318c4e', '#2f55a4'], block: 0.95 }, fields, boards, walls, boardShare: 0.35,
+  gantries: [['#13244a', '#f2f0ea', 'MSC CRUISES'], ['#0b5a2c', '#f2f0ea', 'Heineken']], // the signs over the road, in turns from the start line on
+};

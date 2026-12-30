@@ -22,4 +22,5 @@ export default {
   boards: [['#121319', '#e4e5e8', 'ETIHAD'], ['#e3bf14', '#b5141c', 'DHL'], ['#e3bf14', '#b5141c', 'PIRELLI'], ['#101b3a', '#dfe3ec', 'MSC CRUISES'], ['#0d0e13', '#a9c93a', 'LENOVO'], ['#dfe0dd', '#0a6b4a', 'ARAMCO']],
   boardShare: 0.35,
   walls: [[4960, 700, 0, 0], [1290, 1420, 0, 1], [1420, 1660, 0, 2], [2590, 2900, 0, 1], [3480, 3700, 0, 2], [3700, 3900, 0, 1], [3900, 4110, 0, 2], [4180, 4420, 0, 3], [4420, 4480, 0, 4], [4480, 4760, 0, 3]],
+  gantries: [['#8d9196', '#1b1c1f', 'ETIHAD AIRWAYS'], ['#e8b81c', '#c01820', 'PIRELLI']], // the signs over the road, in turns from the start line on
 };

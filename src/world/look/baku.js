@@ -14,4 +14,6 @@ export default { own: 'baku', noGravel: true, dry: 0.15,
   fields: [[5980, 312, R, 1.5, 4.4, '#524f4b']], // the wall of the start straight stands back; the map has specks of grass in front of it, where the street really is asphalt
   paint: { vergeWidth: 1.75, strip: [[0.75, ROAD], [99, GUTTER]], sections: [
     [282, 322, L, blocks], [340, 425, R, blocks], [650, 684, L, blocks], [700, 752, R, blocks], [1512, 1552, L, blocks], [1566, 1628, R, blocks], [1650, 1722, R, lines], [1732, 1768, R, inside('#c9c9c4')], [1782, 1840, L, blocks],
-    [2046, 2112, L, inside('#2f7a5c')], [2132, 2192, R, inside('#c9c9c4')], [2204, 2246, L, blocks], [2534, 2600, R, inside('#1b2350')], [2862, 2900, R, blocks], [2922, 2952, L, blocks], [3764, 3800, L, blocks], [3820, 3868, R, blocks], [4108, 4146, L, blocks], [4166, 4236, R, blocks]] } };
+    [2046, 2112, L, inside('#2f7a5c')], [2132, 2192, R, inside('#c9c9c4')], [2204, 2246, L, blocks], [2534, 2600, R, inside('#1b2350')], [2862, 2900, R, blocks], [2922, 2952, L, blocks], [3764, 3800, L, blocks], [3820, 3868, R, blocks], [4108, 4146, L, blocks], [4166, 4236, R, blocks]] },
+  gantries: [['#0a4d39', '#d6bd6c', 'ROLEX']], // the signs over the road, in turns from the start line on
+};

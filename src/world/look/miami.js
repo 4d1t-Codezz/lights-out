@@ -38,4 +38,5 @@ export default {
     ...apron(RIGHT, BEHIND, 5.2, 1, (d) => [[5296, 5352 - 4 * d, TURQUOISE]]),
     ...[[1064, 1140, LEFT], [2150, 2262, LEFT], [2352, 2384, LEFT], [2494, 2614, LEFT], [2768, 2836, LEFT], [3632, 3804, LEFT], [4582, 4592, LEFT], [4728, 4812, LEFT], [708, 740, RIGHT], [890, 990, RIGHT], [1040, 1140, RIGHT], [2142, 2284, RIGHT], [3632, 4882, RIGHT]].flatMap(([from, to, side]) => apron(side, BEHIND, 3.2, 1, () => [[from, to, SCREED]])), // no grass grows between the paint and the walls: bare screed, blurred with the green behind it in the satellite picture
   ],
+  gantries: [['#0c1a38', '#f2f0ea', 'crypto.com']], // the signs over the road, in turns from the start line on
 };

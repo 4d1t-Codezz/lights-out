@@ -55,4 +55,5 @@ export default {
   paint: { kerb: ['#7c2a50', '#d9d9d5'], vergeWidth: WIDE, strip: [[99, BARE]], sections }, fields,
   boards: [['#4f122c', '#f1eeea', 'QATAR AIRWAYS'], ['#0e1a3a', '#e9ebf0', 'crypto.com'], ['#f0f0ee', '#0a7a42', 'aramco'], ['#1b1c20', '#f2c200', 'PIRELLI'], ['#174f9c', '#eef1f5', 'AMERICAN EXPRESS'], ['#c9151c', '#f3f1ee', 'Lenovo'], ['#f2c200', '#c40a14', 'DHL'], ['#26303c', '#f08c00', 'aws']],
   walls: [[5100, 660, 0, 0]], boardShare: 0.45, tyres: ['#4c1a2e', '#8d8985'],
+  gantries: [['#5c1230', '#f2f0ea', 'QATAR AIRWAYS'], ['#0c1a38', '#f2f0ea', 'crypto.com']], // the signs over the road, in turns from the start line on
 };

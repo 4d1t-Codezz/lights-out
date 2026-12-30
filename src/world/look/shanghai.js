@@ -26,4 +26,6 @@ export default {
     // the infield of Turn 12, and the way out onto the long straight, with a sponsor's field behind the green
     [3335, 3412, -1, 1.2, 10.8, GREEN], [3400, 3598, 1, 1.2, 3.2, GREEN], [3598, 3813, 1, 1.2, 6, GREEN], [3600, 3735, 1, 6, 6.35, '#c4552f'], [3600, 3735, 1, 6.35, 8.6, '#d9cfc7', '#c4604a', 3.1], [3600, 3735, 1, 8.6, 11.2, '#cf7c62', '#d9cfc7', 4.3],
     // the hairpin
-    [4792, 4895, 1, 1, 8, GREEN], [4806, 4842, 1, 8, 12, '#3f78c0', '#d6dade', 3], [5196, 5306, -1, 1.1, 2.5, GREEN]] };
+    [4792, 4895, 1, 1, 8, GREEN], [4806, 4842, 1, 8, 12, '#3f78c0', '#d6dade', 3], [5196, 5306, -1, 1.1, 2.5, GREEN]],
+  gantries: [['#0b5a2c', '#f2f0ea', 'Heineken'], ['#14203f', '#e8e2d2', 'LOUIS VUITTON']], // the signs over the road, in turns from the start line on
+};

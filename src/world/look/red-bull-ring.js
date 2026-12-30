@@ -50,4 +50,5 @@ export default {
     [2030, 2188, 1, 0], ...blocks(2190, 2330, 1), [2400, 2500, 1, 5], ...blocks(2550, 2670, -1), ...blocks(2676, 2790, -1), [2700, 2800, 1, 5], [2800, 2860, -1, 5], ...blocks(2900, 3215, -1), ...blocks(3230, 3470, 1), [3290, 3370, -1, 5], [3370, 3376, -1, 9],
     ...blocks(3600, 3718, 1), ...blocks(3740, 3990, 1), ...blocks(3990, 4186, 1),
   ],
+  gantries: [['#5c1230', '#f2f0ea', 'QATAR AIRWAYS'], ['#1c2430', '#f08c00', 'aws'], ['#e8b81c', '#c01820', 'PIRELLI']], // the signs over the road, in turns from the start line on
 };

@@ -43,4 +43,5 @@ export default {
   town: { glass: 48, balconies: 5, walls: ['#dcd9d0', '#cbc7bd', '#b9b2a6', '#c9cdcf', '#e6e3da', '#b08a72', '#a9adae'] },
   paint: { kerb: ['#cf921a', '#1c9062'], block: 1.3, vergeWidth: 1.7, strip: [[0.15, '#5a574e'], [99, '#466026']], sections: [[408, 452, 1, WORN], [470, 548, -1, BED], [340, 380, -1, BED], [1090, 1130, -1, BED], [1134, 1164, 1, WORN], [1236, 1270, 1, BED], [1278, 1348, -1, BED], [1454, 1490, -1, BED], [1488, 1556, 1, WORN], [1890, 1934, -1, BED], [1954, 2010, 1, bed('#4a4b4f')], [2014, 2048, -1, BED], [3314, 3350, 1, BED], [3434, 3470, -1, BED], [3494, 3536, 1, WORN], [4172, 4232, 1, BED], [4394, 4414, -1, BED], [4434, 4474, 1, WORN], [4694, 4712, -1, BED], [4826, 4890, 1, WORN], [4147, 4172, -1, { ...bed('#c25a50'), block: 2.6 }], [4648, 4696, 1, { ...bed('#c25a50'), block: 2.6 }], [4782, 4826, -1, bed('#3f1f26')]] },
   fields: FIELDS,
+  gantries: [['#5c1230', '#f2f0ea', 'QATAR AIRWAYS'], ['#e8b81c', '#c01820', 'PIRELLI']], // the signs over the road, in turns from the start line on
 };
