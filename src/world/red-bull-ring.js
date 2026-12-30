@@ -2,11 +2,12 @@
 // Outlines, roof colours and the chequered seats are read off the satellite picture (2020s); the wing's length (over 90 m), the bull's height (17 m with its arch) and the 7 m of its horns are published.
 // Guessed: every other height, the fronts of the buildings, the church tower, how full each stand is, and where on the banks people sit.
 import * as THREE from 'three';
-import { pitBuilding } from './util.js';
+import { drawLate, geometry, grab, pitBuilding, rng, standStill } from './util.js';
 import { Kit, SCALE, along, frame } from './build.js';
 import { polyline, seatLine } from './seating.js';
 import { makeCrowd } from './crowd.js';
 import { makeLake } from './lake.js';
+import { woods } from './woods.js';
 import { PIPE, Site, banner, bleachers, facing, inside, lamps, marquee, r, rail, small, tier } from './stands.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), SILVER = '#b9bdc4', BLUE = '#3d5188', ROOF = '#8f97a5', DARK = '#3a4048';
@@ -14,8 +15,8 @@ const PRINTS = [['#14203f', '#e9e9e6', 'RED BULL RING'], ['#b3121c', '#f0eee8', 
 
 /** The big stands. front: walked with the track on the left, in metres; tiers from the front up; seats alternate silver and blue from block to block as they do from the air. */
 export const STANDS = {
-  start: { name: 'Start/Ziel, west', front: [43, -376, 154, -344.2], depth: 17, base: 3.2, tiers: [{ rows: 13, deep: 0.92, rise: 0.5 }], full: 1.2, seats: [SILVER, BLUE], roof: { clear: 4, over: 1.4, fall: 1.7, colour: ROOF, fins: 2 }, wall: '#adb3bb', print: 0 },
-  finish: { name: 'Start/Ziel, east', front: [251, -316.6, 446, -266.8], depth: 17, base: 3.2, tiers: [{ rows: 13, deep: 0.92, rise: 0.5 }], full: 1.12, seats: [BLUE, SILVER, SILVER], roof: { clear: 4, over: 1.4, fall: 1.7, colour: '#858d9d', fins: 2 }, wall: '#adb3bb', print: 2 },
+  start: { name: 'Start/Ziel, west', front: [43, -376, 154, -344.2], depth: 17, base: 3.2, tiers: [{ rows: 13, deep: 0.92, rise: 0.5 }], full: 1.2, seats: [SILVER, BLUE], roof: { clear: 4, over: 1.4, fall: 1.7, colour: ROOF, fins: 2 }, wall: '#565c64', print: 0 },
+  finish: { name: 'Start/Ziel, east', front: [251, -316.6, 446, -266.8], depth: 17, base: 3.2, tiers: [{ rows: 13, deep: 0.92, rise: 0.5 }], full: 1.12, seats: [BLUE, SILVER, SILVER], roof: { clear: 4, over: 1.4, fall: 1.7, colour: '#858d9d', fins: 2 }, wall: '#565c64', print: 2 },
   nord: { name: 'Nord', of: 3, depth: 26, curved: true, base: 2.4, tiers: [{ rows: 21, deep: 0.96, rise: 0.52 }], full: 1.16, seats: ['#7d838c', '#7d838c', BLUE], roof: { clear: 4.4, over: 2.2, fall: 2.6, colour: '#8a92a2', fins: 1 }, wall: '#8d949c', print: 5 },
   lower: { back: ['#8e959d', '#8e959d', '#2b3c66'], name: 'Red Bull, lower', of: 0, depth: 35, base: 1.8, tiers: [{ rows: 16, deep: 1, rise: 0.4 }, { rows: 14, deep: 1, rise: 0.47, gap: 2.6, lift: 0.9 }], full: 1.2, seats: [BLUE, SILVER], white: true, print: 4, flags: 9 },
   upper: { back: ['#9aa0a6'], name: 'Red Bull, upper', of: 4, depth: 19, base: 2.2, tiers: [{ rows: 17, deep: 1.03, rise: 0.45 }], full: 1.15, seats: ['#4a5c8c', '#5a6a94', '#4a5c8c', '#9aa1ab'], print: 1, flags: 7 },
@@ -58,8 +59,8 @@ function arena(C, site, st) {
 /** A thin metal roof on raked steel beams, bowed slightly and falling to the back, with short upright fins on top. */
 function cover(K, F, st, { roofs, w, D, top, low, end, i, side }) {
   const R = st.roof, back = D + 2.4, tip = -R.over, H = top + R.clear, edge = (q) => { const f = (q - tip) / (back + 1 - tip); return H + R.fall * (1 - f) + 0.7 * Math.sin(Math.PI * f); }, S = [0, 1, 2, 3, 4].map((k) => tip + ((back + 1 - tip) * k) / 4);
-  for (let k = 0; k < 4; k++) for (const [d, m, c, kit] of [[0.12, 'paint', R.colour, roofs], [-0.04, 'ribbed', '#9da2a8', K]]) kit.face(m, [F.at(0, S[k], edge(S[k]) + d), F.at(w, S[k], edge(S[k]) + d), F.at(w, S[k + 1], edge(S[k + 1]) + d), F.at(0, S[k + 1], edge(S[k + 1]) + d)], c);
-  K.box('paint', F, [0, w], [tip - 0.12, tip], [edge(tip) - 0.32, edge(tip) + 0.2], '#c3c8cf'); for (let k = 0; k < R.fins; k++) { const s = (w * (k + 0.5)) / R.fins, a = tip + (back - tip) * 0.35, b = tip + (back - tip) * 0.72, A = F.at(s, a, edge(a) + 0.1), B = F.at(s, b, edge(b) + 0.1); K.face('paint', [A, B, F.at(s, b, edge(b) + 1)], '#626a78'); }
+  for (let k = 0; k < 4; k++) for (const [d, m, c, kit] of [[0.12, 'paint', R.colour, roofs], [-0.04, 'ribbed', '#5a5f66', K]]) kit.face(m, [F.at(0, S[k], edge(S[k]) + d), F.at(w, S[k], edge(S[k]) + d), F.at(w, S[k + 1], edge(S[k + 1]) + d), F.at(0, S[k + 1], edge(S[k + 1]) + d)], c);
+  K.box('paint', F, [0, w], [tip - 0.12, tip], [edge(tip) - 0.32, edge(tip) + 0.2], '#666c74'); for (let k = 0; k < R.fins; k++) { const s = (w * (k + 0.5)) / R.fins, a = tip + (back - tip) * 0.35, b = tip + (back - tip) * 0.72, A = F.at(s, a, edge(a) + 0.1), B = F.at(s, b, edge(b) + 0.1); K.face('paint', [A, B, F.at(s, b, edge(b) + 1)], '#626a78'); }
   for (const s of end === null || end === 0 ? [0.15] : [0.15, w - 0.15]) { const P = (q, h) => F.at(s, q, h), under = (q) => edge(q) - 0.15 - 1.3 * Math.max(0, (q - tip) / (back - tip)); K.pipe('paint', P(back, low), P(back, edge(back)), 0.22, 6, PIPE); for (let k = 0; k < 4; k++) { const a = S[k], b = Math.min(back, S[k + 1]); K.pipe('paint', P(a, edge(a) - 0.12), P(b, edge(b) - 0.12), 0.1, 5, PIPE); K.pipe('paint', P(a, under(a)), P(b, under(b)), 0.08, 5, PIPE); K.pipe('paint', P(b, under(b)), P(b, edge(b) - 0.12), 0.05, 4, PIPE); K.pipe('paint', P(a, edge(a) - 0.12), P(b, under(b)), 0.05, 4, PIPE); } K.pipe('paint', P(D * 0.7, top * 0.75), P(D * 0.7, under(D * 0.7)), 0.13, 6, PIPE); }
   K.box('paint', F, [0, w], [back, back + 0.2], [low, H - 1.4], i % 2 ? st.wall : new THREE.Color(st.wall).multiplyScalar(0.93), 'tb'); for (let s = 0; s < w; s += w / 6) K.box('paint', F, [s, s + 0.07], [back + 0.2, back + 0.28], [low, H - 1.4], '#8d949d', 'tb'); K.box('glass', F, [0.3, w - 0.3], [back - 0.02, back + 0.24], [H - 1.4, H - 0.4]); K.box('dark', F, [w / 2 - 1.4, w / 2 + 1.4], [back + 0.18, back + 0.26], [low, 2.6]); lamps(K, F, [[w / 2, D * 0.35, edge(D * 0.35) - 0.1, 0.35]]);
   if (end !== null) { const q = end ? end - 0.1 : 0.1; K.face('paint', [F.at(q, 0, low), F.at(q, back, low), F.at(q, back, top + 0.4), ...[...side].reverse().map(([a, b]) => F.at(q, a, b + 0.4))], st.wall); }
@@ -187,10 +188,38 @@ function extras(C, site) {
   for (const s of [0.6, l - 0.6]) K.box('concrete', F, [s - 0.6, s + 0.6], [-W, W], [C.groundZ(...F.ground(s, 0)) - F.z - 1, -0.3]);
 }
 
+/** White saw teeth on the blue strip behind the kerbs at the exits of Turns 6 and 8, three to every pair of kerb blocks, as on pictures from 2023 to 2026: [from, to, side], 1 is the left. */
+export const TEETH = [[2826, 2918, -1], [3276, 3384, 1]];
+const TOOTH = { pair: 4.8, long: 0.72, wide: 1.45 }; // metres: from one group to the next, one tooth along the road, and from its tip at the kerb to its base
+export function sawTeeth(T) {
+  const out = []; for (const [from, to, side] of TEETH) for (let a = from; a + 3 * TOOTH.long <= to; a += TOOTH.pair) for (let k = 0; k < 3; k++) { const s = a + k * TOOTH.long, i = Math.round(s / T.step) % T.n, kerb = (side > 0 ? T.kerbL : T.kerbR)[i]; if (kerb < 0.5) continue; const d = (side > 0 ? T.wl : T.wr)[i] + kerb + 0.2; out.push({ i, side, edge: d, P: [[s, d], [s, d + TOOTH.wide], [s + TOOTH.long, d + TOOTH.wide]] }); }
+  return out;
+}
+function teeth(C, site) {
+  const T = C.track, pos = [], idx = []; for (const { i, side, edge, P } of sawTeeth(T)) {
+    const k = pos.length / 3; for (const [s, d] of P) { const p = T.posAt(s, side * d), g = C.groundZ(p.x, p.y), lip = T.heightAt(i, side * d) + 0.01, f = Math.min(1, (d - edge + 0.08) / 0.45); pos.push(p.x, Math.max(g, lip + (g - lip) * f) + 0.014, -p.y); } // behind the kerb the edge of the road runs down to the ground (circuit.js)
+    idx.push(...(side < 0 ? [k, k + 1, k + 2] : [k, k + 2, k + 1]));
+  }
+  const m = new THREE.Mesh(geometry(pos, idx), new THREE.MeshStandardMaterial({ color: '#cfcdc6', roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -16 })); m.receiveShadow = true; m.renderOrder = 1; m.name = 'teeth'; site.group.add(m);
+}
+
+/** The spruce slopes round the circuit are a closed dark wall on every picture; the map of woods has a tree every ten metres. Two more beside each one, on the slopes only: x, y and 1000 x kind + height in tenths of a metre, as in woods.bin. */
+export function denser(T, bin) {
+  const rand = rng(47), spots = []; for (let i = 0; i < T.n; i += 12) spots.push([T.x[i], T.y[i]]);
+  const out = []; for (let k = 0; k < bin.length; k += 3) {
+    const [x, y, v] = [bin[k], bin[k + 1], bin[k + 2]], far = Math.hypot(x, y); if (far < 500 || far > 1750 || spots.some(([a, b]) => (a - x) ** 2 + (b - y) ** 2 < 110 ** 2)) continue;
+    for (let q = 0; q < 2; q++) { const a = rand() * 6.283, d = 4.5 + 4 * rand(); out.push(Math.round(x + d * Math.cos(a)), Math.round(y + d * Math.sin(a)), 1000 * (rand() < 0.85 ? 1 + Math.floor(rand() * 2) : Math.floor(v / 1000)) + Math.round((v % 1000) * (0.75 + 0.3 * rand()))); }
+  }
+  return new Int16Array(out);
+}
+function slopes(C, site) {
+  grab(C.dir + 'woods.bin').then((b) => b.arrayBuffer()).then((bin) => { const g = woods(C, denser(C.track, new Int16Array(bin)).buffer, site.flood).group; g.name = 'slopes'; g.traverse((m) => { m.castShadow = false; }); drawLate(g); standStill(g); site.group.add(g); }); // the file is here already: the woods near the road came out of it (wild.js)
+}
+
 export function redBullRing(C, flood, time) {
   const site = new Site(C, flood, PRINTS), { town, blocks, cloths, flags } = site; site.roofs = new Kit(SCALE); /* the upper skins of thin roofs: the lower ones cast the shadow, or a roof would shade itself in stripes */
   for (const st of Object.values(STANDS)) arena(C, site, st); for (const st of Object.values(OPEN)) bleachers(C, site.kitAt(st.front[0], st.front[1]), st, st.style, blocks, cloths, flags);
-  pits(C, site); wing(C, site); bull(C, site); extras(C, site); for (const shore of PONDS) makeLake(C, site, time, shore);
+  pits(C, site); wing(C, site); bull(C, site); extras(C, site); teeth(C, site); slopes(C, site); for (const shore of PONDS) makeLake(C, site, time, shore);
   small(C, site, { taken: new Set(C.scenery.buildings.flatMap((b, k) => (b.k === 'pit' ? [k] : []))), special: village(C, site) });
   site.roofs.meshes(site.M, site.group, () => false); const chunks = [...banks(C, site, time), ...site.finish(time)]; return { group: site.group, chunks, update: (night) => site.update(night) };
 }
