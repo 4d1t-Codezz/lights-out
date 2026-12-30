@@ -2,14 +2,18 @@
 // Real: outlines are the map's; what the map misses (the suites opposite the pit exit, the long tent, the team houses, the bridge decks) is measured on the satellite picture, which was taken while the race was being set up. The dome is 76 m across and 62 m high (map), the pit building has three storeys, a timber roof structure and a white covering, the Jacques Cartier Bridge has a main span of 334 m.
 // Guessed: heights of storeys and of the casino, seat colours, rows, prints, how full each stand is, what the tents hold, the number of the casino's fins, the exact stacking of Habitat 67 and the shape of the bridge's steelwork. "Bienvenue au Québec" on the wall at the last chicane is how it was for many years, not how it is painted today.
 import * as THREE from 'three';
-import { NOISE, flooded, geometry, patch, pitBuilding, toWall } from './util.js';
+import { GRAIN, NOISE, flooded, geometry, loadTexture, noiseMap, patch, pitBuilding, toWall } from './util.js';
+import { outlines } from './barriers.js';
+import { PLACE } from './places.js';
+import { wettable } from './wet.js';
+import { outsideLane } from '../sim/pit.js';
 import { Kit, SCALE, frame } from './build.js';
 import { makeLake } from './lake.js';
 import { skyline } from './montreal-skyline.js';
 import { glazing, roomGlass } from './rooms.js';
 import { PIPE, Site, banner, facing, hash, inside, lamps, marquee, r, rail, small, straight } from './stands.js';
 
-const PRINTS = [['#b3121c', '#f4f2ec', 'GRAND PRIX DU CANADA'], ['#e9e7e0', '#14203f', 'CIRCUIT GILLES-VILLENEUVE'], ['#17181b', '#e9e9e6', 'FORMULA 1'], ['#14325f', '#f0eee8', 'MONTRÉAL'], ['#e9e7e0', '#b3121c', 'SALUT GILLES'], ['#1f4f96', '#f4f2ec', 'BIENVENUE AU QUÉBEC'], ['#dcd8cc', '#17181b', 'ÎLE NOTRE-DAME'], ['#b3121c', '#f4f2ec', 'CANADA']];
+const PRINTS = [['#b3121c', '#f4f2ec', 'GRAND PRIX DU CANADA'], ['#e9e7e0', '#14203f', 'CIRCUIT GILLES-VILLENEUVE'], ['#17181b', '#e9e9e6', 'FORMULA 1'], ['#14325f', '#f0eee8', 'MONTRÉAL'], ['#e9e7e0', '#b3121c', 'SALUT GILLES'], ['#2340a8', '#eef1fa', 'bonjour québec'], ['#dcd8cc', '#17181b', 'ÎLE NOTRE-DAME'], ['#b3121c', '#f4f2ec', 'CANADA']];
 const V = (x, y, z) => new THREE.Vector3(x, z, -y), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), pairs = (p) => { const P = []; for (let i = 0; i < p.length; i += 2) P.push([p[i], p[i + 1]]); return P; };
 
 /** The race stands, in the order of the map (scenery.json): aluminium steps on scaffolding, reached through openings in the seats, as the satellite picture shows. hole: the row an opening starts at, every: sections from one to the next. short: metres left out at the far end, where two mapped outlines overlap. */
@@ -132,9 +136,53 @@ function paddock(C, site, SEA) {
   const Q = frame([347.5, -676], [270.5, -286], -1.7), K = site.near; K.box('concrete', Q, [0, Q.l], [-1.6, 0], [SEA - 2, 0.25], '#c4c2ba'); K.box('concrete', Q, [0, Q.l], [-1.8, -1.6], [SEA - 2, 0.55], '#a9a79f'); for (let s = 4; s < Q.l; s += 13) { K.pipe('dark', Q.at(s, 0.12, SEA + 1.2), Q.at(s, 0.12, -0.3), 0.18, 5); K.pipe('steel', Q.at(s + 5, -0.6, 0.25), Q.at(s + 5, -0.6, 0.6), 0.14, 6); } rail(K, Q, [0, Q.l], -0.25, 0.25, false);
   for (const [a, b, d] of [[[234, -288], [226.5, -240], 16], [[339, -782], [327.5, -727], 14]]) { const F = frame(a, b, -1.7); K.box('wood', F, [0, F.l], [0, d], [-0.35, 0], '#a27c57'); for (let s = 1; s < F.l; s += 6) for (const o of [0.6, d - 0.6]) K.pipe('wood', F.at(s, o, SEA - 1), F.at(s, o, 0), 0.15, 5, '#6f5a45'); rail(K, F, [0, F.l], d - 0.1, 0, false); } // timber decks beyond both ends of the quay
 }
-/** A printed sheet on the concrete at the exit of the last chicane. */
+/** Where concrete, asphalt or paint comes right up to the line, and no grass: [from, to, side]. */
+export const PAVED = [[2474, 2496, 1], [500, 522, 1], [1884, 1908, -1], [3162, 3186, 1], [3282, 3298, -1], [3884, 3956, 1], [3884, 3922, -1], [3978, 4122, -1], [2024, 2054, 1], [2682, 2740, 1]];
+const within = (T, s, [from, to]) => ((s - from) % T.length + T.length) % T.length <= ((to - from) % T.length + T.length) % T.length;
+/** How wide the strip of mown grass beside the road is at one station (metres from the edge of the road): up to the wall where that is near, up to the open grass where that begins, none where there is run-off. T needs the ground's surfaces. */
+export function lawnWidth(T, lane, i, side) {
+  if (PAVED.some((q) => q[2] === side && within(T, i * T.step, q))) return 0; const g = T.g, w = (side > 0 ? T.wl : T.wr)[i], o = {}; let bare = 0;
+  for (let d = 0.25; d <= 8; d += 0.25) { const p = T.posAt(i * T.step, side * (w + d)); T.wall(p.x, p.y, o); if (o.d < 0.05) return d + 0.1; if (outsideLane(lane, p.x, p.y) < 0.4) return d > 1.2 ? d - 0.4 : 0; if (T.surf[Math.floor((p.y - g.y0) / g.g) * g.w + Math.floor((p.x - g.x0) / g.g)] !== 2) { bare = d; if (d > 3.5) return 0; } else if (d - bare > 1) return bare + 0.7; }
+  return 0;
+}
+/** The grass between the white line and the wall, along nearly the whole lap. The satellite picture is too coarse for a strip two metres wide and shows grey there. */
+function lawns(C, site, flood) {
+  const T = C.track, n = T.n, pos = [], idx = [], at = []; for (const side of [1, -1]) {
+    const wide = Array.from({ length: n }, (_, i) => lawnWidth(T, C.lane, i, side)), kerb = side > 0 ? T.kerbL : T.kerbR, edge = side > 0 ? T.wl : T.wr, kw = (i) => (kerb[i] > 0.5 ? kerb[i] + 0.5 : 0.02);
+    const W = wide.map((_, i) => { let m = 99; for (let q = -4; q <= 4; q++) m = Math.min(m, wide[(i + q + n) % n] + Math.abs(q) * 0.7); return m; }); // comes to a point where it ends, instead of a straight cut
+    for (let i = 0; i <= n; i++) { const k = i % n, a = kw(k), b = Math.max(a, W[k]), D = [a, Math.min(b, a + 0.5), Math.min(b, a + 1), (Math.min(b, a + 1) + b) / 2, b], base = pos.length / 3;
+      for (const d of D) { const p = T.posAt(k * T.step, side * (edge[k] + d)), road = T.heightAt(k, side * (edge[k] + d)), z = d < 0.55 ? road + 0.016 : C.groundZ(p.x, p.y) + 0.025; pos.push(p.x, z, -p.y); at.push(d - a, b - d); }
+      if (i && b - a > 0.05) for (let q = 0; q < 4; q++) { const e = base + q, f = e - 5, six = [f, e, f + 1, f + 1, e, e + 1]; idx.push(...(side > 0 ? six : [f, f + 1, e, f + 1, e + 1, e])); } }
+  }
+  const mat = patch(new THREE.MeshStandardMaterial({ map: loadTexture(`${import.meta.env.BASE_URL}tex/aerial_grass_rock_diff_1k.jpg`, { srgb: true }), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 }), 'lawn', {
+    uniforms: { uGrain: { value: noiseMap() } }, vertHead: 'attribute vec2 aIn; varying vec2 vIn, vG; varying float vMean; uniform sampler2D map;', vert: { begin_vertex: '@\nvIn = aIn; vG = vec2(position.x, -position.z); vMean = max(dot(textureLod(map, vec2(0.5), 11.0).rgb, vec3(0.333)), 0.001);' },
+    fragHead: `varying vec2 vIn, vG; varying float vMean; ${GRAIN}`,
+    frag: { map_fragment: `
+      float blade = clamp(dot(texture2D(map, vG / 1.7).rgb * 0.6 + texture2D(map, vG.yx * 0.23 + 0.4).rgb * 0.4, vec3(0.333)) / vMean, 0.35, 2.0); vec4 clump = tNoise(vG * 0.33), stain = tNoise(vG * 0.06), fine = tNoise(vG * 3.1);
+      vec3 turf = vec3(${PLACE.turf}) * (0.74 + 0.34 * stain.r + 0.3 * clump.b), soil = vec3(0.098, 0.080, 0.052) * (0.7 + 0.6 * fine.r);
+      float worn = 1.0 - smoothstep(0.02, 0.24, vIn.x - 0.22 * (clump.g - 0.35) - 0.10 * fine.g); worn = max(worn, 0.55 * smoothstep(0.62, 0.8, stain.g) * smoothstep(0.35, 0.65, clump.r)); // a ragged brown edge along the line, and bare places where cars and boots have been
+      diffuseColor.rgb = mix(turf, soil, worn) * blade * mix(0.72, 1.0, smoothstep(0.0, 0.35, vIn.y));`, lights_physical_fragment: '@\nmaterial.specularF90 *= mix(0.2, 1.0, uWet);' },
+  });
+  const m = new THREE.Mesh(geometry(pos, idx, { aIn: [at, 2] }), flooded(wettable(mat, 'lawn', '0.0'), flood, 0.1)); m.receiveShadow = true; m.renderOrder = 1; m.name = 'lawns'; site.group.add(m);
+}
+
+/** What finishes the printed walls: a white foot, orange pads where a wall ends or can be opened, and the dark violet between the red panels of the start straight. */
+function trimWalls(C, site, flood) {
+  const T = C.track, pos = [], idx = [], col = [], c = new THREE.Color(), red = (PLACE.walls || []).filter((w) => w[3] === 0);
+  const sheet = (p, u0, q, u1, lift, h0, h1, tint, light = 1) => { // on the face of the wall, from a point along the line p to one along q
+    c.set(tint).multiplyScalar(light); const b = pos.length / 3, on = (a, u, h) => { const ux = q.x - p.x, uy = q.y - p.y; pos.push(p.x + ux * u - p.nx * lift, p.z + (q.z - p.z) * u + h, -(p.y + uy * u - p.ny * lift)); col.push(c.r, c.g, c.b); }; on(p, u0, h0); on(q, u1, h0); on(q, u1, h1); on(p, u0, h1);
+    const turn = (q.x - p.x) * p.ny - (q.y - p.y) * p.nx > 0; idx.push(...(turn ? [b, b + 2, b + 1, b, b + 3, b + 2] : [b, b + 1, b + 2, b, b + 2, b + 3]));
+  };
+  for (const P of outlines(C)) { let next = 60; P.forEach((p, k) => { const q = P[(k + 1) % P.length], z = P[(k + P.length - 1) % P.length]; if (p.cut || q.cut || p.over || p.roofed) return; const s = p.i * T.step;
+    if (hash(k, 3) > 0.03) sheet(p, 0, q, 1, 0.012, -0.12, 0.085 + 0.02 * hash(k, 7), '#cfcdc6', 0.72 + 0.28 * hash(Math.floor(k / 3), 5)); // the foot is scuffed, and missing here and there
+    if (k % 3 === 0 && red.some((w) => within(T, s, w))) { sheet(p, 0, q, 0.42, 0.014, 0.09, 1.05, '#35184a'); if (!z.cut) sheet(z, 0.58, p, 1, 0.014, 0.09, 1.05, '#35184a'); }
+    if (z.cut || p.s > next) { next = p.s + 120 + 150 * hash(k, 11); const tint = '#d96a1c', l = 0.86 + 0.14 * hash(k, 13); sheet(p, 0, q, 0.95, 0.09, -0.05, 1.06, tint, l); for (const u of [0, 0.95]) { const e = { ...p, x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u }, f = { ...e, x: e.x - p.nx * 0.09, y: e.y - p.ny * 0.09 }; sheet(e, 0, f, 1, 0, -0.05, 1.06, tint, l * 0.8); } } }); }
+  const m = new THREE.Mesh(geometry(pos, idx, { color: [col, 3] }), flooded(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), flood, 0.35)); m.receiveShadow = true; m.name = 'wall trim'; site.group.add(m);
+}
+
+/** The blue walls after the last chicane, one row on the wall and one above it on the fence. */
 function wallOfChampions(C, site) {
-  const T = C.track, STEP = 11; for (let q = 0; q < 3; q++) { const s0 = 3984 + q * (STEP + 0.4); banner(site.cloths, (s, o, h) => { const i = Math.round(s / T.step) % T.n, d = toWall(T, i, -1) - 0.07, p = T.posAt(s, -d); return V(p.x, p.y, C.groundZ(p.x, p.y) + h); }, s0, s0 + STEP, 0.12, 0.98, 5, true); }
+  const T = C.track, STEP = 11; for (const [n, lift, lo, hi] of [[5, -0.2, 1.12, 2.12]]) for (let q = 0; q < n; q++) { const s0 = 3976 + q * (STEP + 0.2); banner(site.cloths, (s, o, h) => { const i = Math.round(s / T.step) % T.n, d = toWall(T, i, -1) - lift - o * 0.15, p = T.posAt(s, -d); return V(p.x, p.y, C.groundZ(p.x, p.y) + h); }, s0, s0 + STEP, lo, hi, 5, true); }
 }
 
 /** The canals of the Floralies gardens and the pond beside them, traced on the satellite picture. */
@@ -243,7 +291,7 @@ function hallPart(site, k, { F, l, w, h, lo, spire }) {
 
 export function build(C, flood, time) {
   const site = new Site(C, flood, PRINTS), SEA = C.json.farZ + 0.25, wide = (map, size) => (x, y) => { const k = `${Math.floor(x / size)},${Math.floor(y / size)}`; if (!map.has(k)) map.set(k, new Kit(SCALE)); return map.get(k); }; site.kitAt = wide(site.cells, 420); site.townAt = wide(site.streets, 1000); const gold = flooded(new THREE.MeshStandardMaterial({ color: 0x4a3417, roughness: 0.16, metalness: 0.75, envMapIntensity: 0.9, emissive: 0xffb45c, emissiveIntensity: 0, side: THREE.DoubleSide }), flood, 0.3); site.M.bronze = gold; const rooms = (site.M.rooms = roomGlass(flood));
-  C.scenery.stands.forEach((st, k) => tribune(C, site, st, STANDS[k])); pits(C, site); paddock(C, site, SEA); longTent(C, site, PLOTS.longTent); wallOfChampions(C, site); river(C, site, time, SEA); for (const shore of CANALS) makeLake(C, site, time, shore); casino(C, site); biosphere(C, site); bridges(C, site, SEA); jacquesCartier(C, site, SEA); habitat(C, site); landmarks(C, site); const lights = skyline(C, site, SEA);
+  C.scenery.stands.forEach((st, k) => tribune(C, site, st, STANDS[k])); pits(C, site); paddock(C, site, SEA); longTent(C, site, PLOTS.longTent); wallOfChampions(C, site); lawns(C, site, flood); trimWalls(C, site, flood); river(C, site, time, SEA); for (const shore of CANALS) makeLake(C, site, time, shore); casino(C, site); biosphere(C, site); bridges(C, site, SEA); jacquesCartier(C, site, SEA); habitat(C, site); landmarks(C, site); const lights = skyline(C, site, SEA);
   suites(C, site, PLOTS.suites, { porch: PLOTS.suites.porch, reach: 0.7 }); suites(C, site, PLOTS.lounge, { bay: 4.3, tint: '#dcdedb' }); suites(C, site, PLOTS.turnOne, { floors: 1, bay: 6 }); suites(C, site, PLOTS.turnOneEnd, { floors: 1, bay: 5 }); suites(C, site, PLOTS.chicane, { floors: 1, bay: 6.2, tint: '#e6e4dc' });
   const mine = new Set(), taken = new Set(); C.scenery.buildings.forEach((b, k) => { const [x, y] = b.p; const park = x > -1010 && x < -440 && y > 1740 && y < 2420; /* the halls and booths of La Ronde, which would otherwise look like offices */ if ((park || (x > -520 && x < 460 && y > -1080 && y < 1290)) && b.h < 80 && b.k !== 'pit') mine.add(b); else taken.add(k); if (OWN_SPOT.has(k) || IN_THE_WAY.has(k)) taken.add(k); });
   small(C, site, { taken, special: (k, box) => hall(C, site, k, box) }); const chunks = site.finish(time); return { group: site.group, chunks, draws: (b) => (mine.has(b) ? 'all' : null), update(night) { site.update(night); site.M.glass.emissiveIntensity = 0.42 * night; /* whole walls of glass here: at the usual strength they read as a chequerboard */ gold.emissiveIntensity = 0.1 * night; rooms.emissiveIntensity = 0.75 * night; lights(night); } };
