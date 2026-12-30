@@ -10,7 +10,7 @@ const slab = (s, side, near, long = 2.6) => [s, s + long, side, near, near + 1.2
 export default {
   own: 'silverstone', arched: true, wild: true, forest: 'ardennes', woodTint: [0.66, 0.62, 0.66], sky: 'cumulus',
   turf: '0.080, 0.080, 0.022', dry: 0.55, straw: '0.124, 0.096, 0.040', bluePaint: [0.02, 0.14, 0.05], gravelTint: '0.80, 0.72, 0.57',
-  road: [0.82, 0.89, 1.09], runoff: [0.84, 0.89, 1.05], patched: 0.03, rubber: 0.25, tyres: false,
+  road: [0.78, 0.88, 1.17], runoff: [0.81, 0.88, 1.11], patched: 0.03, rubber: 0.25, tyres: false,
   paint: {
     kerb: [ASPHALT, '#ecece8'], block: 2.4, strip: [line, [99, WORN]],
     sections: [[5008, 5128, -1, { block: 2, strip: [line, [99, BLOCK, ASPHALT]] }], [876, 932, -1, { block: 2, strip: [line, [99, BLOCK, ASPHALT]] }], [488, 664, 1, exit], [1240, 1420, 0, exit], [2262, 2372, 1, exit], [2480, 2560, 1, exit], [3114, 3275, 1, exit], [3725, 3970, 1, exit], [4955, 5250, 1, exit], [5490, 5580, -1, exit], [5711, 130, 1, exit], [5600, 5711, 1, { kerb: ['#a03428', '#ecece8'], strip: [line, [99, GREEN]] }]],
