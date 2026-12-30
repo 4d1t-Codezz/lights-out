@@ -3,7 +3,7 @@
 // turf, straw, dry: olive lawns burnt to straw, as in the summers of 2025 and 2026. bluePaint: the green paint the satellite picture shows in the run-off.
 // road, runoff: the asphalt is an even grey with a hint of purple, darker than the ordinary mix.
 // arched: src/world/silverstone.js draws the bridges, and the paint that is finer than these settings can say.
-const GREEN = '#1c7f3e', RED = '#c22c20', BLUE = '#1d3f8f', GRAVEL = '#a3835a', WHITE = '#e9e9e4', WORN = '#5f5a4c';
+const GREEN = '#1c7f3e', RED = '#c22c20', BLUE = '#1d3f8f', GRAVEL = '#a3835a', WHITE = '#e9e9e4', WORN = '#5f5a4c', BLOCK = '#dfdfda', ASPHALT = '#3a393f';
 const line = [0.2, WHITE], exit = { strip: [line, [99, GREEN]] };
 const slab = (s, side, near, long = 2.6) => [s, s + long, side, near, near + 1.25, RED]; // a red block behind the kerb of an apex
 
@@ -12,16 +12,17 @@ export default {
   turf: '0.098, 0.102, 0.030', dry: 0.55, straw: '0.150, 0.116, 0.050', bluePaint: [0.02, 0.21, 0.07], gravelTint: '1.08, 0.98, 0.78',
   road: [0.86, 0.92, 1.1], runoff: [0.9, 0.95, 1.1], rubber: 0.25, tyres: false,
   paint: {
-    kerb: ['#3a393f', '#ecece8'], block: 2.4, strip: [line, [99, WORN]],
-    sections: [[488, 664, 1, exit], [1240, 1420, 0, exit], [2262, 2372, 1, exit], [2480, 2560, 1, exit], [3114, 3275, 1, exit], [3725, 3970, 1, exit], [4955, 5250, 1, exit], [5490, 5580, -1, exit], [5711, 130, 1, exit], [5600, 5711, 1, { kerb: ['#b23a30', '#ecece8'], strip: [line, [99, GREEN]] }]],
+    kerb: [ASPHALT, '#ecece8'], block: 2.4, strip: [line, [99, WORN]],
+    sections: [[5008, 5128, -1, { block: 2, strip: [line, [99, BLOCK, ASPHALT]] }], [876, 932, -1, { block: 2, strip: [line, [99, BLOCK, ASPHALT]] }], [488, 664, 1, exit], [1240, 1420, 0, exit], [2262, 2372, 1, exit], [2480, 2560, 1, exit], [3114, 3275, 1, exit], [3725, 3970, 1, exit], [4955, 5250, 1, exit], [5490, 5580, -1, exit], [5711, 130, 1, exit], [5600, 5711, 1, { kerb: ['#b23a30', '#ecece8'], strip: [line, [99, GREEN]] }]],
   },
   fields: [
     [490, 600, 1, 1.4, 2.2, GREEN], [860, 872, 1, 0.5, 3.2, GREEN], [968, 988, 1, 1.2, 3.3, GREEN], [1190, 1262, 1, 0.5, 1.6, GREEN], [1262, 1440, -1, 1.2, 2.6, GREEN],
     [2262, 2374, 1, 1.2, 3.1, GREEN], [2480, 2562, 1, 1.8, 3.2, GREEN], [3114, 3268, 1, 1.5, 2.5, GREEN], [3728, 3790, 1, 1.2, 3.3, GREEN], [3926, 3968, 1, 1.2, 3.3, GREEN],
     [4958, 5252, 1, 0.5, 2.6, GREEN], [5496, 5580, -1, 1.1, 3.2, GREEN], [5606, 5830, 1, 1.4, 3.3, GREEN], [5830, 110, 1, 1.1, 2.7, GREEN], [5836, 112, 1, 2.7, 9, GRAVEL],
-    [5104, 5134, -1, 0.9, 5, BLUE], [5118, 5150, -1, 5, 7.5, GREEN], [5134, 5156, -1, 0.9, 5, GREEN],
-    slab(396, -1, 1.4), slab(412, -1, 1.4), slab(880, -1, 0.8), slab(896, -1, 0.8), slab(1010, 1, 1.2), slab(1026, 1, 1.2), slab(1232, 1, 1.4), slab(1966, 1, 1.5), slab(1982, 1, 1.5), slab(2146, -1, 1.5), slab(2206, -1, 1.5),
-    slab(3050, -1, 1.3), slab(3076, -1, 1.3), slab(3090, -1, 1.3), slab(3734, -1, 1.7), slab(3848, 1, 1.4), slab(4006, -1, 2.2), slab(5054, -1, 0.8), slab(5072, -1, 0.8), slab(5500, 1, 2.1), slab(5516, 1, 2.1), slab(5560, -1, 1.3),
+    [2216, 2300, -1, 3.4, 12, '#155a2e'], [5104, 5134, -1, 2.1, 6, BLUE], [5118, 5150, -1, 6, 8.5, GREEN], [5134, 5156, -1, 2.1, 6, GREEN],
+    [5008, 5128, -1, 0.5, 1.8, ASPHALT, BLOCK, 2], [876, 932, -1, 0.5, 1.7, ASPHALT, BLOCK, 2], // kerbs that lie flat on the ground, newer than the satellite picture
+    slab(396, -1, 1.5), slab(412, -1, 1.5), slab(880, -1, 2), slab(897, -1, 2), slab(1010, 1, 1.3), slab(1026, 1, 1.3), slab(1232, 1, 1.6), slab(1966, 1, 1.3), slab(1982, 1, 1.7), slab(2146, -1, 1.4), slab(2206, -1, 1.6),
+    slab(3064, -1, 1.5), slab(3079, -1, 1.5), slab(3734, -1, 1.5), slab(3848, 1, 1.4), slab(4006, -1, 2), slab(5042, -1, 2.1), slab(5067, -1, 2.1), slab(5500, 1, 2), slab(5516, 1, 2), slab(5560, -1, 1.5),
   ],
   // the names seen on the walls in those pictures, and plain red and white for the painted concrete between them
   boards: [['#4a1836', '#efe9ec', 'QATAR AIRWAYS'], ['#cf2f2b', '#fff', 'Lenovo'], ['#1c2340', '#f4f4f4', 'aws'], ['#f0b90b', '#a8181c', 'PIRELLI'], ['#f3b700', '#c40a14', 'DHL'], ['#0f4a3c', '#f2f2ee', 'allwyn'], ['#0d6b57', '#f2f2ee', 'aramco'], ['#b3202c', '#b3202c', ''], ['#dcdcd8', '#dcdcd8', ''], ['#1a1f3d', '#eceade', 'EXPLORA']],
