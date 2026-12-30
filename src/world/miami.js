@@ -198,8 +198,8 @@ function terraces(C, site) {
   TERRACES.forEach(({ front: [a, b, c, d], depth: D, floors }, n) => {
     const F = frame([a, b], [c, d], Math.max(...terraceRing({ front: [a, b, c, d], depth: D }).map((p) => C.groundZ(...p)))), K = site.kitAt(a, b), l = F.l, m = Math.round(l / 5), w = l / m, H = 3.3, top = 0.4 + floors * H; K.box('concrete', F, [0, l], [0, D], [-1, 0.1], '#bdb9ae', 'b');
     for (let f = 0; f < floors; f++) {
-      const h = 0.4 + f * H; K.box('white', F, [-0.3, l + 0.3], [-0.25, D], [h - 0.35, h], WHITE); K.box('glass', F, [0.2, l - 0.2], [3.1, 3.2], [h, h + H - 0.6]); rail(K, F, [0.1, l - 0.1], 0, h);
-      for (let k = 0; k <= m; k++) { const s = Math.min(l - 0.12, Math.max(0.12, k * w)); K.pipe('paint', F.at(s, 0.15, h - 0.3), F.at(s, 0.15, h + H - 0.3), 0.1, 6, PIPE); K.box('paint', F, [s - 0.06, s + 0.06], [3, 3.1], [h, h + H - 0.3], '#d9dad6', 'tb'); if (k < m) for (let q = 0; q < 7; q++) if (r() < 0.62) { const p = F.ground(k * w + 0.4 + r() * (w - 0.8), 0.45 + 2.2 * r() ** 2); person(site.standing, C, p[0], p[1], facing(F) + (r() - 0.5) * 1.4, h + F.z - C.groundZ(p[0], p[1])); } }
+      const h = 0.4 + f * H; K.box('white', F, [-0.3, l + 0.3], [-0.25, D], [h - 0.35, h], WHITE); K.box('white', F, [0.2, l - 0.2], [3.1, 3.2], [h, h + H - 0.35], '#e6e5df'); K.box('paint', F, [0, l], [-0.12, -0.04], [h, h + 0.92], '#f3f2ee'); K.pipe('steel', F.at(0, -0.08, h + 1.06), F.at(l, -0.08, h + 1.06), 0.035);
+      for (let k = 0; k <= m; k++) { const s = Math.min(l - 0.12, Math.max(0.12, k * w)); K.pipe('paint', F.at(s, 0.15, h - 0.3), F.at(s, 0.15, h + H - 0.3), 0.1, 6, PIPE); K.box('paint', F, [s - 0.06, s + 0.06], [3, 3.1], [h, h + H - 0.3], '#d9dad6', 'tb'); if (k === m) break; K.box('glass', F, [s + 0.5, s + w * (0.55 + 0.35 * r())], [3.04, 3.1], [h + 0.1, h + 2.3]); for (let q = 0; q < 6; q++) if (r() < 0.5) { const p = F.ground(k * w + 0.4 + r() * (w - 0.8), 0.45 + 2.2 * r() ** 2); person(site.standing, C, p[0], p[1], facing(F) + (r() - 0.5) * 1.4, h + F.z - C.groundZ(p[0], p[1])); } }
     }
     for (const s of [0, l - 0.2]) K.box('white', F, [s, s + 0.2], [3, D], [0, top - 0.3], '#dcdbd5', 'tb'); K.box('white', F, [0, l], [D - 0.2, D], [0, top - 0.3], '#d6d5cf', 'tb'); K.box('white', F, [-0.7, l + 0.7], [-0.9, D + 0.5], [top - 0.3, top], '#f0efea'); K.box('paint', F, [-0.7, l + 0.7], [-0.95, -0.9], [top - 0.4, top + 0.1], n ? '#dfe0dc' : TEAL);
   });
@@ -213,7 +213,7 @@ function sheeting(C, site) {
   }
 }
 /** The walls of Turn 10 are painted instead of printed: from and to along the lap, side, where in the picture it starts (0 to 1). Between them hang the sponsor's plain boards (src/world/look/miami.js). */
-export const MURALS = [[2396, 2438, 1, 0], [2450, 2524, 1, 0.45], [2536, 2582, 1, 0.1], [2596, 2634, 1, 0.7], [2404, 2452, -1, 0.6], [2464, 2540, -1, 0.15], [2552, 2582, -1, 0.8], [2596, 2636, -1, 0.35]];
+export const MURALS = [[2396, 2456, 1, 0], [2466, 2576, 1, 0.87], [2590, 2634, 1, 0.7], [2404, 2470, -1, 0.6], [2482, 2560, -1, 0.15], [2572, 2636, -1, 0.35]];
 const LONG = 36, HIGH = 1.05; // metres the picture covers; as high as the wall
 /** The foot of each piece of painted wall, on the barrier's own line: x, y, metres along the lap, and the way to the track. */
 export function muralLines(T, walls) {
@@ -231,7 +231,7 @@ function murals(C, site) {
   site.mesh(geometry(pos, idx, { uv: [uv, 2] }), flooded(new THREE.MeshStandardMaterial({ map: muralPicture(), roughness: 0.6, side: THREE.DoubleSide }), site.flood, 0.35), false);
 }
 /** "Miami" in brush strokes on the run-off, where the satellite picture and the cars show it: metres along the lap at the start and the end of the word, side, metres from the white line at the foot and the top of the capital, colour. */
-export const SCRIPTS = [[414, 468, 1, 6.5, 17, '#dfe3e0'], [1612, 1534, -1, 9, 25, '#0a8f8c'], [3514, 3493, -1, 2.2, 6.2, '#dfe3e0'], [4940, 4904, -1, 4, 13, '#dfe3e0']];
+export const SCRIPTS = [[412, 456, 1, 5, 14, '#dfe3e0'], [1612, 1534, -1, 9, 25, '#0a8f8c'], [3514, 3493, -1, 2.2, 6.2, '#dfe3e0'], [4930, 4911, -1, 3, 10.5, '#dfe3e0']];
 const STROKES = [[[0, 0], [0.09, 0.5], [0.2, 1], [0.27, 0.6], [0.34, 0.16], [0.48, 0.6], [0.64, 1.04], [0.63, 0.5], [0.66, 0.04], [0.76, 0.08]], [[0.84, 0.42], [0.82, 0.08], [0.9, 0.02], [0.98, 0.2]], [[1.26, 0.38], [1.12, 0.44], [1.01, 0.24], [1.08, 0.02], [1.22, 0.14], [1.29, 0.42], [1.28, 0.08], [1.36, 0.03]], [[1.42, 0.42], [1.44, 0]], [[1.44, 0.26], [1.56, 0.44], [1.62, 0.36], [1.62, 0]], [[1.62, 0.26], [1.74, 0.44], [1.81, 0.36], [1.81, 0.06], [1.9, 0.03]], [[2.0, 0.42], [1.98, 0.08], [2.08, 0.02], [2.2, 0.16]], [[0.87, 0.6], [0.89, 0.68]], [[2.03, 0.6], [2.05, 0.68]]];
 /** The strokes of one word as strips of points on the plan, left and right edge in turns. */
 export const scriptLines = (T, [from, to, side, foot, top]) => STROKES.map((S) => {
@@ -283,7 +283,7 @@ function cars(C, site, list) {
 }
 
 export function build(C, flood, time) {
-  const site = new Site(C, flood, PRINTS), T = C.track, S = C.scenery, drawn = new Map(), rings = footprints(T, S); site.standing = []; site.M.gloss = flooded(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, side: THREE.DoubleSide }), flood, 0.25);
+  const site = new Site(C, flood, PRINTS), T = C.track, S = C.scenery, drawn = new Map(), rings = footprints(T, S); site.standing = []; site.M.steel.color.multiplyScalar(0.7); /* the treads of the stands glared white against a low sun */ site.M.gloss = flooded(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, side: THREE.DoubleSide }), flood, 0.25);
   pits(C, site); drawn.set(S.buildings.find((b) => b.k === 'pit'), 'all');
   for (const st of RACE) { const front = frontOf(st, T); bleachers(C, site.kitAt(front[0], front[1]), { front, depth: st.depth }, st.style, site.blocks, site.cloths, site.flags); rearRoof(C, site.kitAt(front[0], front[1]), st, front); }
   S.stands.forEach((st, k) => bleachers(C, site.kitAt(st.front[0], st.front[1]), st, TENNIS[k], site.blocks, site.cloths, site.flags));

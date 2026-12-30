@@ -9,11 +9,11 @@ const BEHIND = 1.2; // where the painted strip ends
 
 export default {
   own: 'miami', arched: true, turf: '0.092, 0.100, 0.052',
-  sky: 'cumulus', day: [268, 44], // half past four, the middle of a race that starts at four
+  sky: { as: 'cumulus', day: { fog: 0xc6d2dc, fogD: 0.00021 } }, day: [268, 44], // half past four, the middle of a race that starts at four
   bluePaint: [0.004, 0.31, 0.30], road: [1, 1.07, 1.26], runoff: [0.96, 1, 1.1],
   paint: { kerb: ['#b25a34', '#dcdad3'], block: 2.4, vergeWidth: 1.25, strip: [[-0.22, TURQUOISE], [99, '#e2e2de']] },
   tyres: false, // they stand behind the printed walls
-  boards: [['#1d2752', '#ffffff', 'crypto.com'], ['#0d0e11', '#f4f4f2', 'TAG Heuer'], ['#0f8f50', '#ffffff', 'aramco'], ['#f2c200', '#cf1f26', 'PIRELLI'], ['#17803c', '#f4f4f2', 'Heineken'], ['#561532', '#e9dfe4', 'QATAR AIRWAYS'], ['#7fa9bd', '#c8182b', 'Red Bull'], ['#f5bd00', '#c4101f', 'DHL'], ['#0c0c10', '#f4f4f2', 'Hard Rock'], ['#191d52', '#e8d9b4', 'LOUIS VUITTON']],
+  boards: [['#1d2752', '#ffffff', 'crypto.com'], ['#0d0e11', '#f4f4f2', 'TAG Heuer'], ['#0f8f50', '#ffffff', 'aramco'], ['#dfc600', '#c81e25', 'PIRELLI'], ['#17803c', '#f4f4f2', 'Heineken'], ['#561532', '#e9dfe4', 'QATAR AIRWAYS'], ['#7fa9bd', '#c8182b', 'Red Bull'], ['#dfc000', '#c4101f', 'DHL'], ['#0c0c10', '#f4f4f2', 'Hard Rock'], ['#191d52', '#e8d9b4', 'LOUIS VUITTON']],
   walls: [
     [5110, 392, LEFT, CRYPTO], [5296, 380, RIGHT, CRYPTO], [392, 742, LEFT, TAG], [380, 742, RIGHT, TAG], [742, 1404, 0, ARAMCO], [1404, 1716, 0, PIRELLI], [1716, 2392, LEFT, HEINEKEN], [1716, 1948, RIGHT, QATAR], [1948, 2392, RIGHT, HEINEKEN],
     [2392, 2640, 0, BULL], [2640, 3108, 0, DHL], [3108, 3402, 0, HARD], [3402, 3640, 0, PIRELLI], [3640, 4096, 0, CRYPTO], [4096, 4756, LEFT, DHL], [4096, 4262, RIGHT, DHL], [4262, 4452, RIGHT, QATAR], [4452, 4756, RIGHT, DHL], [4756, 5110, LEFT, VUITTON], [4756, 5120, RIGHT, VUITTON], [5120, 5296, RIGHT, QATAR],
