@@ -1,4 +1,22 @@
-// turf: the hue of the grass in the satellite picture, as linear red, green, blue.
-// What sets this circuit apart, on top of its line in places.js. Plain settings only.
-// ownGrass: lawn, dry earth, asphalt and green carpet lie side by side in the park, so the ground keeps the picture's colours. warmPaint is for red only: the yellow in the picture is sand or earth.
-export default { own: 'mexico', wild: true, ownGrass: true, warmPaint: 'red', turf: '0.070, 0.100, 0.036', forest: 'ardennes', town: { glass: 60, balconies: 3, walls: ['#e9e2d2', '#d8c7a6', '#cfcbc2', '#c98f6e', '#e3c98f', '#b9b6ae', '#efece4', '#b86a52', '#a9bcc0', '#d9a98a'] } }; // forest: the broad crowns of the Ardennes sheet stand in for the ash, eucalyptus and jacaranda of the park
+// What sets this circuit apart, on top of its line in places.js. Plain settings only. The colours and places of paint, boards and lawn are read off pictures from the cars, 2019 to 2026.
+const GREEN = '#3a7f4c', WHITE = '#f0f2f2', RED = '#c8372a', GREY = '#5f5d5a';
+const [HEINEKEN, ZERO, PIRELLI, ALLWYN, ROLEX, DHL, CRYPTO, LENOVO, F1, CDMX] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]; // the boards below, by number
+/** Two names in turns along a wall, as they are printed there: `long` metres of the first, `short` of the second. */
+const turns = (from, to, side, a, b, long = 12, short = 6) => Array.from({ length: Math.ceil((to - from) / (long + short)) }, (_, k) => { const s = from + k * (long + short); return [[s, Math.min(to, s + long), side, a], [s + long, Math.min(to, s + long + short), side, b]]; }).flat().filter(([p, q]) => q > p);
+/** Where a kerb has the green strip behind it, and how far out that reaches: [from, to, side, metres from the white line]. */
+const BEHIND = [[1186, 1236, -1, 2.6], [1284, 1312, 1, 5.5], [1312, 1330, 1, 2.6], [1340, 1372, -1, 2.8], [1362, 1548, 1, 3.4], [2042, 2114, 1, 3], [2102, 2148, -1, 2.8], [2148, 2250, 1, 3.4], [2248, 2308, -1, 2.8], [2298, 2370, 1, 3.4], [2488, 2592, -1, 2.6], [2672, 2774, -1, 2.9], [2731, 2817, 1, 2.8], [2823, 2973, 1, 3], [2969, 3033, -1, 3], [3041, 3107, 1, 3], [3115, 3209, -1, 3.2], [3221, 3325, 1, 2.6], [3567, 3643, 1, 2.6], [3637, 3671, -1, 2.8], [3783, 3819, -1, 2.6], [3931, 3963, 1, 2.8], [4003, 4035, -1, 2.6], [4139, 4235, -1, 3]];
+export default {
+  own: 'mexico', wild: true, forest: 'ardennes', // the broad crowns of the Ardennes sheet stand in for the ash, eucalyptus and jacaranda of the park
+  sky: { as: 'clear' }, woodTint: [0.55, 0.5, 0.52],
+  turf: '0.090, 0.140, 0.020', gravelTint: '0.30, 0.68, 0.17', dry: 0.15, straw: '0.120, 0.125, 0.034', // the satellite picture shows the dry season, with bare tan ground everywhere; in the race week all of it is bright mown lawn, and there is no gravel
+  warmPaint: false, bluePaint: false,
+  paint: { kerb: [RED, WHITE], block: 2.4, strip: [[0.1, WHITE], [99, GREY]], sections: BEHIND.map(([a, b, side]) => [a, b, side, { strip: [[99, GREEN]] }]) },
+  fields: [
+    ...BEHIND.map(([a, b, side, far]) => [a, b, side, 0.6, far, GREEN]),
+    [2664, 2670, -1, 9, 60, WHITE], [2670, 2676, -1, 6, 60, WHITE], [2676, 2790, -1, 2.9, 60, WHITE],
+  ],
+  boards: [['#0c7a3e', '#f4f4f0', 'Heineken'], ['#1c4fa8', '#f4f4f0', '0.0'], ['#f2cc0c', '#d0201c', 'PIRELLI'], ['#1a6f9c', '#f4f4f0', 'allwyn'], ['#0a6a42', '#e3c25c', 'ROLEX'], ['#f5c800', '#d02018', 'DHL'], ['#14203c', '#e8ecf4', 'crypto.com'], ['#cf2430', '#f6f4f2', 'Lenovo'], ['#141518', '#f2f2f0', 'FORMULA 1'], ['#e9e7e2', '#c2185b', 'MÉXICO']],
+  walls: [...turns(0, 960, 0, HEINEKEN, ZERO), [960, 1180, 0, PIRELLI], [1180, 1450, 0, ALLWYN], [1450, 1990, 0, ROLEX], [1990, 2170, 0, DHL], [2170, 2310, 0, CRYPTO], [2310, 2500, 0, LENOVO], [2500, 2640, 0, F1], [2640, 2830, 0, LENOVO], [2830, 3000, 0, -1], [3000, 3180, 0, F1], [3180, 3600, 0, PIRELLI], [3600, 3760, 0, F1], ...turns(3760, 3990, 0, F1, CDMX), ...turns(3990, 4297, 0, HEINEKEN, ZERO)],
+  tyres: false, fence: '#777c7e',
+  town: { glass: 60, balconies: 3, walls: ['#e9e2d2', '#d8c7a6', '#cfcbc2', '#c98f6e', '#e3c98f', '#b9b6ae', '#efece4', '#b86a52', '#a9bcc0', '#d9a98a'] },
+};
