@@ -4,12 +4,16 @@
 // Judged by eye: heights, numbers of rows, seat colours, how full each stand is. The roof of the round tower is drawn 1 to 2 m smaller than measured, so that it ends above the kerb.
 // Guessed: every wall not seen from above, the kiosks, what the control tower looks like, which containers lie where, the colours of the zigzag canopies' posts.
 import * as THREE from 'three';
-import { canvasTexture, flooded, geometry, noiseMap, patch, pitBuilding, rng, simplerFar, sunThrough, NOISE } from './util.js';
-import { along, frame } from './build.js';
+import { canvasTexture, flooded, geometry, noiseMap, patch, pitBuilding, reindexed, rng, simplerFar, sunThrough, toWall, NOISE } from './util.js';
+import { along, beside, frame } from './build.js';
 import { seatLine } from './seating.js';
 import { parkTrees } from './jungle.js';
 import { makeLake } from './lake.js';
-import { PIPE, Site, banner, facing, lamps, rail, small, straight, tier } from './stands.js';
+import { PIPE, Site, banner, facing, lamps, marquee, rail, small, straight, tier } from './stands.js';
+import { band } from './circuit.js';
+import { outlines } from './barriers.js';
+import { makeCrowd } from './crowd.js';
+import LOOK from './look/sepang.js';
 
 const r = rng(515), V = (x, y, z) => new THREE.Vector3(x, y, z), WALL = '#d3deee', LOW = -2.2;
 const PRINTS = [['#0c2f6b', '#f2f0ea', 'SEPANG INTERNATIONAL CIRCUIT'], ['#c40d1a', '#f4f2ec', 'FORMULA 1'], ['#e9e7e1', '#a3141f', 'MALAYSIA'], ['#f0c22a', '#1a2350', 'SELAMAT DATANG'], ['#14171c', '#e9e7e1', 'SEPANG'], ['#0f6a5a', '#f2f0ea', 'SEPANG INTERNATIONAL CIRCUIT'], ['#1a2350', '#f0c22a', 'MALAYSIA'], ['#e9e7e1', '#14171c', 'SEPANG CIRCUIT']];
@@ -19,7 +23,7 @@ export const STANDS = {
   0: { name: 'F', kind: 'pylons', bays: 8, rows: 26, deep: 0.95, base: 2.6, rise: 0.52, seats: ['#c9ced1', '#2a5fa0'], stripe: 3, full: 0.8, prints: [0, 7], roof: [19.4, 21.6, 18.6], mast: 31, lettered: true },
   1: { name: 'Hillstand', kind: 'hill', bays: 53, rows: 9, deep: 0.88, base: 0.7, rise: 0.42, seats: ['#8f9698', '#7d8587', '#a4aaa9'], stripe: 1, full: 0.62, prints: [5, 2] },
   2: { name: 'K1', kind: 'pylons', bays: 10, rows: 22, deep: 1, base: 3.2, rise: 0.5, seats: ['#b7282f', '#d9d6cd'], stripe: 2, full: 0.86, prints: [2, 6, 1], roof: [18.2, 19.4, 17.6], mast: 27 },
-  3: { name: 'Main', kind: 'leaves', bays: 59, rows: 20, deep: 0.86, base: 2.9, rise: 0.5, seats: ['#2b5c9e', '#dadcd8', '#2b5c9e'], stripe: 5, full: 0.93, prints: [0, 1, 3] },
+  3: { name: 'Main', kind: 'leaves', bays: 59, rows: 20, deep: 0.86, base: 2.9, rise: 0.5, seats: ['#2b5c9e', '#dadcd8', '#2b5c9e'], stripe: 5, full: 0.93, prints: [0, 4] },
   4: { name: 'Back straight', kind: 'leaves', bays: 59, rows: 19, deep: 0.88, base: 3.3, rise: 0.51, seats: ['#c7a53a', '#8a8f90', '#b8bcba'], stripe: 7, full: 0.72, prints: [4, 2, 5] },
   5: { name: 'Turn 15', kind: 'round', bays: 9, rows: 8, deep: 0.9, base: 5.6, rise: 0.5, seats: ['#d7d9d6', '#b7282f'], stripe: 2, full: 0.88, prints: [6] } };
 /** The round roof at Turn 15 and the fan where the two rows of leaves meet. */
@@ -224,40 +228,101 @@ function yard(C, site) {
   const m = new THREE.InstancedMesh(new THREE.BoxGeometry(12, 2.55, 2.44).translate(0, 1.28, 0), site.M.crate, at.length), M = new THREE.Matrix4(), c = new THREE.Color(); at.forEach(([x, y, h, a], i) => { m.setMatrixAt(i, M.makeRotationY(a).setPosition(x, C.groundZ(x, y) + h, -y)); m.setColorAt(i, c.set(['#a3533c', '#c9c8c0', '#3f6b8a', '#b98a3e', '#7f8a86', '#d6d3c8', '#8c3b34'][Math.floor(r() * 7)]).multiplyScalar(0.7 + 0.3 * r())); }); m.computeBoundingSphere(); m.castShadow = m.receiveShadow = true; site.group.add(m);
 }
 
+// ---------- what the race weekend of 2026 brought, read off pictures from the cars
+/** Printed cloth hung over the walls and tyre stacks: creased, sagging along the top, no two metres alike, with an orange block at every gap for the marshals. The stretches and the names are the look file's walls and boards. */
+const HIGH = 1.1, ORANGE = LOOK.boards.length, MODE = ORANGE + 1, NEXT = { 4: 5, 6: 7 } /* boards that hang in turns with another one */, wide = (k) => (k >= ORANGE ? 6 : (2.4 + 0.34 * LOOK.boards[k][2].length) * (NEXT[k] ? 2 : 1)); // wide: metres one row of the picture covers
+function cloth(site) {
+  const rows = [...LOOK.boards.map((b, k) => (NEXT[k] ? [b, LOOK.boards[NEXT[k]]] : [b])), [['#c8481c', '#c8481c', '']], [['#e9e9e5', '#26282b', 'SM']]], n = rows.length;
+  const map = canvasTexture(1024, 96 * n, (c, w, h) => { const H = h / n, q = rng(23); c.textAlign = 'center'; c.textBaseline = 'middle'; rows.forEach((row, k) => row.forEach(([bg, fg, text], j) => {
+    const W = w / row.length, x0 = j * W; c.fillStyle = bg; c.fillRect(x0, k * H, W, H); c.save(); c.translate(x0 + W / 2, (k + 0.53) * H); c.scale(((w / wide(k)) * HIGH) / H, 1); c.fillStyle = fg; c.font = `700 ${H * 0.66}px "Titillium Web", system-ui`; c.fillText(text, 0, 0); c.restore();
+    if (k < MODE) for (let i = 0; i < 26 / row.length; i++) { const x = x0 + q() * W, s = 8 + 34 * q(), g = c.createLinearGradient(x, 0, x + s, 0), dark = q() < 0.6 ? '0,0,0' : '255,255,255'; g.addColorStop(0, `rgba(${dark},0)`); g.addColorStop(0.5, `rgba(${dark},${0.05 + 0.13 * q()})`); g.addColorStop(1, `rgba(${dark},0)`); c.fillStyle = g; c.fillRect(x, k * H, s, H); } /* creases */
+    const foot = c.createLinearGradient(0, (k + 0.7) * H, 0, (k + 1) * H); foot.addColorStop(0, 'rgba(60,52,40,0)'); foot.addColorStop(1, 'rgba(60,52,40,.45)'); c.fillStyle = foot; c.fillRect(x0, k * H, W, H); })); });
+  const mat = flooded(new THREE.MeshStandardMaterial({ map, roughness: 0.75, side: THREE.DoubleSide }), site.flood, 0.35), p = [], u = [], idx = [];
+  return { /** A strip through points that run from left to right as you look at it. at(k): the corners from the foot up; u0, u1: metres of print. */
+    strip(row, a, b, u0, u1, hs) { const o = p.length / 3; for (const [P, x] of [[a, u0], [b, u1]]) P.forEach((v, j) => { p.push(v.x, v.y, v.z); u.push(x / wide(row), 1 - (row + 0.98 - 0.96 * hs[j]) / n); }); const N = a.length; for (let j = 0; j + 1 < N; j++) idx.push(o + j, o + N + j, o + N + j + 1, o + j, o + N + j + 1, o + j + 1); },
+    done() { const m = site.mesh(geometry(p, idx, { uv: [u, 2] }), mat, false); m.name = 'print'; return m; } };
+}
+const hash = (a, b = 0) => { const q = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return q - Math.floor(q); };
+/** The stretch of the look file's walls a point of the barrier lies in: the number of its board, or -1. */
+export const boardAt = (p, T) => { let k = -1; for (const [from, to, side, n] of LOOK.walls) if ((!side || side === p.side) && (((p.i * T.step - from) % T.length) + T.length) % T.length <= (((to - from) % T.length) + T.length) % T.length) k = n; return k; };
+function prints(C, site, X) {
+  const T = C.track, HS = [0, 0.3, 0.72, 1, 1]; for (const P of outlines(C)) {
+    const n = P.length, k0 = P.map((p) => (p.cut ? -1 : boardAt(p, T))), right = (() => { const a = P[0], b = P[1]; return (b.x - a.x) * a.ny - (b.y - a.y) * a.nx; })() > 0; // whether the line runs from left to right as seen from the track
+    const at = (i) => { const p = P[i % n], h = hash(p.x, p.y), g = hash(p.y, p.x), O = (out, high) => V(p.x - p.nx * out, p.z + high, -(p.y - p.ny * out)); return [O(0.05, -0.05), O(0.09 + 0.05 * h, 0.32), O(0.07 + 0.07 * g, 0.78), O(0.03, HIGH - 0.07 * h), O(p.gap > 5 ? -0.78 : -0.42, HIGH + 0.02 - 0.05 * g)]; };
+    for (let i = 0; i < n; i++) { const k = k0[i]; if (k < 0 || k0[(i + 1) % n] !== k) continue; const row = Math.floor(P[i].s / 2) % 41 === 17 && P[i].gap < 60 ? ORANGE : k, s = P[i].s, a = at(i), b = at(i + 1); if (right) X.strip(row, a, b, s, s + 2, HS); else X.strip(row, b, a, -s - 2, -s, HS); }
+  }
+}
+/** The yellow arch that stands round the gantry before Turn 4, and the boards that tell the drivers to open the wings. */
+export const ARCH = 1281, MODES = [[1262, -1], [34, 1], [3700, -1]];
+function arches(C, site, X) {
+  const T = C.track, i = Math.round(ARCH / T.step), side = (sd) => { const d = sd * (toWall(T, i, sd, true) + 1.2), p = T.posAt(ARCH, d); return [p.x, p.y]; }, F = frame(side(1), side(-1), T.posAt(ARCH).z), K = site.kitAt(...F.ground(F.l / 2, 0)), Y = '#d9ab10'; // across the road from the left to the right; o > 0 looks ahead or back, whichever way it lies
+  K.box('paint', F, [-0.35, F.l + 0.35], [-1.5, 1.5], [6.3, 8.6], Y); for (const s of [0.3, F.l - 0.3]) K.box('paint', F, [s - 0.6, s + 0.6], [-1.4, 1.4], [-0.6, 6.4], Y);
+  for (const e of [-1, 1]) { const c = F.l / 2, q = (s, h) => F.at(s, e * 1.54, h), L = e > 0 ? 1 : -1; for (const m of [c - 10, c, c + 10]) X.strip(2, [q(m - 3.4 * L, 6.6), q(m - 3.4 * L, 8.4)], [q(m + 3.4 * L, 6.6), q(m + 3.4 * L, 8.4)], 0, wide(2), [0, 1]); }
+  for (const [s, sd] of MODES) { const [x, y] = beside(T, s, sd, -0.9), p = T.posAt(s), z = C.groundZ(x, y), rx = Math.sin(p.hd), ry = -Math.cos(p.hd), q = (e, h) => V(x + rx * e, z + h, -(y + ry * e)); X.strip(MODE, [q(-0.8, 0.75), q(-0.8, 1.7)], [q(0.8, 0.75), q(0.8, 1.7)], wide(MODE) / 2 - 0.45, wide(MODE) / 2 + 0.45, [0.08, 0.92]); for (const e of [-0.6, 0.6]) site.kitAt(x, y).pipe('steel', q(e, -0.2), q(e, 0.8), 0.03, 4); }
+}
+/** On the inside of the corners a white and a blue band run along the kerb, between the white line and the stripes. */
+function kerbBands(C, site) {
+  const T = C.track, mat = flooded(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), site.flood, 0.35), white = new THREE.Color('#d6d6d2').toArray(), blue = new THREE.Color('#23679f').toArray();
+  for (const [from, to, side] of LOOK.paint.sections) {
+    const w = side > 0 ? T.wl : T.wr, k = side > 0 ? T.kerbL : T.kerbR, cols = (i) => { const kw = k[i] > 0.5 ? k[i] : 0, up = (x) => 0.008 + (x < kw * 0.25 ? (x / (kw * 0.25)) * 0.0275 : 0.0275 + ((x - kw * 0.25) / (kw * 0.75)) * 0.0275), c = [[0.01, white], [0.2, white], [0.2, blue], [0.46, blue]].map(([x, c]) => [side * (w[i] + (kw ? x : 0)), kw ? up(x) : -0.05, c]); return side > 0 ? c.reverse() : c; };
+    const m = site.mesh(band(T, Math.round(from / T.step), Math.round(to / T.step), cols, ['color']), mat, false); m.name = 'kerbband';
+  }
+}
+/** The bank outside Turn 3, between the fence and the palms on its crest, where people sit in the grass by the hundred, many under umbrellas. */
+export const BANK = [[-640, 135], [-612, 125], [-600, 150], [-603, 200], [-598, 250], [-580, 290], [-610, 300], [-632, 280], [-645, 235], [-648, 180]];
+function hillside(C, site, time) {
+  const q = rng(91), folk = [], T = C.track, o = {}; for (let g = 0; g < 420; g++) {
+    const x = -650 + 72 * q(), y = 124 + 178 * q(); if (!within(BANK, x, y)) continue; T.wall(x, y, o); if (o.d > -6) continue; const i = T.nearest(x, y), a = Math.atan2(T.x[i] - x, -(T.y[i] - y)), many = 1 + Math.floor(4 * q()), K = site.kitAt(x, y);
+    for (let k = 0; k < many; k++) { const u = x + 2.6 * (q() - 0.5), v = y + 2 * (q() - 0.5); folk.push(new THREE.Matrix4().makeRotationY(a + (q() - 0.5) * 0.8).setPosition(V(u, C.groundZ(u, v) + 0.44, -v))); }
+    if (q() < 0.16) { const z = C.groundZ(x, y); K.pipe('steel', V(x, z, -y), V(x, z + 1.9, -y), 0.02, 3); K.pipe('cloth', V(x, z + 1.55, -y), V(x, z + 1.95, -y), 0.75, 7, ['#1c1e22', '#24407c', '#b8302c', '#d8d4c8', '#1c1e22', '#2c7a5c'][Math.floor(6 * q())], 0.04); }
+  }
+  const c = makeCrowd(folk, time, { stand: 0.3 }); site.group.add(c.group); return c;
+}
+/** White tents behind the wall outside Turn 14, and slim lamp masts round the infield, whose heads are never lit in this race. */
+export const TENTS = [[-590, -262, 30, 12, 62], [-604, -222, 20, 10, 62], [-575, -180, 40, 12, 28]], MASTS = [[-505, 20], [-440, 10], [-390, 330], [-300, 300], [-60, 390], [-70, 300], [-470, -100], [-400, -260], [-330, -150], [60, 90], [230, 260], [330, 150], [420, 60], [470, -60], [360, -190], [60, -300], [90, -400], [-60, -290], [-200, -240], [-560, 330]];
+function weekend(C, site) {
+  TENTS.forEach(([x, y, l, w, deg], n) => { const a = (deg * Math.PI) / 180, F = frame([x, y], [x + Math.cos(a) * l, y + Math.sin(a) * l], 0), zs = [[0, 0], [l, 0], [l, w], [0, w]].map(([s, o]) => C.groundZ(...F.ground(s, o))); F.z = Math.max(...zs); marquee(site.kitAt(x, y), Object.assign(frame([x, y], [x + Math.cos(a) * l, y + Math.sin(a) * l], Math.max(...zs))), l, w, Math.min(...zs) - F.z - 0.3, site.tents, n * 2 + 1); });
+  for (const [x, y] of MASTS) { const z = C.groundZ(x, y), K = site.kitAt(x, y), h = 26 + 7 * hash(x, y); K.pipe('steel', V(x, z - 0.5, -y), V(x, z + h, -y), 0.26, 7, '#b9bdbb', 0.13); const F = frame([x - 1, y], [x + 1, y], z); K.box('dark', F, [-0.4, 2.4], [-0.25, 0.25], [h - 0.2, h + 0.5]); }
+}
+
 // ---------- palms and water
 /** The pond south of Turn 14, traced on the satellite pictures. */
 export const POND = [[-735, -380], [-700, -368], [-655, -370], [-636, -380], [-618, -400], [-600, -422], [-580, -440], [-560, -460], [-545, -472], [-525, -482], [-505, -492], [-488, -502], [-470, -509], [-463, -516], [-480, -523], [-502, -526], [-530, -539], [-545, -547], [-570, -545], [-600, -536], [-640, -521], [-668, -511], [-690, -519], [-725, -514], [-740, -460]];
 /** Oil palms planted in lines along the roads and the pond: metres between two, then the points of the line. */
 const LINES = [[6.2, [-598, -353], [-580, -378], [-552, -416], [-520, -445], [-490, -468], [-465, -484], [-440, -488], [-395, -490], [-350, -488], [-318, -479], [-292, -462]], [7, [-628, -362], [-611, -391], [-590, -415], [-569, -436], [-544, -462], [-510, -476], [-485, -492], [-458, -505], [-436, -510]], [7.5, [-548, -360], [-530, -385]], [6.5, [-498, -412], [-480, -425], [-455, -432], [-430, -446], [-405, -452]], [6.5, [-366, -448], [-340, -443], [-312, -427], [-285, -418]], [7, [-393, -511], [-370, -518], [-330, -514]], [8, [-500, -533], [-470, -531], [-444, -524]], [8, [-496, -543], [-468, -541], [-440, -536]],
-  [7, [100, 545], [112, 484], [109, 418], [97, 336], [101, 262], [148, 230], [200, 254]], [8, [-150, 462], [-95, 476], [-40, 502]], [7.5, [-606, 300], [-590, 345], [-565, 385]], [7.5, [-655, 235], [-630, 290], [-612, 330]], [8, [555, 210], [610, 150]], [8, [-585, -300], [-560, -330]], [8, [290, -262], [300, -330], [296, -400], [262, -480], [215, -540]], [8, [-110, -330], [-150, -345], [-165, -395]], [9, [330, -205], [385, -212], [440, -216], [500, -205]], [10, [620, 120], [650, 60], [668, 10]], [9, [-700, -100], [-655, -96], [-640, -104]]];
+  [8, [-150, 462], [-95, 476], [-40, 502]], [7.5, [-606, 300], [-590, 345], [-565, 385]], [8, [555, 210], [610, 150]], [8, [-585, -300], [-560, -330]], [8, [290, -262], [300, -330], [296, -400], [262, -480], [215, -540]], [8, [-110, -330], [-150, -345], [-165, -395]], [9, [330, -205], [385, -212], [440, -216], [500, -205]], [10, [620, 120], [650, 60], [668, 10]], [9, [-700, -100], [-655, -96], [-640, -104]]];
+/** Taller palms in single file on the crests outside Turns 3 and 4: the skyline of this circuit in every picture from the cars. */
+const CRESTS = [[8, [100, 545], [112, 484], [109, 418], [97, 336], [101, 262], [148, 230], [200, 254]], [7, [-648, 122], [-662, 160], [-664, 200], [-655, 235], [-630, 290], [-612, 330]], [9, [-566, -196], [-590, -214], [-612, -240]]];
 /** Plantations: a triangle grid of palms inside an outline. */
 export const PLANTED = [[[262, 556], [470, 556], [600, 470], [676, 380], [676, 232], [600, 268], [500, 330], [395, 420]]];
 const within = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [a, b] = P[i], [d, e] = P[j]; if (b > y !== e > y && x < ((d - a) * (y - b)) / (e - b) + a) c = !c; } return c; };
-/** Where oil palms stand, clear of the road, the pit lane and every building: x, y, size. */
+/** Where oil palms stand, clear of the road, the pit lane and every building: x, y, size, and what kind: 1 a tall one, 2 one of a plantation. */
 export function palmSpots({ track: T, scenery, lane }) {
   const q = rng(77), out = [], road = []; for (let i = 0; i < T.n; i += 4) road.push([T.x[i], T.y[i]]); if (lane) for (let i = 0; i < lane.x.length; i += 8) road.push([lane.x[i], lane.y[i]]);
   const rings = scenery.buildings.map((b) => { const P = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i], b.p[i + 1]]); return P; }).filter((P) => Math.abs(P[0][0]) < 800 && Math.abs(P[0][1]) < 700), free = (x, y) => road.every(([a, b]) => Math.hypot(a - x, b - y) > 26) && !rings.some((P) => within(P, x, y) || P.some(([a, b], i) => { const [c, d] = P[(i + 1) % P.length], l = (c - a) ** 2 + (d - b) ** 2 || 1, f = Math.max(0, Math.min(1, ((x - a) * (c - a) + (y - b) * (d - b)) / l)); return Math.hypot(x - a - (c - a) * f, y - b - (d - b) * f) < 3.5; }));
-  const put = (x, y, s) => { if (free(x, y)) out.push([x, y, s]); };
-  for (const [gap, ...P] of LINES) for (let i = 0; i + 1 < P.length; i++) { const [a, b] = P[i], [c, d] = P[i + 1], l = Math.hypot(c - a, d - b); for (let s = gap / 2; s < l; s += gap) if (q() < 0.93) put(a + ((c - a) * s) / l + (q() - 0.5), b + ((d - b) * s) / l + (q() - 0.5), 0.75 + 0.35 * q()); }
-  for (const P of PLANTED) { const xs = P.map((p) => p[0]), ys = P.map((p) => p[1]); for (let y = Math.min(...ys), j = 0; y < Math.max(...ys); y += 8.2, j++) for (let x = Math.min(...xs) + (j % 2) * 4.7; x < Math.max(...xs); x += 9.4) if (within(P, x, y) && q() < 0.93) put(x + 1.6 * (q() - 0.5), y + 1.6 * (q() - 0.5), 0.95 + 0.35 * q()); }
+  const put = (x, y, s, tall = 0) => { if (free(x, y)) out.push([x, y, s, tall]); };
+  for (const [list, tall] of [[LINES, 0], [CRESTS, 1]]) for (const [gap, ...P] of list) for (let i = 0; i + 1 < P.length; i++) { const [a, b] = P[i], [c, d] = P[i + 1], l = Math.hypot(c - a, d - b); for (let s = gap / 2; s < l; s += gap) if (q() < 0.93) put(a + ((c - a) * s) / l + (q() - 0.5), b + ((d - b) * s) / l + (q() - 0.5), 0.75 + 0.35 * q(), tall); }
+  for (const P of PLANTED) { const xs = P.map((p) => p[0]), ys = P.map((p) => p[1]); for (let y = Math.min(...ys), j = 0; y < Math.max(...ys); y += 8.2, j++) for (let x = Math.min(...xs) + (j % 2) * 4.7; x < Math.max(...xs); x += 9.4) if (within(P, x, y) && q() < 0.93) put(x + 1.6 * (q() - 0.5), y + 1.6 * (q() - 0.5), 0.95 + 0.35 * q(), 2); }
   return out;
 }
 /** Trees near the road, picked from the woods of the map: x, y, x, y ... */
 export const PARK = [-247,-349,-279,-77,-387,-168,-24,282,-6,208,45,306,-110,400,0,190,-350,-159,-116,480,-174,456,-132,390,484,-95,-260,-80,-480,215,-444,56,-146,384,-435,36,-132,475,-389,-245,-107,-379,-76,-405,-227,439,-568,46,-201,450,-429,-168,-402,-163,-155,469,501,134,-16,509,-390,-160,-70,-414,-480,191,-548,51,-167,465,46,340,-122,-373,-480,140,-13,195,-426,3,-477,124,-217,449,-586,44,-122,488,-7,180,-58,-430,-284,426,208,-279,-463,99,-446,-163,58,35,206,-267,-20,199,-562,65,45,388,-128,376,-431,62,-134,-374,-47,-447,-114,500,199,-242,-119,-389,-461,107,-4,517,-316,-394,-286,434,-128,-384,-471,-163,202,-216,-326,-396,-196,470,-311,427,-487,-169,-29,199,-337,-399,-145,361,-296,435,-29,532,-500,-175,-3,524,-139,-382,204,57,-412,44,-125,-395,36,112,-324,428,-175,484,200,-227,95,52,-337,425,-129,505,-244,459,-513,349,-379,17,169,224,-485,372,-397,-400,103,56,-504,360,128,58,-524,-304,-91,43,-472,381,11,525,-274,452,111,224,-96,-428,-40,198,-286,449,-537,-216,127,220,-294,447,161,224,-514,-176,-460,390,-626,-98,170,76,172,232,-453,-382,-150,-386,-536,-287,210,86,-140,349,-531,-196,102,238,-66,541,-352,429,-525,349,-77,-448,-524,-183,86,298,-537,-206,-424,407,-210,482,-87,-441,-341,434,-383,25,20,109,135,65,201,70,-133,-405,-273,35,-260,-402,115,65,28,101,-506,369,87,306,89,64,-70,-458,-109,-427,-367,428,92,286,-490,381,22,528,235,292,-268,-407,45,89,-4,125,228,289,-548,-226,86,322,561,-205,128,229,-128,522,-157,334,-15,-507,-547,-215,-187,498,28,64,-51,196,296,312,-126,345,-152,513,43,-548,-460,401,-484,389,-403,-413,-385,427,-140,339,-546,-288,-107,352,-88,-450,-627,-112,-140,519,-96,-444,-502,379,-524,362,245,-294,120,234,237,-257,246,-344,-617,-122,415,-222,336,88,-95,57,-374,432,-436,413,-221,-393,-146,54,-477,396,-426,417,-385,35,-324,451,-406,424,-451,409,-14,126,-110,-437,-389,47,352,93,-273,-417,-639,53,55,73,41,80,-560,-245,-211,-393,-556,-215,-192,505,311,321,-176,-387,246,-391,-652,38,-594,279,-148,-411,671,-46,-159,-402,20,90,-32,69,90,357,-630,66,-598,271,-637,-114,26,541,-141,528,-61,195,-2,72,-256,482,-157,322,-154,523,430,-230,-66,-480,-385,56,12,74,-658,33,-626,-127,-62,69,-447,418,651,-110,-607,253,-52,70,-273,52,-79,68,-214,57,-125,333,-139,327,-414,430,22,76,-106,340];
-/** An oil palm: a short thick trunk in old leaf stems, and a wide dark crown of arching fronds. Returns the crown twice, the second time with fewer pieces for far away. */
-function palmShape() {
-  const p = [], u = [], n = [], c = [], near = [], far = [], F = 30, J = 6; for (let k = 0; k < F; k++) {
-    const age = k / F, az = k * 2.39996, up = 1.35 - 1.75 * age, len = 4.3 + 1.3 * Math.sin(Math.PI * Math.min(1, age + 0.25)), ca = Math.cos(az), sa = Math.sin(az), b0 = p.length / 3; let x = 0.25, y = 4.6;
-    for (let j = 0; j <= J; j++) { const t = j / J, a = Math.max(-1.45, up - 1.5 * t ** 1.5), w = 0.75 * Math.sin(Math.PI * Math.min(1, 0.14 + 0.88 * t)) ** 0.6 + 0.05; if (j) { x += (Math.cos(a) * len) / J; y += (Math.sin(a) * len) / J; } for (const e of [-1, 0, 1]) { const lift = Math.abs(e) * w * -0.35, X = x, Z = e * w; p.push(X * ca - Z * sa, y + lift, X * sa + Z * ca); u.push((e + 1) / 2, t); const l = Math.hypot(X, y - 3.6, 0.8); n.push((X / l) * ca, Math.max(0.15, (y - 3.6) / l + 0.35), (X / l) * sa); const v = (0.4 + 0.6 * Math.min(1, X / 2.4)) * (1.05 - 0.25 * age), dry = age > 0.9 ? 1.5 : 1; c.push(v * dry, v * (dry > 1 ? 1.1 : 1), v * 0.9); } if (j) for (const q of [0, 1]) { const d = b0 + j * 3 + q, a1 = d - 3; near.push(a1, d, a1 + 1, a1 + 1, d, d + 1); if (j === 3 || j === J) { const a2 = d - 9; far.push(a2, d, a2 + 1, a2 + 1, d, d + 1); } } }
+// On pictures from the cars hardly any broad tree stands by itself, but palms do: three in five of these places have one.
+const PARK_TREES = [], PARK_PALMS = []; for (let k = 0; k < PARK.length; k += 2) if ((k / 2) % 5 < 3) PARK_PALMS.push([PARK[k], PARK[k + 1], 0.75 + ((k * 7) % 11) / 32, (k / 2) % 5 === 1 ? 0 : 1]); else PARK_TREES.push(PARK[k], PARK[k + 1]);
+/** An oil palm: a thick trunk in old leaf stems, high metres up to the leaves, and a wide dark crown of arching fronds. Returns the crown three times: whole, with fewer pieces for far away, and with half the fronds for the thick of a plantation. */
+function palmShape(high) {
+  const p = [], u = [], n = [], c = [], near = [], far = [], few = [], F = 30, J = 6; for (let k = 0; k < F; k++) {
+    const age = k / F, az = k * 2.39996, up = 1.35 - 1.75 * age, len = 4.3 + 1.3 * Math.sin(Math.PI * Math.min(1, age + 0.25)), ca = Math.cos(az), sa = Math.sin(az), b0 = p.length / 3; let x = 0.25, y = high;
+    for (let j = 0; j <= J; j++) { const t = j / J, a = Math.max(-1.45, up - 1.5 * t ** 1.5), w = 0.75 * Math.sin(Math.PI * Math.min(1, 0.14 + 0.88 * t)) ** 0.6 + 0.05; if (j) { x += (Math.cos(a) * len) / J; y += (Math.sin(a) * len) / J; } for (const e of [-1, 0, 1]) { const lift = Math.abs(e) * w * -0.35, X = x, Z = e * w; p.push(X * ca - Z * sa, y + lift, X * sa + Z * ca); u.push((e + 1) / 2, t); const l = Math.hypot(X, y - high + 1, 0.8); n.push((X / l) * ca, Math.max(0.15, (y - high + 1) / l + 0.35), (X / l) * sa); const v = (0.4 + 0.6 * Math.min(1, X / 2.4)) * (1.05 - 0.25 * age), dry = age > 0.9 ? 1.5 : 1; c.push(v * dry, v * (dry > 1 ? 1.1 : 1), v * 0.9); } if (j) for (const q of [0, 1]) { const d = b0 + j * 3 + q, a1 = d - 3; near.push(a1, d, a1 + 1, a1 + 1, d, d + 1); if (j === 3 || j === J) { const a2 = d - 9; for (const list of k % 2 ? [far] : [far, few]) list.push(a2, d, a2 + 1, a2 + 1, d, d + 1); } } }
   }
-  const make = (idx) => { const g = new THREE.BufferGeometry(); for (const [k, a, s] of [['position', p, 3], ['normal', n, 3], ['uv', u, 2], ['color', c, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, s)); g.setIndex(idx); return g; }, crown = make(near), light = new THREE.BufferGeometry(); for (const k in crown.attributes) light.setAttribute(k, crown.attributes[k]); light.setIndex(far);
-  const trunk = new THREE.CylinderGeometry(0.42, 0.36, 5.1, 7, 1).translate(0, 2.4, 0); return { trunk, crown, light };
+  const make = (idx) => { const g = new THREE.BufferGeometry(); for (const [k, a, s] of [['position', p, 3], ['normal', n, 3], ['uv', u, 2], ['color', c, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, s)); g.setIndex(idx); return g; }, crown = make(near);
+  return { trunk: new THREE.CylinderGeometry(high > 6 ? 0.3 : 0.42, 0.36, high + 0.5, 7, 1).translate(0, high / 2 + 0.1, 0), crown, light: reindexed(crown, far), sparse: reindexed(crown, few) };
 }
 function palms(C, site) {
-  const { trunk, crown, light } = palmShape(), leafs = canvasTexture(128, 512, (c, w, h) => { c.fillStyle = 'rgba(52,72,34,0.004)'; c.fillRect(0, 0, w, h); c.lineCap = 'round'; for (let y = h - 4, k = 0; y > 4; y -= 7, k++) for (const s of [-1, 1]) { c.strokeStyle = ['#4d6a30', '#40592a', '#587638', '#374f25'][(k * 3 + (s > 0)) % 4]; c.lineWidth = 4.4; c.beginPath(); c.moveTo(w / 2, y); c.quadraticCurveTo(w / 2 + s * w * 0.28, y - 12, w / 2 + s * (w / 2 - 3) * (0.8 + 0.2 * ((k * 7) % 5) / 5), y - 34); c.stroke(); } c.strokeStyle = '#7b8246'; c.lineWidth = 5; c.beginPath(); c.moveTo(w / 2, h); c.lineTo(w / 2, 0); c.stroke(); }, { wrap: false });
+  const low = palmShape(4.6), KINDS = [low, palmShape(8), { ...low, light: low.sparse }], leafs = canvasTexture(128, 512, (c, w, h) => { c.fillStyle = 'rgba(52,72,34,0.004)'; c.fillRect(0, 0, w, h); c.lineCap = 'round'; for (let y = h - 4, k = 0; y > 4; y -= 7, k++) for (const s of [-1, 1]) { c.strokeStyle = ['#4d6a30', '#40592a', '#587638', '#374f25'][(k * 3 + (s > 0)) % 4]; c.lineWidth = 4.4; c.beginPath(); c.moveTo(w / 2, y); c.quadraticCurveTo(w / 2 + s * w * 0.28, y - 12, w / 2 + s * (w / 2 - 3) * (0.8 + 0.2 * ((k * 7) % 5) / 5), y - 34); c.stroke(); } c.strokeStyle = '#7b8246'; c.lineWidth = 5; c.beginPath(); c.moveTo(w / 2, h); c.lineTo(w / 2, 0); c.stroke(); }, { wrap: false });
   const green = sunThrough(patch(flooded(new THREE.MeshStandardMaterial({ map: leafs, vertexColors: true, alphaTest: 0.3, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.7 }), site.flood, 0.08), 'oilpalm', { frag: { normal_fragment_begin: 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;' } }), 0.3), bark = flooded(new THREE.MeshStandardMaterial({ color: 0x54483a, roughness: 1 }), site.flood, 0.08), cells = new Map();
-  for (const [x, y, s] of palmSpots({ track: C.track, scenery: C.scenery, lane: C.lane })) { const k = `${Math.floor(x / 200)},${Math.floor(y / 200)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push([x, y, s]); }
-  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), tint = new THREE.Color(); for (const list of cells.values()) for (const [geo, mat] of [[trunk, bark], [crown, green]]) { const m = new THREE.InstancedMesh(geo, mat, list.length); list.forEach(([x, y, s], i) => { m.setMatrixAt(i, M.compose(V(x, C.groundZ(x, y) - 0.2, -y), q.setFromEuler(e.set(0, (x * 7.1 + y * 3.3) % 6.28, 0)), V(s, s * (0.9 + ((i * 37) % 11) / 40), s))); const v = 0.8 + ((i * 53) % 17) / 45; m.setColorAt(i, tint.setRGB(v * (0.95 + ((i * 29) % 7) / 40), v, v * 0.9)); }); m.computeBoundingSphere(); m.castShadow = true; m.receiveShadow = false; m.name = 'palms'; site.group.add(m); if (geo === crown) simplerFar(m, light, 110); }
+  for (const [x, y, s, kind] of [...palmSpots({ track: C.track, scenery: C.scenery, lane: C.lane }), ...PARK_PALMS]) { const k = `${Math.floor(x / 200)},${Math.floor(y / 200)},${kind}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push([x, y, s]); }
+  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), tint = new THREE.Color(); for (const [key, list] of cells) { const { trunk, crown, light } = KINDS[+key.split(',')[2]]; for (const [geo, mat] of [[trunk, bark], [crown, green]]) { const m = new THREE.InstancedMesh(geo, mat, list.length); list.forEach(([x, y, s], i) => { m.setMatrixAt(i, M.compose(V(x, C.groundZ(x, y) - 0.2, -y), q.setFromEuler(e.set(0, (x * 7.1 + y * 3.3) % 6.28, 0)), V(s, s * (0.9 + ((i * 37) % 11) / 40), s))); const v = 0.8 + ((i * 53) % 17) / 45; m.setColorAt(i, tint.setRGB(v * (0.95 + ((i * 29) % 7) / 40), v, v * 0.9)); }); m.computeBoundingSphere(); m.castShadow = true; m.receiveShadow = false; m.name = 'palms'; site.group.add(m); if (geo === crown) simplerFar(m, light, 110); } }
 }
 
 function materialsOf(site) {
@@ -272,8 +337,8 @@ function keepWhole(group) {
 export function build(C, flood, time) {
   const site = new Site(C, flood, PRINTS); site.skins = new Map(); materialsOf(site); const S = C.scenery.stands;
   pits(C, site); for (const [k, o] of Object.entries(STANDS)) ({ leaves, pylons, hill, round })[o.kind](C, site, S[k], o, +k === 4 ? 3 : 0);
-  houses(C, site); mall(C, site); flag(C, site); poles(C, site); yard(C, site); palms(C, site); parkTrees(C, site.group, site.flood, PARK); makeLake(C, site, time, POND); const pond = site.group.getObjectByName('lake'); pond.material.color.set('#3a4a22');
+  houses(C, site); mall(C, site); flag(C, site); poles(C, site); yard(C, site); { const X = cloth(site); prints(C, site, X); arches(C, site, X); X.done(); } kerbBands(C, site); weekend(C, site); const people = hillside(C, site, time); palms(C, site); parkTrees(C, site.group, site.flood, PARK_TREES); makeLake(C, site, time, POND); const pond = site.group.getObjectByName('lake'); pond.material.color.set('#3a4a22');
   patch(pond.material, 'weed', { frag: { color_fragment: '@\n{ vec2 w = (vLake - vec2(-622.0, 482.0)) / vec2(62.0, 40.0); float mat_ = smoothstep(0.35, 0.62, nNoise(vLake * 0.09) * 0.6 + nNoise(vLake * 0.6) * 0.45 - 0.35 * dot(w, w) + 0.06); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.040, 0.095, 0.040), mat_ * 0.8); }' } }); /* mats of floating weed, where the picture shows them */
   for (const { m, p, u, c, i } of site.skins.values()) site.mesh(geometry(p, i, { uv: [u, 2], color: [c, 3] }), site.M[m]).name = 'roof';
-  const chunks = site.finish(time); site.group.traverse((m) => { if (m.name === 'roof' || m.name === 'sail' || m.name === 'cloth') m.receiveShadow = false; }); /* a thin sheet would throw stripes of its own shadow on itself */ keepWhole(site.group); return { group: site.group, chunks, update(night) { site.update(night); } };
+  const chunks = [...site.finish(time), people]; site.group.traverse((m) => { if (m.name === 'roof' || m.name === 'sail' || m.name === 'cloth') m.receiveShadow = false; }); /* a thin sheet would throw stripes of its own shadow on itself */ keepWhole(site.group); return { group: site.group, chunks, update(night) { site.update(night); } };
 }
