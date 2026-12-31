@@ -28,4 +28,5 @@ export default {
     // the hairpin
     [4792, 4895, 1, 1, 8, GREEN], [4806, 4842, 1, 8, 12, '#3f78c0', '#d6dade', 3], [5196, 5306, -1, 1.1, 2.5, GREEN]],
   gantries: [['#0b5a2c', '#f2f0ea', 'Heineken'], ['#14203f', '#e8e2d2', 'LOUIS VUITTON']], // the signs over the road, in turns from the start line on
+  pruned: [[0, 5500, 0, 0, 120, 0.5, 0.5], [0, 5500, 0, 120, 1500, 0.6, 0.85]], // young planted trees on a flat plain: from the cars they are a low line at the horizon, and hardly one stands above a fence
 };
