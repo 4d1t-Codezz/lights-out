@@ -1,5 +1,6 @@
 // What sets this circuit apart, on top of its line in places.js: plain settings, and the painted run-off, whose patterns are worked out tile by tile below.
 // turf: the run-off here is asphalt under blown sand, so what the ground map calls grass takes that colour from the satellite picture.
+// sand: under the lamps the real sand is ochre, twice as much red as blue (sRGB 138, 123, 74 and 225, 208, 155), where the satellite picture has it nearly white.
 // ownGrass: sand, paving and asphalt lie side by side, so the ground keeps the picture's colours. warmPaint is for red only: the yellow in the picture is sand or earth.
 // trusses: the floodlight masts are those of src/world/lusail.js, so the shared ones stay away.
 // Real: where every band and pattern lies and how wide it is, read off the satellite picture of the 2024 and 2025 races to about a metre; the colours, off onboard pictures under the lamps. Judged by eye: which tile of a pattern has which colour.
@@ -51,7 +52,7 @@ const sections = [
   ...bands([[5190, 480, [3, MAROON]], [550, 700, [2.5, MAROON]], [700, 935, [2.2, ORANGE]], [995, 1240, [6, ORANGE]], [1270, 1390, [3.7, ORANGE]], [1420, 1527, [2, ORANGE]], [1527, 1810, [2.5, BLUE]], [1850, 2030, [3, BLUE]], [2050, 2170, [5.5, BLUE]], [2170, 2240, [5.5, NAVY]], [2240, 2340, [5.5, BLUE]], [2365, 2740, [3, BLUE]], [2743, 3080, [3.5, NAVY]], [3120, 3390, [6, NAVY]], [3390, 4035, [3, NAVY]], [4035, 4430, [3.3, CORAL]], [4435, 4555, [6, CORAL]], [4555, 4728, [3, PINE], [5, SALMON]], [4728, 4893, [6, CORAL]], [4893, 5110, [6, MAROON]]], RIGHT),
 ];
 export default {
-  own: 'lusail', ownGrass: true, warmPaint: 'red', turf: '0.108, 0.107, 0.094', trusses: true, rubber: 0.25, road: [0.72, 0.73, 0.75],
+  own: 'lusail', ownGrass: true, warmPaint: 'red', turf: '0.108, 0.107, 0.094', sand: '0.86, 0.70, 0.40', trusses: true, rubber: 0.25, road: [0.72, 0.73, 0.75],
   paint: { kerb: ['#7c2a50', '#d9d9d5'], vergeWidth: WIDE, strip: [[99, BARE]], sections }, fields,
   boards: [['#4f122c', '#f1eeea', 'QATAR AIRWAYS'], ['#0e1a3a', '#e9ebf0', 'crypto.com'], ['#f0f0ee', '#0a7a42', 'aramco'], ['#1b1c20', '#f2c200', 'PIRELLI'], ['#174f9c', '#eef1f5', 'AMERICAN EXPRESS'], ['#c9151c', '#f3f1ee', 'Lenovo'], ['#f2c200', '#c40a14', 'DHL'], ['#26303c', '#f08c00', 'aws']],
   walls: [[5100, 660, 0, 0]], boardShare: 0.45, tyres: ['#4c1a2e', '#8d8985'],

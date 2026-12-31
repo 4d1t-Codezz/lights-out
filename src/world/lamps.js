@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 
 const CELL = 8, MOST = 4, NONE = 65535; // m along one side of a cell; lamps that light one spot; an empty place in a cell
-const SPILL = 0.07, BOUNCE = 0.3; // how much of a lamp's light leaves it to all sides, past its beam; how much of the light that falls on a place is thrown back by the road, walls and stands round it
+const SPILL = 0.07, BOUNCE = 0.3, GLARE = 1.4; // how much of a lamp's light leaves it to all sides, past its beam; how much of the light that falls on a place is thrown back by the road, walls and stands round it; from how many times the light on the road a place gets no brighter in step
 /** A lamp: {x, y, z} east, north and metres up; aim: the way it points as [east, north, up]; wide: cosine of the angle at which its beam has died away (-1: shines all round); reach: m; color: [r, g, b]; power: how strong it is beside the others; under: it hangs in a tunnel; always: it burns by day as well; fixed: its power is as given (1 lights a spot 20 m away as brightly as the road is lit), instead of being balanced with the others. */
 const LAMP = { aim: [0, 0, -1], wide: 0.05, reach: 80, color: [1, 1, 1], power: 1, under: false, always: false, fixed: false };
 export const lamp = (o) => { const l = { ...LAMP, ...o }, n = Math.hypot(...l.aim) || 1; l.aim = l.aim.map((v) => v / n); return l; };
@@ -131,6 +131,7 @@ C.lights_fragment_begin = C.lights_fragment_begin.replace(HEAD, `${HEAD}
 					directLight.direction = ( viewMatrix * vec4( to, 0.0 ) ).xyz; directLight.visible = true; RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
 				#endif
 			}
+			float glare = max( lampSum.g / max( max( uLampLevel.x, uLampLevel.y ), 0.001 ), ${GLARE.toFixed(2)} ); glare = pow( ${GLARE.toFixed(2)} / glare, 0.65 ); reflectedLight.directDiffuse *= glare; reflectedLight.directSpecular *= glare; lampSum *= glare; // right under a mast the ground gets many times the light of the road; a camera set for the road would show it pure white
 			#ifdef STANDARD
 				reflectedLight.indirectDiffuse += lampSum * material.diffuseContribution * RECIPROCAL_PI * ${BOUNCE.toFixed(3)} * ( 0.5 - 0.4 * dot( geometryNormal, viewMatrix[ 1 ].xyz ) ); // what faces away from the lamps is lit by what faces them
 				reflectedLight.indirectDiffuse += min( lampFloor, vec3( 1.5 * uLampLevel.y ) ) * material.diffuseContribution * RECIPROCAL_PI * ( 0.25 - 0.19 * dot( geometryNormal, viewMatrix[ 1 ].xyz ) );
