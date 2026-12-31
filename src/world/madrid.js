@@ -280,6 +280,14 @@ export function projectors(T) {
   const q = rng(77), { side, high, out, every } = TRUSS; return T.tunnels.flatMap((t) => { const wall = tunnelSide(T, t, side); return Array.from({ length: Math.floor((t[1] - t[0] - 1.5) / every) }, (_, k) => {
     const s = t[0] + 1 + k * every + (q() - 0.5) * 0.6, c = T.posAt(s), p = T.posAt(s, side * (wall(s) - 0.5 + out)), ahead = 0.3 + (q() - 0.5) * 0.24, [tx, ty] = [Math.cos(c.hd), Math.sin(c.hd)]; return { s, x: p.x, y: p.y, z: c.z + high + 0.62, aim: [ty * side + tx * ahead, -tx * side + ty * ahead, -0.62 - 0.18 * q()] }; }); }); // hung by hand: never quite the same distance or angle
 }
+/** The light of the tunnels' own lamps. The first ones burn day and night, at a strength that suits eyes used to daylight. After dark, beside a road under floodlights, that is next to nothing: then the projectors and the amber lamps on both walls count in full. each: one lamp of the list stands for so many projectors; power: of each that hangs there. */
+export const DARK = { projector: { each: 4, down: 0.3, wide: 0.6, reach: 36, power: 0.045 }, amber: { down: 0.8, wide: -0.3, reach: 34, power: { 1: 0.045, '-1': 0.07 } } };
+export function tunnelLamps(T) {
+  const { projector: P, amber: A } = DARK, hung = projectors(T), at = (l) => ({ x: l.x + l.aim[0] * 0.3, y: l.y + l.aim[1] * 0.3, z: l.z - 0.1, color: [1, 0.96, 0.89], under: true, fixed: true });
+  const amber = T.tunnels.flatMap((t) => [1, -1].flatMap((e) => { const wall = tunnelSide(T, t, e), out = []; for (let s = t[0] + AMBER.first; s < t[1] - 0.5; s += AMBER.every) { const p = T.posAt(s, e * (wall(s) - 0.2)); out.push(lamp({ x: p.x, y: p.y, z: T.posAt(s).z + AMBER.high, aim: [e * Math.sin(p.hd), -e * Math.cos(p.hd), -A.down], wide: A.wide, reach: A.reach, color: [1, 0.6, 0.27], power: A.power[e], under: true, fixed: true })); } return out; }));
+  return [...hung.filter((_, k) => k % 2 === 0).map((l) => lamp({ ...at(l), aim: l.aim, wide: 0.05, reach: 18, power: 0.06, always: true })), // one lamp for every two projectors
+    ...hung.filter((_, k) => k % P.each === 1).map((l) => lamp({ ...at(l), aim: [l.aim[0], l.aim[1], -P.down], wide: P.wide, reach: P.reach, power: P.power * P.each })), ...amber];
+}
 /** What is built into the tunnels of structures.js: brick on the walls, a dark roof on girders, the truss and all lamps. */
 function tunnels(C, site, flood) {
   const T = C.track, M = site.M, { side, high, out } = TRUSS, ROOF = 5.57, LEDGE = 5.1, brick = { p: [], u: [], i: [] }, GREY = '#b4b9bc', DIM = '#2f2d2b';
@@ -297,10 +305,10 @@ function tunnels(C, site, flood) {
     for (const [e, h] of [[0.17, 0], [-0.17, 0], [0, 0.34]]) for (let k = 0; k < bays; k += 2) K.pipe('steel', at(at_(k), e, h), at(at_(Math.min(bays, k + 2)), e, h), 0.025, 4, GREY);
     for (let k = 0; k < bays; k++) { for (const e of [0.17, -0.17]) K.pipe('steel', at(at_(k), k % 2 ? e : 0, k % 2 ? 0 : 0.34), at(at_(k + 1), k % 2 ? 0 : e, k % 2 ? 0.34 : 0), 0.013, 3, GREY); if (k % 8 === 3) K.pipe('steel', at(at_(k), 0, 0.34), at(at_(k), 0.1, LEDGE - high), 0.02, 4, GREY); }
   }
-  projectors(T).forEach((l, k) => {
+  C.lamps.push(...tunnelLamps(T));
+  projectors(T).forEach((l) => {
     const c = V(l.x, l.z, -l.y), f = V(l.aim[0], l.aim[2], -l.aim[1]).normalize(), a = f.clone().cross(V(0, 1, 0)).normalize(), u = a.clone().cross(f), K = site.kitAt(l.x, l.y), q = (x, y, z) => c.clone().addScaledVector(a, x).addScaledVector(u, y).addScaledVector(f, z);
     K.box('dark', { at: (x, z, y) => q(x, y, z) }, [-0.27, 0.27], [-0.14, 0.1], [-0.17, 0.17]); K.face('projector', [q(-0.23, -0.14, 0.11), q(0.23, -0.14, 0.11), q(0.23, 0.14, 0.11), q(-0.23, 0.14, 0.11)], '#fff6e6'); K.face('paint', [q(-0.36, 0.2, -0.24), q(0.36, 0.2, -0.24), q(0.36, 0.24, 0.34), q(-0.36, 0.24, 0.34)], '#c9cdcf'); K.pipe('steel', c, V(c.x, c.y - 0.3, c.z), 0.025, 4, GREY);
-    if (k % 2 === 0) C.lamps.push(lamp({ x: l.x + l.aim[0] * 0.3, y: l.y + l.aim[1] * 0.3, z: l.z - 0.1, aim: l.aim, wide: 0.05, reach: 18, color: [1, 0.96, 0.89], power: 0.06, under: true, always: true, fixed: true })); // one lamp for every two projectors
   });
   const wash = `vec2 lampAt = vec2((fract((vW.x - ${AMBER.first.toFixed(2)}) / ${AMBER.every.toFixed(2)} + 0.5) - 0.5) * ${AMBER.every.toFixed(2)}, ${AMBER.high.toFixed(2)} - vW.y); float cone = 0.28 + 0.42 * max(lampAt.y, 0.0), pool = exp(-lampAt.x * lampAt.x / (2.0 * cone * cone)) * (lampAt.y > 0.0 ? exp(-lampAt.y / 1.3) : exp(lampAt.y / 0.18)) * (0.65 + 0.5 * nHash(vec2(floor((vW.x - ${AMBER.first.toFixed(2)}) / ${AMBER.every.toFixed(2)} + 0.5), 3.0)));`;
   const mat = patch(new THREE.MeshStandardMaterial({ roughness: 0.92, side: THREE.DoubleSide }), 'madridbrick', { vertHead: 'varying vec2 vW;', vert: { begin_vertex: '@\nvW = uv;' }, fragHead: `varying vec2 vW; ${NOISE}`, frag: { color_fragment: `@

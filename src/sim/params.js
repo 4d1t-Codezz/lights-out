@@ -65,6 +65,7 @@ export const SURFACE = {
   grass: { mu: 0.42, drag: 0.07, rough: 0.35, wet: 0.8 }, gravel: { mu: 0.5, drag: 0.42, rough: 0.7, wet: 1 }, concrete: { mu: 0.88, drag: 0.004, rough: 0.06, wet: 0.92 },
 };
 export const SURFACE_BY_ID = ['asphalt', 'paint', 'grass', 'gravel', 'concrete'];
+export const LAID = { STEP: 0.1, MAP: 0, HARD: 1 }; // what src/world/cover.js notes beside the road, every STEP metres outwards: nothing laid over the map there, paint or paving, or else the number of a loose surface
 // dry tyres: grip relative to soft and how fast they wear, est
 export const WET_GRIP = 0.82; // of the dry grip, for a wet road on intermediate tyres: a lap takes about an eighth longer, close to real wet sessions
 export const COMPOUNDS = { S: { name: 'Soft', color: '#e8202a', grip: 1.0, wear: 1.7 }, M: { name: 'Medium', color: '#f5c518', grip: 0.988, wear: 1.0 }, H: { name: 'Hard', color: '#f2f2f2', grip: 0.977, wear: 0.62 }, I: { name: 'Intermediate', color: '#3fae3a', grip: 1, wear: 0.8, rain: true } };

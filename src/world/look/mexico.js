@@ -11,6 +11,7 @@ export default {
   own: 'mexico', wild: true, forest: 'ardennes', // the broad crowns of the Ardennes sheet stand in for the ash, eucalyptus and jacaranda of the park
   sky: { as: 'clear' }, woodTint: [0.46, 0.42, 0.44],
   turf: '0.080, 0.142, 0.014', gravelTint: '0.26, 0.68, 0.12', dry: 0.15, straw: '0.120, 0.125, 0.034', // the satellite picture shows the dry season, with bare tan ground everywhere; in the race week all of it is bright mown lawn, and there is no gravel
+  feels: { gravel: 'grass' }, // so that lawn is as slippery as it looks
   warmPaint: false, bluePaint: false,
   paint: { kerb: [RED, WHITE], block: 2.4, strip: [[0.1, WHITE], [99, GREY]], sections: BEHIND.map(([a, b, side]) => [a, b, side, { strip: [[99, GREEN]] }]) },
   fields: [
@@ -19,6 +20,7 @@ export default {
     [1302, 1322, 1, 1.45, 4.6, '#a9aaa8'], [2118, 2130, -1, 1.5, 2.8, ORANGE], [2264, 2276, -1, 1.5, 2.8, ORANGE], // pale concrete inside turn 2; the raised orange blocks inside turns 5 and 6
     [1178, 1284, 1, 0.55, 1.3, GREEN], [2250, 2298, 1, 0.55, 1.3, GREEN], // a narrow line outside the first corner and the hairpin
     // the stadium: blue all round the outside of its two hairpins, with a green line at the road and the white of big letters in it
+    [3764, 3868, -1, 1.6, 60, GREY], // the run-off is asphalt from before the blue begins, not the lawn of the infield
     [3776, 3868, -1, 0.55, 1.5, GREEN], [3796, 3852, -1, 1.5, 2.7, RED], [3776, 3868, -1, 2.7, 60, BLUE], [3882, 3934, 1, 0.55, 60, BLUE], [3930, 3936, -1, 1.6, 14, GREEN], [3880, 3930, -1, 3.4, 14, GREEN],
     ...[[3786, 2, 4, 9], [3792, 4, 5, 6.4], [3800, 2, 4, 10], [3808, 6, 7.5, 9], [3820, 2, 4.5, 11], [3826, 4, 8, 9.6], [3838, 2, 4, 10], [3846, 6, 5, 6.6]].map(([s, l, near, far]) => [s, s + l, -1, near, far, WHITE]),
     [2664, 2670, -1, 9, 60, WHITE], [2670, 2676, -1, 6, 60, WHITE], [2676, 2790, -1, 2.9, 60, WHITE],

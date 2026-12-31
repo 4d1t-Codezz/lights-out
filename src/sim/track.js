@@ -1,6 +1,6 @@
 // The track as the physics sees it: nearest station, height, surface under a point and distance to the barriers.
 // Every lookup takes the caller's last station, so a circuit that crosses over itself stays unambiguous.
-import { SURFACE, SURFACE_BY_ID, WET_GRIP } from './params.js';
+import { LAID, SURFACE, SURFACE_BY_ID, WET_GRIP } from './params.js';
 export const DECK = { reach: 36, gap: 1.9 }; // m: how far each way along the lap a bridge's own walls run (the sharper the crossing, the later the bank meets the road: 30 at 45 degrees), and how far outside the edge of the road they stand
 export const BANKED = 4; // m: how far beyond the edge of the road a banked corner's slope carries on before the ground is level again
 export const LINE_REACH = 5; // stations each side of a change in the line whose curvature changes with it
@@ -57,11 +57,13 @@ export class Track {
     out.z = this.heightAt(i, out.d) * g + this.heightAt(j, out.d) * f; out.bank = this.bankAt(i, out.d) * g + this.bankAt(j, out.d) * f; out.slope = this.slopeAt(i, out.d) * g + this.slopeAt(j, out.d) * f; out.kz = this.crestAt(i, out.d) * g + this.crestAt(j, out.d) * f; out.hd = Math.atan2(ty, tx);
     out.wl = this.wl[i] * g + this.wl[j] * f; out.wr = this.wr[i] * g + this.wr[j] * f; out.kl = this.kerbL[i]; out.kr = this.kerbR[i]; if (this.ground) this.offRoad(x, y, out); return out;
   }
+  // cover: what the picture shows beside the road (src/world/cover.js), set when a circuit loads. Without it only the map of the ground counts
   surfaceAt(x, y, d, p) { // p: result of locate() near this point, d: offset of the point
     const over = d > 0 ? d - p.wl : -d - p.wr, kerb = d > 0 ? p.kl : p.kr;
     if (over <= 0.05) return SURFACE.asphalt; if (over <= kerb) return SURFACE.kerb;
-    if (!this.surf) return SURFACE.asphalt; const g = this.g, a = Math.floor((x - g.x0) / g.g), b = Math.floor((y - g.y0) / g.g);
-    if (a < 0 || b < 0 || a >= g.w || b >= g.h) return SURFACE.grass; return SURFACE[SURFACE_BY_ID[this.surf[b * g.w + a]]];
+    if (!this.surf) return SURFACE.asphalt; const c = this.cover, k = Math.floor(over / LAID.STEP), laid = c && k < c.wide ? (d > 0 ? c.left : c.right)[p.i * c.wide + k] : LAID.MAP; if (laid > LAID.HARD) return SURFACE[SURFACE_BY_ID[laid]];
+    const g = this.g, a = Math.floor((x - g.x0) / g.g), b = Math.floor((y - g.y0) / g.g), out = a < 0 || b < 0 || a >= g.w || b >= g.h, under = out ? SURFACE.grass : SURFACE[SURFACE_BY_ID[(c ? c.map : this.surf)[b * g.w + a]]];
+    return laid === LAID.HARD && (under === SURFACE.grass || under === SURFACE.gravel) ? SURFACE.asphalt : under; // paint and paving hold, whatever the map says below them
   }
   onDeck(s) { for (const q of this.decks) { const a = Math.abs(s - q); if (Math.min(a, this.length - a) < DECK.reach) return true; } return false; }
   inTunnel(s, more = 0) { const L = this.length; return this.tunnels.some(([a, b]) => (((s - a + more) % L) + L) % L <= (((b - a) % L) + L) % L + 2 * more); } // more: metres added at each end
