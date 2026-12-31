@@ -1,6 +1,6 @@
 // Interlagos: the white tented pit building, the stands of the uphill start straight, the infield bowl with its lake, and the city of low houses right beyond the walls.
 // Where things stand is measured on the satellite picture and the map; the colour of every roof near the lap is the one it has there (ROOFS).
-// Guessed: heights and facades (by eye), seat colours, how full it is, the size of the stand outside turn 1 (Setor D, placed by pictures from the cars), the place and size of the other stands no map shows (Setor G, Laranjinha), how tall the white lattice masts are, and the wall painting, which is a pattern of our own and not the real mural.
+// Guessed: heights and facades (by eye), seat colours, how full it is, how deep and how tall the stand outside turn 1 is (Setor D: its length and place come from pictures from the cars, but its far half is shallower than the real one, because trees stand there), the place and size of the other stands no map shows (Setor G, Laranjinha), how tall the white lattice masts are, and the wall painting, which is a pattern of our own and not the real mural.
 import * as THREE from 'three';
 import { canvasTexture, flooded, geometry, patch, pitBuilding, rng, NOISE } from './util.js';
 import { along, beside, frame } from './build.js';
@@ -25,15 +25,16 @@ export const TERRACES = {
 const open = (name, blocks, more) => ({ name, base: 1.7, rise: 0.4, seat: 'bench', tint: '#aab4ba', blocks, skirt: [0, 1], front: 'cloth', flags: 5, ...more }), RIGHT = -1;
 /** The stand of steel tubes the map has outside turn 3: silver tent roofs with two red stretches. */
 export const TURN3 = { 5: open('Curva 3', [[1, 8, 0, 0.92]], { base: 1.3, tint: '#8f9ca6', skirt: [3, 1, 5], front: 'panel', flags: 0 }) };
-/** Stands no map shows. front or line: the front rail, track on its left; or from and to: metres round the lap, on the outside. */
+/** Stands no map shows. front or line: the front rail, track on its left; or from and to: metres round the lap, on the outside. named: how much of its sheeting carries the sponsor, from the near end. */
 export const ADDED = [
-  { front: [-216.2, -503.3, -211.8, -510.1, -206.6, -517.2, -201.5, -524, -195.4, -531.6, -188.6, -539.6, -181.3, -547.3, -173.8, -553.8, -166.5, -558.9, -158.9, -563.2, -150.5, -566.6, -143.1, -568.4], depth: 12.5, style: open('Setor D', [[1, 13, 0, 0.95]], { base: 3.3, rise: 0.34, tint: '#5c6f94', front: 'sheet', flags: 0, skirt: [3, 0] }) }, // follows the wall round the outside of turn 1, as in every picture from the cars
+  { front: [-216.2, -503.3, -211.8, -510.1, -206.6, -517.2, -201.5, -524, -195.4, -531.6, -188.6, -539.6, -181.3, -547.3, -173.8, -553.8, -166.5, -558.9, -158.9, -563.2, -150.5, -566.6, -143.1, -568.4], depth: 12.5, named: 0.62, style: open('Setor D', [[1, 13, 0, 0.95]], { base: 3.3, rise: 0.34, tint: '#5c6f94', front: 'sheet', flags: 0, skirt: [3, 0] }) }, // follows the wall round the outside of turn 1, as in every picture from the cars
   { line: [-206, 173, -250, 173], depth: 13, style: open('Laranjinha', [[1, 13, 0, 0.9]], { tint: '#d9772a', skirt: [7, 5], flags: 4 }) },
   { from: 846, to: 906, depth: 19, style: open('Setor G1', [[1, 21, 0, 0.93]], { skirt: [1, 6], roof: 'sheet' }) },
   { from: 912, to: 968, depth: 19, style: open('Setor G2', [[1, 22, 0, 0.97]], { tint: '#93a7b1', skirt: [3, 0, 5], flags: 6 }) },
   { from: 1060, to: 1124, depth: 18, style: open('Setor G3', [[0.45, 20, 0, 0.88], [0.55, 18, 0.8, 0.95]], { tint: '#5b8f6e', skirt: [0, 4], flags: 4 }) },
   { from: 1196, to: 1272, depth: 20, style: open('Setor G4', [[0.55, 23, 0, 0.96], [0.45, 23, 0, 0.9]], { tint: '#c2c7c8', skirt: [6, 2, 1], front: 'panel', flags: 7 }) },
-  { from: 1280, to: 1352, depth: 18, style: open('Setor G5', [[1, 20, 0, 0.86]], { tint: '#6f8fb8', roof: 'sail', skirt: [5, 7], flags: 3 }) }];
+  { from: 1280, to: 1352, depth: 18, style: open('Setor G5', [[1, 20, 0, 0.86]], { tint: '#6f8fb8', roof: 'sail', skirt: [5, 7], flags: 3 }) },
+  { front: [-142.9, -567.7, -137, -567.9, -131, -569.6, -124, -572.3, -113, -574.7, -100, -576.3, -84, -577.4, -68, -578.2, -55, -578.5], depth: 5.2, style: open('Setor D, far end', [[1, 5, 0, 0.93]], { base: 3.3, rise: 0.42, tint: '#566a8e', front: 'sheet', flags: 0, skirt: [0, 3], level: true }) }]; // the same stand on past the escape road, level while the ground falls 10 m: from the cars in turn 1 its end is seen right behind the end of the infield wall, which is where the outer wall stops on the satellite picture
 /** The front rail of an added stand, as the map would draw it: with the track on its left. */
 export function frontOf(st, T) {
   if (st.front) return st.front;
@@ -152,10 +153,11 @@ function turn3Roof(C, site, st) {
   for (let k = 0; k < n; k++) { const a = (k * L) / n, b = ((k + 1) * L) / n, m = (a + b) / 2, red = k < 2 || (k > n * 0.67 && k < n * 0.8), c = new THREE.Color(red ? '#b3202a' : '#c9ced1').multiplyScalar(0.8 + 0.25 * r()); for (const [s, t] of [[a, m], [m, b]]) K.face('membrane', [at(t, -1.4, t === m ? 8.2 : 7.4), at(s, -1.4, s === m ? 8.2 : 7.4), at(s, 7.8, s === m ? 7.2 : 6.5), at(t, 7.8, t === m ? 7.2 : 6.5)], c); for (const o of [-0.6, 7.6]) K.pipe('paint', at(a, o, -0.5), at(a, o, o < 0 ? 7.3 : 6.5), 0.07, 5, PIPE); }
 }
 
-/** Round the stand outside turn 1: blue sheeting as tall as a man can reach twice, sponsor sheets on the first half of it, and a low white roof with a yellow edge that leaves the crowd in the shade. */
-function turn1(C, site, { front, depth, style }) {
-  const P = seatLine(front, depth), L = P[P.length - 1].s, n = Math.round(L / 5), K = site.kitAt(front[0], front[1]), B = style.base, D = depth - 1, eave = B + 3.4, back = B + 7.2;
-  const at = (s, o, h) => { const p = along(P, s); return V(p.x + p.nx * o, p.y + p.ny * o, C.groundZ(p.x, p.y) + h); }, wall = (m, a, b, o, lo, hi, c) => K.face(m, [at(a, o, lo), at(b, o, lo), at(b, o, hi), at(a, o, hi)], c);
+/** Round the stand outside turn 1: blue sheeting as tall as a man can reach twice, sponsor sheets on the first part of it, and a low white roof with a yellow edge that leaves the crowd in the shade. */
+function turn1(C, site, { front, depth, style, named = 0 }) {
+  const P = seatLine(front, depth), L = P[P.length - 1].s, n = Math.round(L / 5), K = site.kitAt(front[0], front[1]), B = style.base, D = depth - 1, eave = B + 3.4, back = eave + 0.27 * (D + 2.6); // one pitch, so that the roofs of its two halves meet
+  const ground = (p) => C.groundZ(p.x, p.y), floor = style.level ? ground(P[0]) : null; // below nought is always measured from the ground: feet and sheeting reach down to it
+  const at = (s, o, h) => { const p = along(P, s); return V(p.x + p.nx * o, p.y + p.ny * o, (h < 0 ? ground(p) : floor ?? ground(p)) + h); }, wall = (m, a, b, o, lo, hi, c) => K.face(m, [at(a, o, lo), at(b, o, lo), at(b, o, hi), at(a, o, hi)], c);
   for (let k = 0; k < n; k++) {
     const a = (k * L) / n, b = ((k + 1) * L) / n, old = (hex, by) => new THREE.Color(hex).multiplyScalar(1 - by + 2 * by * r());
     wall('membrane', a, b, -0.25, -0.8, B + 0.05, old('#283f7c', 0.12)); wall('dark', a, b, D + 0.3, B, back - 0.1);
@@ -163,7 +165,7 @@ function turn1(C, site, { front, depth, style }) {
     wall('membrane', a, b, -1.33, eave - 0.5, eave - 0.02, old('#c3c02f', 0.1)); wall('membrane', a, b, -1.34, eave - 0.02, eave + 0.3, old('#c9cbc6', 0.08));
     K.pipe('paint', at(a, -0.7, -0.5), at(a, -0.7, eave), 0.055, 5, '#aeb1b2'); K.pipe('paint', at(a, D + 0.5, -0.8), at(a, D + 0.5, back), 0.09, 5, '#aeb1b2');
   }
-  for (let s = 1; s < L * 0.62; s += 8.1) banner(site.cloths, (u, o, h) => at(u, -0.32 - o * 0.2, h), s, s + 7.9, 1.05, 2.95, 3, true);
+  for (let s = 1; s < L * named; s += 8.1) banner(site.cloths, (u, o, h) => at(u, -0.32 - o * 0.2, h), s, s + 7.9, 1.05, 2.95, 3, true);
 }
 
 /** The tall blue board on the pit wall by the finish line, which hides the lane from the cars on that side. */

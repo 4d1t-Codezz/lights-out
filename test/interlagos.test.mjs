@@ -35,3 +35,8 @@ test('no tree grows through a stand, a building or the lake, and none in the pit
   }
 });
 test('the woods of the infield are there', () => assert.ok(trees.filter(([x, y]) => x > 60 && x < 260 && y > -350 && y < 250).length > 500));
+test('the stand outside turn 1 runs on until the end of the infield wall hides it, as from the cars', () => {
+  const D = built.filter((b) => b.name.startsWith('Setor D')), car = [-187, -498.5], wallEnd = [-108, -544], bearing = (p) => (Math.atan2(p[1] - car[1], p[0] - car[0]) * 180) / Math.PI, far = D.at(-1).P[1]; // the car of picture 07, and the end of that wall on the satellite picture
+  assert.ok(Math.abs(bearing(far) - bearing(wallEnd)) < 2.5, `it ends at ${far.map(Math.round)}`); assert.ok(Math.hypot(far[0] - car[0], far[1] - car[1]) > 140);
+  for (let k = 1; k < D.length; k++) assert.ok(Math.hypot(D[k].P[0][0] - D[k - 1].P[1][0], D[k].P[0][1] - D[k - 1].P[1][1]) < 1, 'there is a hole in it');
+});
