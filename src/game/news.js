@@ -7,8 +7,8 @@ export const NEWS = [
     items: [
       ['Easy drive camera', 'High, steady and well back. It turns into every corner before you do, so you always see where the road goes. Press C or Y to find it.'],
       ['New light, day and night', 'Shade is no longer black, floodlights bounce off road and walls, and lamps stopped fogging the picture. Measured against real race pictures.'],
-      ['Honest grass', 'Where you see grass beside the road, the tyres now feel grass.'],
-      ['Put right', 'Trees at Barcelona, Sepang and other circuits, the long stand at Interlagos, the stars at COTA, whole names on the boards.'],
+      ['Honest grass', 'Where you see grass beside the road, the tyres now feel grass, and painted run-off holds like asphalt. Two wheels on the grass under braking can spin you.'],
+      ['Put right', 'Trees at Barcelona, Sepang and other circuits, the long stand at Interlagos, the stars at COTA, Madrid\'s dark tunnels, whole names on the boards.'],
     ],
   },
   {
