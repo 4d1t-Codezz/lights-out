@@ -1,9 +1,15 @@
 // What sets this circuit apart, on top of its line in places.js. Plain settings only, read off pictures from the cars (2022 to 2026) and, for the shapes of the painted run-off, off the satellite picture.
-// The painted run-off: stripes in the flag's colours outside turns 2, 4 to 6 and 16 to 18, and the Texas flag outside turn 12. The real ones carry stars as well: two shapes in one place flicker in the shared mesh (paint.js), so those are left out. Stripes are listed in metres along the lap, everything else in the circuit's own metres.
+// The painted run-off: stripes in the flag's colours outside turns 2, 4 to 6 and 16 to 18, and the Texas flag outside turn 12, all strewn with stars. Stripes are listed in metres along the lap, everything else in the circuit's own metres.
 const NAVY = '#2c2f66', RED = '#a62a26', WHITE = '#c4c8c8', GREEN = '#23754f', FRESH = '#4b4b4d'; // FRESH: asphalt laid anew
 /** The ground between two lines that run the same way. */
 const between = (a, b, c) => ({ c, p: [...a, ...b.reduceRight((all, v, k) => (k % 2 ? all : [...all, v, b[k + 1]]), [])] });
 const stripes = (from, to, list) => list.map(([near, far, c]) => [from, to, 1, near, far, c]);
+/** A painted star: its middle, metres to its tips, where one tip points (degrees from east, anticlockwise), colour, metres of white around it. Laid out by hand, so tips and edges are a little off, each star in its own way. */
+const star = (x, y, r, deg, c, rim = 0) => {
+  const off = (k, most) => most * Math.sin(k * (2.4 + 0.013 * y) + x * 1.7 + r), p = []; for (let k = 0; k < 20; k++) { // tip, edge, notch, edge, five times round
+    const part = k % 4, a = ((deg + k * 18) * Math.PI) / 180, d = part === 0 ? r + off(k, Math.min(0.03 * r, 0.3)) : part === 2 ? 0.382 * r + off(k, Math.min(0.02 * r, 0.15)) : 0.526 * r + off(k, Math.min(0.012 * r, 0.08)); p.push(x + d * Math.cos(a), y + d * Math.sin(a)); }
+  return rim ? [{ c: WHITE, p }, ...star(x, y, r - rim / 0.309, deg, c)] : [{ c, p }]; // 0.309: how far a star's edges pass from its middle, for tips at 1
+};
 const ESSES_ROAD = [97.1, -90.8, 100, -84, 102.5, -77, 104.7, -70.4, 106.9, -64.5, 109.4, -58.7, 112.7, -53.2, 116.3, -47.5, 119.9, -41.9, 123.6, -36.8, 127.5, -32.3, 131.8, -28.4, 136.6, -25.2, 142.5, -22.2, 148.9, -18.9, 155.4, -15.6, 161.9, -13.1, 168.5, -10.6, 175.2, -7.6, 181.6, -3.9, 187.9, 0.4, 194.2, 5.5, 200.1, 11.1, 205.4, 17.1, 210.3, 23.9, 214.5, 31.6, 217.4, 39.4, 219.1, 47.1, 220, 54.3, 220.9, 61.1, 222.2, 68.3, 223.3, 75.7, 224, 82.5, 225.1, 88.7, 226.6, 94.8, 228.5, 100.8, 230.9, 106.5, 233.7, 112, 237.1, 117.2, 240.9, 122.1, 245.1, 126.9, 249.5, 131.5, 254.1, 135.7, 259.1, 139.7, 264.3, 143.6, 269.8, 147.6, 275.4, 151.1];
 const ESSES_NAVY = [103.9, -92.6, 106.1, -87.5, 108.3, -82.3, 110.9, -75, 113.2, -69, 115.5, -63.6, 116.8, -59.6, 118.7, -55.5, 122, -48.7, 125.7, -43.1, 129.4, -38.2, 133.2, -34.1, 137.4, -30.8, 141.6, -28.5, 146.9, -25.9, 152, -23.8, 157, -21.7, 162.5, -19.4, 168.1, -17.4, 177.1, -14.2, 185.9, -9.6, 194.6, -3.7, 203.3, 3.7, 207.4, 8.4, 211.2, 13.4, 215.6, 19.9, 219.5, 27.3, 223, 36.6, 225, 45.4, 225.9, 53.4, 226.8, 60.8, 228.2, 69, 229.3, 78.1, 230.3, 85.5, 232, 92.4, 234.1, 99.3, 236.9, 105.6, 240.3, 111.6, 244.4, 117.2, 249.1, 122.7, 254.2, 128, 259.5, 132.7, 265.4, 137.2, 271.9, 141.9, 278.4, 146.1];
 const ESSES_WHITE = [115.5, -89.9, 118.8, -80.4, 121.4, -73.2, 123.6, -67.6, 125.2, -62.5, 127.7, -56.7, 131.3, -50.4, 134.7, -45.3, 137.9, -41.3, 141.2, -38.2, 146, -35.2, 152.1, -32.5, 158.9, -29.3, 165.6, -26.2, 172.4, -23.7, 179.6, -20.6, 186.8, -17.2, 193.8, -13.2, 201.3, -7.9, 208.7, -1.7, 214.5, 5.2, 219.7, 12.7, 224.6, 21.4, 229.3, 32.3, 231.9, 42.3, 233, 51.1, 233.9, 58.8, 235.4, 67.7, 236.6, 77, 237.4, 83.8, 238.9, 90, 240.8, 96.3, 243.2, 101.9, 246.1, 107.2, 249.4, 111.7, 253.2, 116.3, 257.4, 120.8, 261.7, 124.8, 266.2, 128.5, 269, 131.8, 272.3, 135.2, 276.4, 139, 280.6, 142.4];
@@ -28,7 +34,19 @@ const FIELDS = [
   { c: WHITE, p: [-410.9, 25.2, -417, 32.8, -428.9, 47.7, -428.2, 44.8, -411.9, 24.4] },
   { c: NAVY, p: [-411.9, 24.4, -418, 32, -428.2, 44.8, -425.6, 34.9, -415.1, 21.9] },
   { c: WHITE, p: [-415.1, 21.9, -421.2, 29.5, -425.6, 34.9, -424.6, 31.6, -416.2, 21] },
-  { c: RED, p: [-416.2, 21, -424.6, 31.6, -421.9, 21.2, -419.7, 18.3] }];
+  { c: RED, p: [-416.2, 21, -424.6, 31.6, -421.9, 21.2, -419.7, 18.3] },
+  ...[ // the stars, over everything else
+    // outside turn 2
+    [-142.7, -242.6, 12.6, 44.5, RED], [-118.5, -208.7, 4.6, 63, RED], [-103.6, -204.3, 3.3, 80, NAVY, 0.3], [-87.7, -192.3, 3.2, 56, RED], [-66.6, -178.1, 1.6, 31, WHITE], [-49.8, -162.3, 1.6, 70, WHITE], [-115.9, -218, 1.7, 12, WHITE], [-125.9, -229.5, 2.3, 49, NAVY, 0.22], [-141.7, -257.7, 1.6, 84, WHITE], [-148.4, -259.9, 1.6, 25, WHITE], [-147.1, -271.9, 1.7, 58, WHITE], [-155.5, -285.4, 1.6, 7, WHITE], [-152.3, -301, 4, 38, NAVY, 0.32], [-156.6, -313.4, 1.5, 66, WHITE], [-151.4, -313.4, 1.5, 19, WHITE], [-152.3, -323.7, 3, 77, RED], [-149.7, -333.4, 2, 45, WHITE],
+    // turns 3 and 4 (a small one at 161, -50.5 is left out: the barrier here runs through its middle)
+    [140.7, -45.9, 18, 76, NAVY, 0.4], [128.5, -70.6, 8.3, 84, NAVY], [164.3, -39.5, 8, 32, WHITE], [118.7, -56.4, 6, 79, RED], [153.1, -53.1, 5.1, 41, RED, 0.35], [143.3, -65.6, 4.4, 68, WHITE], [123.1, -83, 2.6, 75, WHITE], [113, -81.3, 3, 58, RED], [164.2, -18.9, 5.4, 73, NAVY, 0.38], [153.5, -30, 3.4, 77, RED], [170.5, -27.3, 2.8, 39, WHITE], [177.8, -22.1, 3.3, 64, RED],
+    // the one of the Texas flag, turn 12
+    [-111.5, 298.7, 15, 58, WHITE],
+    // turn 16
+    [-71, 39, 2.2, 51, WHITE], [-65.5, 27.7, 4.9, 88, NAVY, 0.35], [-66.2, 14.5, 6.4, 35, RED], [-56.3, 15.5, 2.6, 85, WHITE], [-52.3, 6.3, 2.9, 78, NAVY, 0.26], [-63.5, -3.5, 16, 3, RED], [-72.1, -20.9, 7.3, 54, NAVY, 0.42], [-78.5, -34.5, 5.8, 84, WHITE], [-69.4, -41.8, 7, 31, RED], [-78.1, -51.6, 3.9, 80, NAVY, 0.3], [-86.7, -56.2, 2.9, 75, WHITE], [-86.3, -65.2, 4.5, 80, RED, 0.34], [-96.3, -65, 2.5, 75, RED], [-96.5, -73.8, 2.5, 28, WHITE], [-105, -75.5, 1.9, 61, WHITE], [-108.3, -80, 1.9, 9, RED], [-109.8, -87, 1.9, 43, WHITE],
+    // the way out of turn 18
+    [-421.4, 38.3, 6, 27, RED], [-417.9, 25.3, 6.1, 33, WHITE], [-406.7, 24.3, 3, 78, RED], [-403.2, 5.9, 16.3, 61, RED], [-389.6, -12.6, 8, 24, NAVY, 0.42], [-378.8, -17, 2.7, 70, NAVY, 0.25], [-385.6, -28, 6, 25, WHITE], [-370.3, -28.8, 5.7, 72, RED], [-376, -41.7, 5.8, 20, RED], [-362.3, -45, 4.5, 65, WHITE], [-368.4, -55.5, 4.3, 10, NAVY, 0.33], [-357, -56, 3.4, 23, RED], [-351, -63.5, 3, 60, NAVY, 0.27], [-359.5, -64.5, 2.5, 85, WHITE], [-353.4, -72.2, 1.4, 36, NAVY], [-343.8, -74.2, 1.9, 53, WHITE],
+  ].flatMap((s) => star(...s))];
 // Race weekend paint: green behind the kerbs a car runs over on its way out of a corner, closed by a white line, and red everywhere else.
 const LIP = '#8a867d', exit = (from, to, side) => [from, to, side, { strip: [[-0.24, GREEN], [-0.04, '#d6d8d4'], [99, LIP]] }];
 export default {
