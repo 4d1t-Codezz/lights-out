@@ -10,6 +10,7 @@ import { heightUnit } from './land.js';
 import { outlines, barriers } from './barriers.js';
 import { wettable } from './wet.js';
 import { paintedFields } from './paint.js';
+import { LIP, edges, pitGap, stripEnd } from './cover.js';
 
 const pt = (T, i, d, lift = 0) => { const k = (i + T.n) % T.n; return [T.x[k] - T.ty[k] * d, T.heightAt(k, d) + lift, -(T.y[k] + T.tx[k] * d)]; };
 // a band along the track between two lateral offsets; cols(i) lists [offset, lift, ...attribute values]
@@ -22,11 +23,6 @@ export function band(T, from, to, cols, names = []) {
   const n = pos.length / 3; return geometry(pos, idx, { uv: [uv, 2], ...Object.fromEntries(names.map((k, j) => [k, [ex[j], ex[j].length / n]])) });
 }
 
-// For the points of a band along the road: how far each is outside the pit lane, so that kerbs, painted strips and the white line stop where the lane opens.
-function pitGap(C) {
-  const T = C.track, L = C.lane, near = new Array(T.n); for (let i = 0; i < L.n; i++) { if (L.dig[i] > 0.02) continue; const c = Math.round(L.ms[i] / T.step), q = ((c % T.n) + T.n) % T.n; if (Math.hypot(L.x[i] - T.x[q], L.y[i] - T.y[q]) > T.wl[q] + T.wr[q] + 14) continue; for (let u = -8; u <= 8; u++) { const k = (q + u + T.n) % T.n, m = (near[k] ||= [i, i]); m[0] = Math.min(m[0], i); m[1] = Math.max(m[1], i); } }
-  return (i, d) => { const m = near[i]; if (!m) return 9; const x = T.x[i] - T.ty[i] * d, y = T.y[i] + T.tx[i] * d; return Math.min(9, outsideLane(L, x, y, [Math.max(0, m[0] - 12), Math.min(L.n - 1, m[1] + 12)])); };
-}
 function roadMesh(C, tex) {
   const T = C.track, gap = pitGap(C);
   const across = T.bow.some(Boolean) ? 6 : 2, wide = 2 * across + 1; // strips each side of the centre: more where a bank curves, so that cars stand on it
@@ -77,11 +73,10 @@ function edgeMesh(C, side) {
   const over = (i) => onBridge(C, i * T.step), strip = (i) => (over(i) || underBridge(C, i * T.step) ? Math.min(V, DECK.gap - 0.45) : V); // at a crossing the strip ends inside the bridge's walls
   const meet = (i, d) => { if (over(i)) return -0.03; const p = pt(T, i, d); return Math.max(-0.7, Math.min(0.7, C.groundZ(p[0], -p[2]) - p[1])) - 0.03; }; // the outer lip runs up or down to the ground
   const at = (i) => { // the kerb (nothing where there is none), then the painted or turf strip behind it. aEdge: metres from the line, strip width, 1 kerb / 0 paint / 2 turf
-    const kw = k[i] > 0.5 ? k[i] : 0, a = w[i], h = kw ? 0.055 : 0.012, end = Math.max(strip(i), kw + 0.12), z = turf[i] ? 2 : 0, K = kw ? 1 : z; // no kerb: no sliver of its colours either
-    const c = [[a, 0.002, [0, kw || end, K]], [a + kw * 0.25, kw ? h * 0.5 : 0.004, [kw * 0.25, kw || end, K]], [a + kw, kw ? h : 0.005, [kw, kw || end, K]], [a + kw, kw ? h : 0.005, [kw, end, z]], [a + kw + 0.1, 0.012, [kw + 0.1, end, z]], [a + end, 0.01, [end, end, z]], [a + end + 0.45, meet(i, side * (a + end + 0.45)), [end + 0.1, end, z]]].map(([d, l, v]) => [side * d, l, v, gap(i, side * d)]); return side > 0 ? c.reverse() : c;
+    const kw = k[i] > 0.5 ? k[i] : 0, a = w[i], h = kw ? 0.055 : 0.012, end = stripEnd(strip(i), kw), z = turf[i] ? 2 : 0, K = kw ? 1 : z; // no kerb: no sliver of its colours either
+    const c = [[a, 0.002, [0, kw || end, K]], [a + kw * 0.25, kw ? h * 0.5 : 0.004, [kw * 0.25, kw || end, K]], [a + kw, kw ? h : 0.005, [kw, kw || end, K]], [a + kw, kw ? h : 0.005, [kw, end, z]], [a + kw + 0.1, 0.012, [kw + 0.1, end, z]], [a + end, 0.01, [end, end, z]], [a + end + LIP, meet(i, side * (a + end + LIP)), [end + 0.1, end, z]]].map(([d, l, v]) => [side * d, l, v, gap(i, side * d)]); return side > 0 ? c.reverse() : c;
   };
-  // What is painted where. sections: [from, to, side (1 left, -1 right, 0 both), { kerb, block, strip }]; strip: up to four bands behind the line or the kerb, [metres from the line where it ends (less than 0: from the strip's outer edge), colour, second colour in turns with the first]
-  const plain = { kerb: paint.kerb, block: paint.block, strip: paint.strip ?? [[-0.2, paint.verge[0]], [99, paint.verge[1]]] }, sets = [plain, ...(paint.sections ?? []).map(([, , , o]) => ({ ...plain, ...o }))], S = sets.length, which = new Float32Array(T.n); (paint.sections ?? []).forEach(([from, to, q], n) => { if (q && q !== side) return; const len = (((to - from) % T.length) + T.length) % T.length; for (let i = 0; i < T.n; i++) if ((((i * T.step - from) % T.length) + T.length) % T.length <= len) which[i] = n + 1; });
+  const { sets, which } = edges(T, paint, side), S = sets.length;
   const g = band(T, 0, T.n, at, ['aEdge', 'aPit']), s = new Float32Array(g.attributes.position.count); for (let q = 0; q < s.length; q++) s[q] = Math.floor(q / 7) * T.step; g.setAttribute('aS', new THREE.BufferAttribute(s, 1)); const sn = new Float32Array(s.length); for (let q = 0; q < sn.length; q++) sn[q] = which[Math.floor(q / 7) % T.n]; g.setAttribute('aSet', new THREE.BufferAttribute(sn, 1));
   const c = (h) => new THREE.Color(h), bands = sets.flatMap(({ strip: b }) => Array.from({ length: 4 }, (_, k) => b[Math.min(k, b.length - 1)])), mat = new THREE.MeshStandardMaterial({ map: null, roughness: 0.62, side: THREE.DoubleSide });
   patch(mat, 'edge' + S, {

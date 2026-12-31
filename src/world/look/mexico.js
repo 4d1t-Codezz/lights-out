@@ -11,6 +11,7 @@ export default {
   own: 'mexico', wild: true, forest: 'ardennes', // the broad crowns of the Ardennes sheet stand in for the ash, eucalyptus and jacaranda of the park
   sky: { as: 'clear' }, woodTint: [0.46, 0.42, 0.44],
   turf: '0.080, 0.142, 0.014', gravelTint: '0.26, 0.68, 0.12', dry: 0.15, straw: '0.120, 0.125, 0.034', // the satellite picture shows the dry season, with bare tan ground everywhere; in the race week all of it is bright mown lawn, and there is no gravel
+  feels: { gravel: 'grass' }, // so that lawn is as slippery as it looks
   warmPaint: false, bluePaint: false,
   paint: { kerb: [RED, WHITE], block: 2.4, strip: [[0.1, WHITE], [99, GREY]], sections: BEHIND.map(([a, b, side]) => [a, b, side, { strip: [[99, GREEN]] }]) },
   fields: [
