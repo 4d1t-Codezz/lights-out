@@ -3,6 +3,15 @@ import pkg from '../../package.json';
 export const VERSION = pkg.version;
 export const NEWS = [
   {
+    version: '0.19.0', title: 'See everything',
+    items: [
+      ['Easy drive camera', 'High, steady and well back. It turns into every corner before you do, so you always see where the road goes. Press C or Y to find it.'],
+      ['New light, day and night', 'Shade is no longer black, floodlights bounce off road and walls, and lamps stopped fogging the picture. Measured against real race pictures.'],
+      ['Honest grass', 'Where you see grass beside the road, the tyres now feel grass.'],
+      ['Put right', 'Trees at Barcelona, Sepang and other circuits, the long stand at Interlagos, the stars at COTA, whole names on the boards.'],
+    ],
+  },
+  {
     version: '0.18.0', title: 'Light where it falls',
     items: [
       ['Lamps that light the road', 'At night every lamp lights the road, walls and cars beneath it. Monaco and Madrid have lit tunnels.'],
