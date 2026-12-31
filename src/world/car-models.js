@@ -248,13 +248,19 @@ async function template(base, team, P, lod) {
   if (FILE_FOR_TEAM[team] === 'redbull') wheel.traverse((o) => { if (/sw_decals/.test(o.material?.name || '')) o.material = plainDial(o.material.clone(), !REPAINT[team]); });
   const parts = {}; for (const [k, g] of Object.entries({ rear, front, wheel })) { if (!g.children.length) continue; const b = new THREE.Box3().setFromObject(g); parts[k] = hinge(g, k === 'wheel' ? b.getCenter(new V3()) : new V3(b.min.x + 0.02, b.min.y + 0.02, 0)); body.add(parts[k]); } if (parts.wheel) parts.wheel.userData.wheel = true; const seat = (parts.wheel?.position.x ?? 0.82) - 0.6; eyes.ahead = 0.07; eyes.tcam = [seat - 0.2, 1.11, -0.07]; eyes.cockpit = [seat + eyes.ahead, 0.79, 0]; eyes.down = 0.45 + Math.max(0, 0.68 - (parts.wheel?.position.y ?? 0.68)) * 6.5; // every team seats its driver in a slightly different place, always the same reach from the wheel. The camera above the driver sits just behind the helmet, on the left of the air intake
   if (lod) { for (const o of [...body.children]) if (o.isMesh) { if (/lcd|clearled|indicator|sw_|_sw|kers|chrome|cinture|glass|cockpit_metal|mirror_right/i.test(o.material?.name || '')) body.remove(o); else o.castShadow = /paint|carbon|chas|color/i.test(o.material?.name || ''); } if (parts.wheel) body.remove(parts.wheel); }
-  for (const [k, o] of Object.entries(parts)) o.name = 'part_' + k;
+  for (const [k, o] of Object.entries(parts)) { o.name = 'part_' + k; if (lod) o.traverse((m) => { m.castShadow = false; }); } // a rival's flaps move in the shadow of the wing they belong to
   // The nose can break off, so it keeps a shadow of its own. Your own wheels do too: their steering is seen from close by.
   const still = new THREE.Vector3(), solid = new THREE.Group(); for (const o of [...body.children]) if (o.isMesh) solid.children.push(o); for (const o of nose.children) o.castShadow = true;
   mergeShadows(body, [[solid, still], ...(lod ? Object.values(pivots).map((o) => [o, o.position]) : [])]); mergeShadows(nose, [[nose, still]]);
   return { body, pivots, box, eyes, seat, wheelbase: fx - rx, parts: Object.keys(parts) };
 }
 
+// How big a piece looks, in metres: two mirror glasses are a metre and a half apart and still only a few centimetres of glass.
+export function reach(g) {
+  const p = g.attributes.position, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), at = (k) => (g.index ? g.index.getX(k) : k); let area = 0;
+  for (let k = 0; k < (g.index?.count ?? p.count); k += 3) { a.fromBufferAttribute(p, at(k)); b.fromBufferAttribute(p, at(k + 1)).sub(a); c.fromBufferAttribute(p, at(k + 2)).sub(a); area += b.cross(c).length() / 2; }
+  if (!g.boundingSphere) g.computeBoundingSphere(); return Math.min(g.boundingSphere.radius, Math.sqrt(area));
+}
 export async function loadCar(base, team, P, { lod = false, color = '#ddd' } = {}) {
   const key = team + lod; if (!templates.has(key)) templates.set(key, template(base, team, P, lod)); const T = await templates.get(key), g = new THREE.Group(), body = T.body.clone(), pivots = {}, discs = {}, rolling = [], part = (k) => body.getObjectByName('part_' + k);
   for (const [k, src] of Object.entries(T.pivots)) {
@@ -271,8 +277,8 @@ export async function loadCar(base, team, P, { lod = false, color = '#ddd' } = {
   const rear = part('rear'), front = part('front'), wheel = part('wheel'); let limbs = null; if (wheel) { await loadLimbs(base); wheel.rotation.order = 'ZXY'; limbs = addLimbs(body, wheel, T.seat, color, team); }
   g.traverse((o) => { if (o.isMesh && !o.material.isMeshBasicMaterial) o.receiveShadow = true; }); // every part: a wing, wheel or driver left out glows in the sun when the car is in the shade
   g.userData = { team, body, pivots, rain, discs, driver: man, wear, box: T.box, wheelbase: T.wheelbase, eyes: T.eyes, parts: T.parts };
-  const small = []; if (lod) g.traverse((o) => { if (!o.isMesh || o.castShadow || o.name === 'shadow') return; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const r = o.geometry.boundingSphere.radius; if (r < 0.6) small.push([o, r]); });
-  g.userData.trim = (d) => { for (const [o, r] of small) o.visible = r > d * 0.004; }; // d: how far it looks from here, in metres. A car is some 45 pieces, and the little ones are a few dots wide from here on
+  const small = [], hot = new Set(Object.values(discs)); if (lod) g.traverse((o) => { if (!o.isMesh || o.castShadow || o.name === 'shadow') return; const r = (o.geometry.userData.reach ??= reach(o.geometry)); if (r < 0.6) small.push([o, r, hot.has(o.material)]); });
+  g.userData.trim = (d) => { for (const [o, r, disc] of small) o.visible = r > d * 0.004 && (!disc || d < 12 || o.material.emissiveIntensity > 0); }; // a brake disc hides behind its rim until it glows. // d: how far it looks from here, in metres. A car is some 45 pieces, and the little ones are a few dots wide from here on
   const inside = []; for (const q of [wheel, man]) q?.traverse((o) => { if (o.castShadow) inside.push(o); }); body.traverse((o) => { if (o.castShadow && o.material?.name === 'suit' && !inside.includes(o)) inside.push(o); }); g.userData.seen = (on) => { for (const o of inside) o.castShadow = on; }; // gloves, suit and steering wheel: their shadows are lost in the car's own unless you sit there
   let heave = 0, pitch = 0, roll = 0, lift = 0, comp = null;
   g.userData.update = (car, dt, time, jack = 0) => {
