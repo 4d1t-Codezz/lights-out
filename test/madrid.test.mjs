@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
-import { CRANES, FLAG, HALLS, LOT, OUTDOORS, OVER, PIT_FLOORS, PIT_PARTS, PIT_TOP, SHELLS, SITE, SOUTH, STANDS, TALL, TENTS, YARD, corners, extraTrees, pairs, projectors, sortTrees, standAt } from '../src/world/madrid.js';
+import { CRANES, FLAG, HALLS, LOT, OUTDOORS, OVER, PIT_FLOORS, PIT_PARTS, PIT_TOP, SHELLS, SITE, SOUTH, STANDS, TALL, TENTS, YARD, corners, extraTrees, pairs, projectors, sortTrees, standAt, tunnelLamps } from '../src/world/madrid.js';
+import { lampCells, shine } from '../src/world/lamps.js';
 import LOOK from '../src/world/look/madrid.js';
 import { pieces } from '../src/world/paint.js';
 import { frame } from '../src/world/build.js';
@@ -59,6 +60,15 @@ test('the motorway clears the race track, climbs gently, and nobody on it stands
 test('both tunnels are lit from the right wall: projectors all the way through, out of reach of the cars, pointing across the road', () => {
   const list = projectors(T), o = {}; for (const [from, to] of T.tunnels) { const S = list.map((l) => l.s).filter((s) => s > from && s < to); assert.ok(S[0] - from < 3 && to - S.at(-1) < 4, 'light from end to end'); S.slice(1).forEach((s, k) => assert.ok(s - S[k] < 3, `a dark gap at ${s.toFixed(0)}`)); }
   for (const l of list) { const p = T.posAt(l.s), left = [-Math.sin(p.hd), Math.cos(p.hd)], d = (l.x - p.x) * left[0] + (l.y - p.y) * left[1]; T.wall(l.x, l.y, o); assert.ok(d < 0, `the projector at ${l.s.toFixed(0)} hangs on the left`); assert.ok(o.d < 0.7 && l.z - p.z > 4, `the projector at ${l.s.toFixed(0)} hangs over the road`); assert.ok(l.aim[0] * left[0] + l.aim[1] * left[1] > 0.5 && l.aim[2] < 0, `the projector at ${l.s.toFixed(0)} points away from the road`); }
+});
+test('after dark the road in both tunnels is lit nearly as brightly as outside, where it is lit at 1', () => {
+  const list = tunnelLamps(T), c = lampCells(list, (x, y) => T.heightAt(T.nearest(x, y), 0), () => true), night = (s, d) => { // as the shader sums it: the four lamps of the cell. Those that burn by day as well are left out: after dark they give a fifth of their light
+    const p = T.posAt(s, d), k = Math.floor((p.y - c.y0) / 8) * c.w + Math.floor((p.x - c.x0) / 8); let sum = 0; for (let q = 0; q < 4; q++) { const l = list[c.at[k * 4 + q]]; if (l && !l.always) sum += (shine(l, p.x, p.y, p.z) * (l.z - p.z)) / Math.hypot(l.x - p.x, l.y - p.y, l.z - p.z); } return sum * c.gain[k]; };
+  for (const [from, to] of T.tunnels) for (const d of [-4, 0, 4]) { const E = []; for (let s = from + 4; s < to - 4; s += 2) E.push(night(s, d)); E.sort((a, b) => a - b); assert.ok(E[E.length >> 1] > 0.6, `tunnel at ${from}, ${d} m from the middle: ${E[E.length >> 1].toFixed(2)}`); assert.ok(E[0] > 0.2, `a dark spot ${d} m from the middle of the tunnel at ${from}: ${E[0].toFixed(2)}`); assert.ok(E.at(-1) < 2.5, `a glaring spot: ${E.at(-1).toFixed(2)}`); }
+});
+test('the lamps for the dark hang where a projector or an amber lamp is seen, and stay off by day', () => {
+  const list = tunnelLamps(T), hung = projectors(T), o = {}; for (const l of list) { T.wall(l.x, l.y, o); const p = T.posAt(T.locate(l.x, l.y, T.nearest(l.x, l.y)).s); assert.ok(hung.some((h) => Math.hypot(h.x - l.x, h.y - l.y) < 0.5) || (o.d < 0.7 && Math.abs(l.z - p.z - 4.3) < 0.2), `nothing hangs at ${l.x.toFixed(0)}, ${l.y.toFixed(0)}`); }
+  assert.equal(list.filter((l) => l.always).length, Math.ceil(hung.length / 2)); assert.ok(list.some((l) => !l.always));
 });
 test('every footbridge and every sheet on the fence carries one of the sponsors of the walls', () => {
   const names = new Set(LOOK.boards.map((b) => b[2])); assert.deepEqual(Object.keys(OVER).map(Number).sort((a, b) => a - b), scenery.bridges.map((b) => b.s).sort((a, b) => a - b)); for (const n of [...Object.values(OVER), ...TALL.map((t) => t[3])]) assert.ok(names.has(n), n);
