@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { PLACE } from './places.js';
 import { jungle } from './jungle.js';
+import { pruned } from './pruned.js';
 import { loadTexture, flooded, patch, rng, sunThrough } from './util.js';
 
 const SHAPE = [0.5, 0.5, 0.66, 0.66, 1, 1, 1, 1]; // how wide each picture in ardennes.webp is for its height: two old firs, two young ones, two beeches, two broad crowns
@@ -12,7 +13,7 @@ export function woods(C, bin, flood) {
   const t = new Int16Array(bin), T = C.track, SIDE = PLACE.forest ? 350 : 700, out = new THREE.Group(), close = [], cells = new Map(), spots = [], own = PLACE.jungle ? jungle() : null /* rain forest of its own instead of the scanned trees */, shape = own?.shape || SHAPE; for (let i = 0; i < T.n; i += 8) spots.push([T.x[i], T.y[i]]);
   const forest = !!PLACE.forest, mapped = forest ? [] : C.scenery.trees, all = [], wall = {}; for (let k = 0; k < t.length; k += 3) all.push([t[k], t[k + 1], (t[k + 2] % 1000) / 10, Math.floor(t[k + 2] / 1000)]); /* forest: every tree is in woods.bin and is drawn from its picture, however near */ for (let k = 0; k < mapped.length; k += 2) all.push([mapped[k], mapped[k + 1], 5 + ((k * 7) % 30) / 10]);
   if (own) { const u = rng(63); for (const q of all) [q[3], q[2]] = own.pick(q[3], q[2], u()); }
-  for (const [x, y, h, kind] of all) {
+  for (const [x, y, h, kind] of pruned(T, all, PLACE.pruned)) {
     let d = Infinity; for (const [a, b] of spots) d = Math.min(d, (a - x) ** 2 + (b - y) ** 2);
     if (d < NEAR * NEAR) { if (!forest) { close.push(x, y); continue; } C.track.wall(x, y, wall); if (wall.d > -2.5) continue; }
     const key = `${Math.floor(x / SIDE)},${Math.floor(y / SIDE)}`; if (!cells.has(key)) cells.set(key, []); cells.get(key).push([x, y, h, kind]);
