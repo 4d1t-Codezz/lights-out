@@ -7,14 +7,19 @@ const quiet = (R) => { R.power.boxes = []; for (const c of R.cars) c.item = null
 const give = (R, c, item) => { c.item = item; return R.power.use(c); };
 
 test('swap trades places with the leader', () => {
-  const R = field(6); quiet(R); run(R, 25); const first = R.order[0], last = R.order[5], was = [first.prog, last.prog]; give(R, last, 'swap'); let traded = 0; run(R, WARN + 0.3, (e) => { if (e.type === 'traded') traded++; });
-  assert.equal(traded, 1); assert.equal(last.pos, 1); assert.equal(first.pos, 6); assert.ok(last.prog > was[0] && first.prog > was[1] && first.prog < was[0]); assert.ok(last.car.speed > 10, 'keeps moving'); run(R, 12); assert.ok(!last.out && !first.out);
+  const R = field(6); quiet(R); run(R, 25); const last = R.order[5]; give(R, last, 'swap'); let traded = 0; const count = (e) => { if (e.type === 'traded') traded++; }; run(R, WARN - 0.1, count); assert.equal(traded, 0, 'the warning comes first');
+  const first = R.order[0], was = [first.prog, last.prog], place = last.pos; run(R, 0.4, count); // the places at the moment it strikes: cars also pass each other during the warning
+  assert.equal(traded, 1); assert.equal(last.pos, 1); assert.ok(place >= 5); assert.equal(first.pos, place); assert.ok(last.prog > was[0] && first.prog > was[1] && first.prog < was[0]); assert.ok(last.car.speed > 10, 'keeps moving'); run(R, 12); assert.ok(!last.out && !first.out);
 });
 test('a shield stops a swap, and the leader holding one gets a push instead', () => {
   const R = field(4); quiet(R); run(R, 20); const [a, , , d] = R.order; a.fx.shield = 9; give(R, d, 'swap'); const seen = []; run(R, WARN + 0.3, (e) => seen.push(e.type)); assert.ok(seen.includes('blocked') && !seen.includes('traded')); assert.ok(!a.mixed && !d.mixed, 'nobody moved');
   const lead = R.order[0]; give(R, lead, 'swap'); assert.ok(lead.fx.boost > 0);
 });
-test('upside down turns the whole order round', () => { const R = field(6); quiet(R); run(R, 25); const was = R.order.map((c) => c.i); give(R, R.order[5], 'flip'); run(R, WARN + 0.1); assert.deepEqual(R.order.map((c) => c.i), was.reverse()); });
+test('upside down turns the whole order round', () => { const R = field(6); quiet(R); run(R, 25);
+  // first pairs up with last and so on when the item is used, and each pair trades the places it holds when it strikes: cars also pass each other during the warning
+  const mate = new Map(R.order.map((c, i) => [c, R.order[5 - i]])); give(R, R.order[5], 'flip'); let place, traded = 0; for (let i = 0; i < (WARN + 0.5) / DT && !traded; i++) { place = new Map(R.order.map((c) => [c, c.pos])); run(R, DT / 2, (e) => { if (e.type === 'traded') traded++; }); }
+  run(R, DT / 2); assert.equal(traded, 3); /* one more step, which sorts the cars again */ for (const [c, m] of mate) assert.equal(c.pos, place.get(m), `${c.name} takes the place of ${m.name}`); assert.ok(R.order[0].pos === 1 && place.get(R.order[0]) >= 5, 'one of the last two now leads');
+});
 test('a swap across the line keeps the laps right, and the mixed lap is nobody\'s best', () => {
   const R = field(3); quiet(R); run(R, 60); const [a, , c] = R.order, laps = [a, c].map((q) => q.lap); a.prog += T.length; a.lap++; give(R, c, 'swap'); run(R, WARN + 0.2); assert.equal(c.lap, laps[0] + 1); assert.equal(a.lap, laps[1]); const best = c.best; let lap = 0; run(R, 100, (e) => { if (e.type === 'lap' && e.c === c && !lap) { lap = 1; assert.equal(c.best, best); } }); assert.ok(lap);
 });

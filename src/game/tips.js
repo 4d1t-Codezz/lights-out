@@ -3,7 +3,7 @@ export const TIPS = {
   help: 'Sets traction control, slide control and the brakes together. Full is the easiest to drive.',
   tc: 'Stops the rear wheels spinning when you press the throttle too hard.',
   abs: 'Stops the wheels locking when you brake hard. Real F1 cars do not have it.',
-  steer: 'Helps to catch the car when the rear slides.',
+  steer: 'Helps to catch the car when the rear slides, and forgives two wheels on the grass.',
   autoGears: 'The car changes gear for you.',
   autoAero: 'Opens the wings on the straights and shuts them for the corners. Off: you do it with a button.',
   line: 'Green dashes on the road show the way round. They turn red where you need to brake.',

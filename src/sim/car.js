@@ -13,6 +13,8 @@ export const WHEEL_RPM_PER_KMH = 60 / (3.6 * 2 * Math.PI * P.wheelRadius);
 export const gearRatio = (g) => P.rpmPerKmh[g] / WHEEL_RPM_PER_KMH;
 
 const sp_ = (c) => Math.hypot(c.u, c.v);
+const LOOSE = 0.6, KIND = 0.55; // grip below which ground counts as loose, and how much of what it lacks slide control gives back while part of the car is still on the road: a wheel over the line must not throw somebody who drives with help
+const FIRMER = 0.12; // how much more the front brake on the road may do than the one on the grass, of its full force
 export class Car {
   constructor(track, opts = {}) {
     this.track = this.main = track; this.wing = track.wing || [1, 1]; this.lane = null; this.compound = 'S'; this.tow = 0; this.limiter = false; this.assists = { tc: 1, abs: 1, autoGears: true, steer: 1, autoAero: true, ...opts.assists }; this.deployMap = opts.deployMap || null; this.quali = !!opts.quali; /* qualifying's electric rules, and every lap starts on a full battery, as after a lap spent charging */ this.overtakeOn = false; /* Overtake Mode: set by the race */
@@ -109,11 +111,11 @@ export class Car {
     const hold = this.thr < 0.02 && Math.abs(u) < 1.2 ? 0.12 : 0; /* standing on a slope: the brakes hold the car until the throttle is pressed */ const BF = Math.max(this.brk, hold) * P.brake.maxForce * P.wheelRadius, bt = [BF * this.bias / 2, BF * this.bias / 2, BF * (1 - this.bias) / 2, BF * (1 - this.bias) / 2]; const spread = clamp(60 * (W[2].om - W[3].om), -1, 1) * (70 + 0.3 * Math.abs(Tw)); // limited-slip differential
     if (this.brk > 0.03 && kmh > 25) { const kw = Math.min(P.ers.power, (bt[2] * W[2].om * W[2].abs + bt[3] * W[3].om * W[3].abs) / 1000) * 0.95; if (kw > 0) this.recharge(kw, dt); }
     // ---- tyres
-    let Fx = 0, Fy = 0, Mz = 0, rollR = 0; const cs = Math.cos(this.steer), sn = Math.sin(this.steer), R = P.wheelRadius;
+    let Fx = 0, Fy = 0, Mz = 0, rollR = 0; const cs = Math.cos(this.steer), sn = Math.sin(this.steer), R = P.wheelRadius, kind = a.steer && this.onTrack;
     for (let i = 0; i < 4; i++) {
       const w = W[i], S = w.surf, st = w.front; w.steer = st ? this.steer : 0; const vx0 = u - r * w.y, vy0 = v + r * w.x, vx = st ? vx0 * cs + vy0 * sn : vx0, vy = st ? -vx0 * sn + vy0 * cs : vy0;
       const Fz = Math.max(0, w.Fz * (1 + w.bump)), den = Math.max(Math.abs(vx), 3), kap = (w.om * R - vx) / den, tal = -vy / den, pa = st ? TY.peakAngleF : TY.peakAngleR; // sideways slip as a tangent
-      const ls = 1 - TY.loadSens * (Fz / TY.refLoad - 1), grip = ls * S.mu * (this.main.wet ? S.wet : 1) * tempGrip(w.temp) * wearGrip(0.6 * w.wear + 0.1 * (W[0].wear + W[1].wear + W[2].wear + W[3].wear)) * this.rubber * (st ? 1 : TY.rearGrip) * (this.gripScale || 1) * (this.main.hold ?? 1);
+      const ls = 1 - TY.loadSens * (Fz / TY.refLoad - 1), grip = ls * (kind && S.mu < LOOSE ? S.mu + (1 - S.mu) * KIND : S.mu) * (this.main.wet ? S.wet : 1) * tempGrip(w.temp) * wearGrip(0.6 * w.wear + 0.1 * (W[0].wear + W[1].wear + W[2].wear + W[3].wear)) * this.rubber * (st ? 1 : TY.rearGrip) * (this.gripScale || 1) * (this.main.hold ?? 1);
       const sx = kap / TY.peakSlip, sy = Math.atan(tal) / pa, s = Math.hypot(sx, sy) + 1e-6, f = (st ? tyreCurve(s) : rearCurve(s)) * grip * Fz, sec = (f * TY.muLong) / (s * TY.peakSlip); let fx = (f * TY.muLong * sx) / s; const fy = (f * TY.mu * sy) / s;
       // wheel spin, solved implicitly so it stays stable at any speed
       const I = st ? P.wheelInertiaF : P.wheelInertiaR + 0.5 * P.engineInertia * gr * gr, gain = (sec * R) / den, I2 = I + dt * gain * R; let TQ = st ? 0 : Tw + (i === 2 ? -spread : spread);
@@ -146,6 +148,8 @@ export class Car {
     const zone = this.inModeZone(); this.aeroOpen = (a.autoAero ? zone && this.flatOut(dt) : c.aero && zone) && this.brk < 0.05 && u > 20; this.modeZone = zone;
     if (a.tc) { const s = Math.max(W[2].slip * Math.sign(Math.max(0, W[2].kappa)), W[3].slip * Math.sign(Math.max(0, W[3].kappa))), high = a.tc === 2, tgt = high ? 0.8 : 1.35; this.tcCut = clamp(this.tcCut + dt * (s > tgt ? (s - tgt) * (high ? 42 : 10) : high ? -3.2 : -8), 0, high ? 0.97 : 0.6); } else this.tcCut = 0; // Low only softens wheelspin, so the throttle can still turn the car round
     for (const w of W) { if (!a.abs) { w.abs = 1; continue; }  const s = w.kappa < 0 ? w.slip : 0; w.abs = clamp(w.abs + dt * (s > 1.0 ? -(s - 1.0) * 60 : 7), 0.02, 1); }
+    // one side on grass or gravel: ABS eases the brakes on the other side too, or the side that bites would yank the car round
+    if (a.abs) for (const [l, r] of [[W[0], W[1]], [W[2], W[3]]]) { if (l.surf.mu === r.surf.mu) continue; const [soft, firm] = l.surf.mu < r.surf.mu ? [l, r] : [r, l]; if (soft.surf.mu < LOOSE) firm.abs = Math.min(firm.abs, soft.abs + (firm.front ? FIRMER : 0)); }
   }
   // Automatic Straight Mode goes by the bend of the road, not by the steering: a nudge back to the racing line pulls just as hard for a moment, and must not cost the straight. Only a turn that lasts counts as a bend of its own.
   flatOut(dt) {
