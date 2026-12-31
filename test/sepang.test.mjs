@@ -3,9 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
-import { CANOPIES, FAN, FLAG, PARK, PLANTED, POLES, POND, SOLAR, STANDS, TOWER, YARD, ZIGZAG, palmSpots } from '../src/world/sepang.js';
+import { CANOPIES, FAN, FLAG, PARK, PLANTED, POLES, POND, SOLAR, STANDS, TOWER, YARD, ZIGZAG, palmSpots, parkPlaces } from '../src/world/sepang.js';
 import { seatLine } from '../src/world/seating.js';
 import { inside } from '../src/world/stands.js';
+import { pruned } from '../src/world/pruned.js';
+import LOOK from '../src/world/look/sepang.js';
 
 const read = (f) => fs.readFileSync(new URL(`../public/tracks/sepang/${f}`, import.meta.url)), T = loadTrack('sepang'), L = loadPit('sepang', T), scenery = JSON.parse(read('scenery.json')), bin = read('woods.bin'), woods = new Int16Array(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length));
 const trees = []; for (let k = 0; k < woods.length; k += 3) trees.push([woods[k], woods[k + 1]]);
@@ -49,4 +51,10 @@ test('no tree or palm grows on the road, in the pit lane, in a building, a stand
 test('the traps are gravel to the car as well as to the eye', () => {
   const g = T.g, at = (x, y) => T.surf[Math.floor((y - g.y0) / g.g) * g.w + Math.floor((x - g.x0) / g.g)];
   for (const [x, y] of [[-420, 380], [360, 260], [450, -10], [590, -110], [180, -410], [-400, -365]]) assert.equal(at(x, y), 3, `${x}, ${y}`);
+});
+test('no broad tree hides the palms outside Turns 3 and 4, neither from the map nor one planted near the road', () => {
+  const near = ([x, y]) => { const P = T.locate(x, y, T.nearest(x, y)); return P.s > 800 && P.s < 1790 && Math.abs(P.d) < 110; }, broad = (list) => list.filter((q) => near(q) && ![5, 6].includes(q[3])).length, asTrees = (flat) => { const out = []; for (let k = 0; k < flat.length; k += 2) out.push([flat[k], flat[k + 1], 1, 0]); return out; };
+  const all = trees.map(([x, y]) => [x, y, 16, 1]), now = pruned(T, all, LOOK.pruned), before = parkPlaces(T), after = parkPlaces(T, LOOK.pruned);
+  assert.ok(broad(all) > 100 && broad(asTrees(before.broad)) > 20, 'the map and the list have them'); assert.equal(broad(now), 0); assert.equal(broad(asTrees(after.broad)), 0); assert.ok(after.palms.length > before.palms.length, 'some of the places have a palm instead');
+  const left = now.filter(near); assert.ok(left.length > 60, 'the crest is bare'); assert.ok(left.every((q) => q[2] < 12), 'a palm taller than those on the pictures');
 });
