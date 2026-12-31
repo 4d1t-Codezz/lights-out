@@ -2,7 +2,7 @@
 const GREEN = 0, BLUE = 1, MAROON = 2, PINK = 3, RED = 4, BLACK = 5, YELLOW = 6, SKYBLUE = 7, NAVY = 8, WHITE = 9; // numbers in `boards`
 export default {
   uplit: false, // no glow on the horizon and no lamps under the palms: pictures from the cars show a black sky and dark trees
-  sky: { night: { sky: 0.4, exposure: 1.1, fog: 0x08080a, fogD: 0.00012, bloom: 0.11 } },
+  sky: { night: { sky: 0.4, exposure: 1.1, fog: 0x08080a, fogD: 0.00012, bloom: 0.04 } },
   road: [0.60, 0.62, 0.59], runoff: [0.5, 0.52, 0.5], rubber: 0.22, patched: 0.05, // new, dark, smooth asphalt with hardly a joint
   boards: [['#0e6b33', '#e9f3ea', 'HEINEKEN'], ['#1246a8', '#ffffff', 'ARAMCO'], ['#4d1320', '#b98f96', 'LAS VEGAS GP'], ['#c21a5b', '#ffffff', 'T-MOBILE'], ['#b3121a', '#ffffff', 'F1 LAS VEGAS'], ['#0d0e12', '#e6e6e2', 'GLOBANT'], ['#e2b400', '#b3121a', 'PIRELLI'], ['#1a5fd0', '#ffffff', 'PARAMOUNT'], ['#14182c', '#cfd6e6', 'LANDMAN'], ['#b9aeb0', '#4a2230', 'STRIP CIRCUIT']],
   walls: [[190, 300, -1, GREEN], [300, 350, -1, BLUE], [350, 470, -1, GREEN], [200, 420, 1, BLUE], [470, 600, -1, RED], [600, 740, -1, BLACK], [480, 700, 1, MAROON], [760, 980, 1, BLUE], [980, 1200, 1, NAVY], [1200, 1440, 1, WHITE], [760, 1100, -1, MAROON], [1100, 1440, -1, BLACK], [1440, 1690, 1, NAVY], [1690, 1890, 1, PINK], [1690, 1880, -1, MAROON],

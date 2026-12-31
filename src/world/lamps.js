@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 
 const CELL = 8, MOST = 4, NONE = 65535; // m along one side of a cell; lamps that light one spot; an empty place in a cell
+const SPILL = 0.07, BOUNCE = 0.3; // how much of a lamp's light leaves it to all sides, past its beam; how much of the light that falls on a place is thrown back by the road, walls and stands round it
 /** A lamp: {x, y, z} east, north and metres up; aim: the way it points as [east, north, up]; wide: cosine of the angle at which its beam has died away (-1: shines all round); reach: m; color: [r, g, b]; power: how strong it is beside the others; under: it hangs in a tunnel; always: it burns by day as well; fixed: its power is as given (1 lights a spot 20 m away as brightly as the road is lit), instead of being balanced with the others. */
 const LAMP = { aim: [0, 0, -1], wide: 0.05, reach: 80, color: [1, 1, 1], power: 1, under: false, always: false, fixed: false };
 export const lamp = (o) => { const l = { ...LAMP, ...o }, n = Math.hypot(...l.aim) || 1; l.aim = l.aim.map((v) => v / n); return l; };
@@ -10,7 +11,7 @@ export const lamp = (o) => { const l = { ...LAMP, ...o }, n = Math.hypot(...l.ai
 /** How brightly a lamp shines on a spot that faces it, by the same sum as the shader's below. */
 export function shine(l, x, y, z) {
   const dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz, q = d2 / (l.reach * l.reach); if (q >= 1) return 0;
-  const d = Math.sqrt(d2) || 1, along = -(dx * l.aim[0] + dy * l.aim[1] + dz * l.aim[2]) / d, t = Math.min(1, Math.max(0, (along - l.wide) / 0.45)), beam = t * t * (3 - 2 * t);
+  const d = Math.sqrt(d2) || 1, along = -(dx * l.aim[0] + dy * l.aim[1] + dz * l.aim[2]) / d, t = Math.min(1, Math.max(0, (along - l.wide) / 0.45)), beam = SPILL + (1 - SPILL) * t * t * (3 - 2 * t);
   return (l.power * beam * (1 - q) * (1 - q) * 400) / Math.max(d2, 6);
 }
 /** The strongest lamps of every cell, strongest first. ground: the height of the ground at a spot. night: false leaves out all lamps but those that always burn. */
@@ -81,7 +82,7 @@ uvec4 lampRaw( int i ) { int w = int( uLampBox.z ); return texelFetch( tLamps, i
 bool lampBeam( uint id, vec3 at, out vec3 to, out vec3 light ) { // where lamp id stands as seen from this spot, and how much of its light arrives
 	int i = int( uLampBox.z * uLampBox.w ) + int( id ) * 2; vec4 a = uintBitsToFloat( lampRaw( i ) ); to = a.xyz - at; float d2 = dot( to, to ), q = d2 / ( a.w * a.w ); if ( q >= 1.0 ) return false;
 	uvec4 b = lampRaw( i + 1 ); vec2 blueWide = unpackHalf2x16( b.y ), last = unpackSnorm2x16( b.w ); vec3 aim = vec3( unpackSnorm2x16( b.z ), last.x ); to *= inversesqrt( d2 );
-	light = vec3( unpackHalf2x16( b.x ), blueWide.x ) * ( mix( uLampLevel.x, uLampLevel.y, last.y ) * smoothstep( blueWide.y, blueWide.y + 0.45, - dot( to, aim ) ) * ( 1.0 - q ) * ( 1.0 - q ) / max( d2, 6.0 ) ); lampFloor += light * max( to.y, 0.0 ) * last.y; return light.g > 0.0;
+	light = vec3( unpackHalf2x16( b.x ), blueWide.x ) * ( mix( uLampLevel.x, uLampLevel.y, last.y ) * mix( ${SPILL.toFixed(3)}, 1.0, smoothstep( blueWide.y, blueWide.y + 0.45, - dot( to, aim ) ) ) * ( 1.0 - q ) * ( 1.0 - q ) / max( d2, 6.0 ) ); lampFloor += light * max( to.y, 0.0 ) * last.y; return light.g > 0.0;
 }
 ` + C.lights_pars_begin;
 const shadow = (k) => `if ( uLampShade.${'xy'[k]} >= 0.0 && vDirectionalShadowCoord[ ${k} ].w > 0.0 ) {
@@ -131,6 +132,7 @@ C.lights_fragment_begin = C.lights_fragment_begin.replace(HEAD, `${HEAD}
 				#endif
 			}
 			#ifdef STANDARD
+				reflectedLight.indirectDiffuse += lampSum * material.diffuseContribution * RECIPROCAL_PI * ${BOUNCE.toFixed(3)} * ( 0.5 - 0.4 * dot( geometryNormal, viewMatrix[ 1 ].xyz ) ); // what faces away from the lamps is lit by what faces them
 				reflectedLight.indirectDiffuse += min( lampFloor, vec3( 1.5 * uLampLevel.y ) ) * material.diffuseContribution * RECIPROCAL_PI * ( 0.25 - 0.19 * dot( geometryNormal, viewMatrix[ 1 ].xyz ) );
 				#ifdef USE_CLEARCOAT
 				for ( int k = 0; k < ${ROW}; k ++ ) { // the lamps further along the track, mirrored in the paint
