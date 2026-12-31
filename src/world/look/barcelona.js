@@ -62,4 +62,5 @@ export default {
   turf: '0.082, 0.084, 0.034', dry: 0.75, straw: '0.165, 0.130, 0.056', gravelTint: '0.78, 0.74, 0.65', // olive verges with straw in them in June, as linear red, green, blue; gravel hardly brighter than the asphalt
   bluePaint: [0.022, 0.150, 0.062], // the green in the satellite picture has a blue cast that no picture from a car shows
   forest: 'ardennes', woodFloor: 0.045, woodTint: [0.95, 0.95, 1], // forest: the broad crowns of the Ardennes sheet stand in for holm oaks, whose leaves are a dark grey green (woodTint); the pines are pines.js
+  pruned: [[1335, 1610, -1, 0, 25, 1, 0]], // the inside of turn 3 and the way to turn 4: the map of trees took a bank of grass in shade for a wood; the real one begins behind it
 };

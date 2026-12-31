@@ -16,4 +16,5 @@ export default {
   boards: [['#17242a', '#e6e8e6', 'GULF AIR'], ['#1a2150', '#eef0f2', 'standard chartered'], ['#f2c21a', '#c4202a', 'DHL'], ['#b8222c', '#f2efe9', 'STING'], ['#1d7a3c', '#f2f2ee', 'Heineken'], ['#1f4fa8', '#f2f2ee', '0.0'], ['#0c8a5c', '#eef4ee', 'aramco'], ['#2a62b4', '#eef4ee', 'aramco'], ['#f0c814', '#c01a22', 'PIRELLI'], ['#3aa58c', '#eeeeea', 'SEPANG']],
   walls: [[5300, 520, 0, 0], [850, 1090, 1, 1], [760, 1010, -1, 1], [1100, 1650, 0, 2], [2400, 2575, 1, 3], [3500, 3960, 0, 4], [4000, 4262, 1, 6]],
   tyres: ['#3da78e', '#d8d8d3'],
+  pruned: [[780, 1810, 0, 0, 60, 1, 0], [780, 1810, 0, 60, 120, 0.6, 0.7, [5, 6]], [780, 1810, 1, 120, 400, 0.6, 1]], // Turns 3 and 4: grassy crests with palms in single file and low wooded hills behind. 5 and 6 are the palms among the pictures of jungle.js; close to the road sepang.js has better ones
 };
