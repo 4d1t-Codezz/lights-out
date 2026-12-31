@@ -6,8 +6,8 @@ import { PLACE } from './places.js';
 import { onBridge, underBridge } from './structures.js';
 import { JOIN, laneWalls, wallEnds } from './wall-ends.js';
 
-const NAMES = [['#ffffff', '#00843d', 'aramco'], ['#ffd100', '#111', 'PIRELLI'], ['#00573f', '#c9a84c', 'ROLEX'], ['#0d1b3d', '#fff', 'crypto.com'], ['#bd8b4a', '#fff', 'ETIHAD'], ['#ffcc00', '#d40511', 'DHL'], ['#205527', '#fff', 'Heineken'], ['#e2231a', '#fff', 'Lenovo'], ['#232f3e', '#ff9900', 'aws'], ['#e10600', '#fff', 'F1']], BOARDS = PLACE.boards ?? NAMES; // boards: the names seen at this circuit, [wall, letters, text]
-const FH = 1.05, TH = 0.4, MESH = 2.9, LEAN = [0.6, 0.55], STEP = 2, PANEL = 3; // wall height, thickness; the fence above it: upright part, then how far its top leans over the track and rises; metres between points; points per sponsor panel
+export const NAMES = [['#ffffff', '#00843d', 'aramco'], ['#ffd100', '#111', 'PIRELLI'], ['#00573f', '#c9a84c', 'ROLEX'], ['#0d1b3d', '#fff', 'crypto.com'], ['#bd8b4a', '#fff', 'ETIHAD'], ['#ffcc00', '#d40511', 'DHL'], ['#205527', '#fff', 'Heineken'], ['#e2231a', '#fff', 'Lenovo'], ['#232f3e', '#ff9900', 'aws'], ['#e10600', '#fff', 'F1']], BOARDS = PLACE.boards ?? NAMES; // boards: the names seen at this circuit, [wall, letters, text]
+export const PANEL = 3; const PLAIN = -1, FH = 1.05, TH = 0.4, MESH = 2.9, LEAN = [0.6, 0.55], STEP = 2; // points per sponsor panel; in the place of a point's number in its panel: no name here; wall height, thickness; the fence above it: upright part, then how far its top leans over the track and rises; metres between points
 // barrier outlines from the track data, every 2 m, with the direction away from the track
 export function outlines(C) {
   const T = C.track, o = {}, walled = new Set(); for (const w of laneWalls(C)) for (let i = w.from; i <= w.to; i++) walled.add(w.s * (i + 1)); return C.json.walls.map((w) => {
@@ -28,7 +28,7 @@ function trim(L, P) {
   for (const way of [1, -1]) for (let k = 0; k < n; k++) { if (!was[k] || P[k].over) continue; const run = []; for (let q = 1; q <= 40; q++) { const at = (((k + way * q) % n) + n) % n; if (was[at] || room(P[at]) >= 0) break; run.push(P[at]); } const near = run.length > TRIM ? run.findIndex((p) => room(p) > -ASIDE) : -1, from = near < 0 ? run.length : near; for (const p of run.slice(0, from)) p.cut = true; for (const p of run.slice(from)) { const by = Math.min(ASIDE, -room(p)); if (by > 0) { p.x -= p.nx * by; p.y -= p.ny * by; } } }
 }
 // Tyre walls stand where a car that fails to turn would arrive fast and nearly head on: follow the straight-ahead path from every corner entry to the barrier.
-function markTyres(T, lines) {
+export function markTyres(T, lines) {
   const o = {}, all = lines.flat();
   for (let i = 0; i < T.n; i += 2) {
     const v = T.speed[i]; let k = 0; for (let q = 0; q < 15; q++) k = Math.max(k, Math.abs(T.rl.k[(i + q) % T.n])); if (k < 0.004 || v < 28) continue;
@@ -40,16 +40,22 @@ function markTyres(T, lines) {
   for (const P of lines) { const n = P.length, t = P.map((p) => p.tyre); for (let k = 0; k < n; k++) if (!t[k] && !P[k].cut && P[k].gap > 5) { let a = false, b = false; for (let q = 1; q <= 5; q++) { a ||= t[(k - q + n) % n]; b ||= t[(k + q) % n]; } if (a && b) P[k].tyre = true; } } // close short gaps
 }
 // Sponsor boards come in runs of one name, mostly around the corners and along the start straight; the rest is bare wall.
-function markBoards(T, lines) { // boardShare: how much of the rest has boards, against the usual. walls: stretches painted in one sponsor's colours, [from, to, side (0 both), number in boards, or -1 for bare wall]
-  const rnd = rng(7), share = PLACE.boardShare ?? 1, L = T.length; let last = -1;
+export function markBoards(T, lines, place = PLACE) { // boardShare: how much of the rest has boards, against the usual. walls: stretches painted in one sponsor's colours, [from, to, side (0 both), number in boards, or -1 for bare wall]
+  const rnd = rng(7), share = place.boardShare ?? 1, count = (place.boards ?? NAMES).length, L = T.length; let last = -1;
   for (const P of lines) for (let k = 0; k + PANEL <= P.length;) {
     const p = P[k], s = p.i * T.step; let bend = 0; for (let q = -20; q <= 20; q += 4) bend = Math.max(bend, Math.abs(T.rl.k[(p.i + q + T.n) % T.n])); const start = s < 350 || s > T.length - 250, run = PANEL * (4 + Math.floor(rnd() * 6));
-    if (rnd() < (p.gap > 30 ? 0.15 : bend > 0.004 ? 0.72 : start ? 0.8 : 0.3) * share) { let b; do b = Math.floor(rnd() * BOARDS.length); while (b === last); last = b; for (let q = 0; q < run && k + q < P.length; q++) P[k + q].board = [b, q % PANEL]; }
+    if (rnd() < (p.gap > 30 ? 0.15 : bend > 0.004 ? 0.72 : start ? 0.8 : 0.3) * share) { let b; do b = Math.floor(rnd() * count); while (b === last); last = b; for (let q = 0; q < run && k + q < P.length; q++) P[k + q].board = [b, q % PANEL]; }
     k += run;
   }
-  for (const [from, to, side, k] of PLACE.walls ?? []) for (const P of lines) P.forEach((p, q) => { if ((!side || p.side === side) && ((p.i * T.step - from) % L + L) % L <= ((to - from) % L + L) % L) p.board = k < 0 ? undefined : [k, q % PANEL]; });
+  for (const [from, to, side, k] of place.walls ?? []) for (const P of lines) for (let a = 0; a < P.length; a += PANEL) { // a panel goes to the sponsor its middle belongs to, so that no name is split between two
+    const p = P[Math.min(a + 1, P.length - 1)]; if ((!side || p.side === side) && ((p.i * T.step - from) % L + L) % L <= ((to - from) % L + L) % L) for (let q = 0; q < PANEL && a + q < P.length; q++) P[a + q].board = k < 0 ? undefined : [k, q];
+  }
+  for (const P of lines) for (let a = 0; a < P.length; a += PANEL) { // where the wall stops, or tyres stand before it, there is no room for the whole name: what is left of that panel keeps the sponsor's colour only
+    const stood = (k) => { const p = P[k % P.length]; return !p.cut && !p.tyre; }; let whole = a + PANEL <= P.length; for (let q = 0; q <= PANEL; q++) whole &&= stood(a + q); if (!whole) for (let q = 0; q < PANEL && a + q < P.length; q++) if (P[a + q].board) P[a + q].board[1] = PLAIN;
+  }
 }
-const boardTexture = () => canvasTexture(8192, 164, (g, w, h) => BOARDS.forEach(([bg, fg, text], k) => { const b = w / BOARDS.length; g.fillStyle = bg; g.fillRect(k * b, 0, b, h); g.fillStyle = fg; g.font = `700 ${h * 0.6}px "Titillium Web", system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, k * b + b / 2, h * 0.54); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(k * b, 0, 3, h); g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(k * b, h - 7, b, 7); }));
+export const drawBoards = (g, w, h, boards) => boards.forEach(([bg, fg, text], k) => { const b = w / boards.length; g.fillStyle = bg; g.fillRect(k * b, 0, b, h); g.fillStyle = fg; g.font = `700 ${h * 0.6}px "Titillium Web", system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, k * b + b / 2, h * 0.54, b * 0.9); /* a longer name is squeezed: it would run on into the next board */ g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(k * b, 0, 3, h); g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(k * b, h - 7, b, 7); });
+const boardTexture = () => canvasTexture(8192, 164, (g, w, h) => drawBoards(g, w, h, BOARDS));
 // three W-beams on posts, 4 m of rail per repeat
 const railTexture = () => canvasTexture(512, 256, (g, w, h) => {
   g.fillStyle = '#23262a'; g.fillRect(0, 0, w, h); for (const x of [0, w / 2]) { g.fillStyle = '#5d6267'; g.fillRect(x + 4, 0, 16, h); }
@@ -101,7 +107,7 @@ export function barriers(C, lines) {
       const p = P[k % n], s = k === n ? total : p.s, q = P[(k + n - 1) % n], solid = k && !p.cut && !q.cut, back = (a) => (a.tyre ? 0.75 : 0); // the rail behind a tyre wall stands back by one tyre
       if (solid) {
         const isB = q.board && !q.tyre && !p.tyre, [F, U, I] = set[isB ? 'board' : steel && onPitWall(p.x, p.y) ? 'block' : 'bare'], b = F.length / 3; let u0 = (((k - 1) * STEP) / total) * rep * (total / STEP / n), u1 = ((k * STEP) / total) * rep * (total / STEP / n);
-        if (isB) { const [w, j] = q.board; u0 = (w + (clockwise ? 1 - j / PANEL : j / PANEL)) / BOARDS.length; u1 = (w + (clockwise ? 1 - (j + 1) / PANEL : (j + 1) / PANEL)) / BOARDS.length; }
+        if (isB) { const [w, j] = q.board, at = (e) => (w + (j === PLAIN ? 0.02 : clockwise ? 1 - e / PANEL : e / PANEL)) / BOARDS.length; /* 0.02: the margin beside the name */ u0 = at(j); u1 = at(j + 1); }
         for (const [a, u] of [[q, u0], [p, u1]]) { const x = a.x + a.nx * back(a), y = a.y + a.ny * back(a); F.push(x, a.z - 0.1, -y, x, a.z + FH, -y); const v = isB && !clockwise ? (2 * q.board[0] + 1) / BOARDS.length - u : u; U.push(v, 0, v, 1); } I.push(...turned([b, b + 2, b + 1, b + 1, b + 2, b + 3]));
       }
       const bk = back(p), ix = p.x + p.nx * bk, iy = p.y + p.ny * bk, ox = p.x + p.nx * (TH + bk), oy = p.y + p.ny * (TH + bk), c = cap.length / 3; cap.push(ix, p.z + FH, -iy, ox, p.z + FH, -oy, ox, p.z - 0.2, -oy); capU.push(s / 8, 0.99, s / 8, 0.9, s / 8, 0); if (solid) for (const e of [0, 1]) capI.push(...turned([c - 3 + e, c + e, c - 2 + e, c - 2 + e, c + e, c + 1 + e]));
