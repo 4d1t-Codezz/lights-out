@@ -270,10 +270,10 @@ function kerbBands(C, site) {
   }
 }
 /** The bank outside Turn 3, between the fence and the palms on its crest, where people sit in the grass by the hundred, many under umbrellas. */
-export const BANK = [[-640, 135], [-612, 125], [-600, 150], [-603, 200], [-598, 250], [-580, 290], [-610, 300], [-632, 280], [-645, 235], [-648, 180]];
+export const BANK = [[-622, 124], [-592, 124], [-580, 160], [-578, 200], [-574, 240], [-560, 285], [-548, 318], [-576, 328], [-602, 276], [-620, 234], [-631, 190], [-628, 150]];
 function hillside(C, site, time) {
-  const q = rng(91), folk = [], T = C.track, o = {}; for (let g = 0; g < 420; g++) {
-    const x = -650 + 72 * q(), y = 124 + 178 * q(); if (!within(BANK, x, y)) continue; T.wall(x, y, o); if (o.d > -6) continue; const i = T.nearest(x, y), a = Math.atan2(T.x[i] - x, -(T.y[i] - y)), many = 1 + Math.floor(4 * q()), K = site.kitAt(x, y);
+  const q = rng(91), folk = [], T = C.track, o = {}; for (let g = 0; g < 900; g++) {
+    const x = -632 + 84 * q(), y = 124 + 204 * q(); if (!within(BANK, x, y)) continue; T.wall(x, y, o); if (o.d > -6) continue; const i = T.nearest(x, y), a = Math.atan2(T.x[i] - x, -(T.y[i] - y)), many = 1 + Math.floor(4 * q()), K = site.kitAt(x, y);
     for (let k = 0; k < many; k++) { const u = x + 2.6 * (q() - 0.5), v = y + 2 * (q() - 0.5); folk.push(new THREE.Matrix4().makeRotationY(a + (q() - 0.5) * 0.8).setPosition(V(u, C.groundZ(u, v) + 0.44, -v))); }
     if (q() < 0.16) { const z = C.groundZ(x, y); K.pipe('steel', V(x, z, -y), V(x, z + 1.9, -y), 0.02, 3); K.pipe('cloth', V(x, z + 1.55, -y), V(x, z + 1.95, -y), 0.75, 7, ['#1c1e22', '#24407c', '#b8302c', '#d8d4c8', '#1c1e22', '#2c7a5c'][Math.floor(6 * q())], 0.04); }
   }
@@ -293,7 +293,7 @@ export const POND = [[-735, -380], [-700, -368], [-655, -370], [-636, -380], [-6
 const LINES = [[6.2, [-598, -353], [-580, -378], [-552, -416], [-520, -445], [-490, -468], [-465, -484], [-440, -488], [-395, -490], [-350, -488], [-318, -479], [-292, -462]], [7, [-628, -362], [-611, -391], [-590, -415], [-569, -436], [-544, -462], [-510, -476], [-485, -492], [-458, -505], [-436, -510]], [7.5, [-548, -360], [-530, -385]], [6.5, [-498, -412], [-480, -425], [-455, -432], [-430, -446], [-405, -452]], [6.5, [-366, -448], [-340, -443], [-312, -427], [-285, -418]], [7, [-393, -511], [-370, -518], [-330, -514]], [8, [-500, -533], [-470, -531], [-444, -524]], [8, [-496, -543], [-468, -541], [-440, -536]],
   [8, [-150, 462], [-95, 476], [-40, 502]], [7.5, [-606, 300], [-590, 345], [-565, 385]], [8, [555, 210], [610, 150]], [8, [-585, -300], [-560, -330]], [8, [290, -262], [300, -330], [296, -400], [262, -480], [215, -540]], [8, [-110, -330], [-150, -345], [-165, -395]], [9, [330, -205], [385, -212], [440, -216], [500, -205]], [10, [620, 120], [650, 60], [668, 10]], [9, [-700, -100], [-655, -96], [-640, -104]]];
 /** Taller palms in single file on the crests outside Turns 3 and 4: the skyline of this circuit in every picture from the cars. */
-const CRESTS = [[8, [100, 545], [112, 484], [109, 418], [97, 336], [101, 262], [148, 230], [200, 254]], [7, [-648, 122], [-662, 160], [-664, 200], [-655, 235], [-630, 290], [-612, 330]], [9, [-566, -196], [-590, -214], [-612, -240]]];
+const CRESTS = [[4.6, [85, 535], [97, 500], [104, 465], [99, 425], [94, 385], [90, 340], [88, 300], [94, 255], [112, 222], [140, 215], [170, 232], [200, 252], [235, 290]], [4.6, [-626, 120], [-632, 150], [-636, 190], [-625, 235], [-606, 280], [-592, 310], [-580, 335]], [9, [-566, -196], [-590, -214], [-612, -240]]];
 /** Plantations: a triangle grid of palms inside an outline. */
 export const PLANTED = [[[262, 556], [470, 556], [600, 470], [676, 380], [676, 232], [600, 268], [500, 330], [395, 420]]];
 const within = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [a, b] = P[i], [d, e] = P[j]; if (b > y !== e > y && x < ((d - a) * (y - b)) / (e - b) + a) c = !c; } return c; };
@@ -301,8 +301,8 @@ const within = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i
 export function palmSpots({ track: T, scenery, lane }) {
   const q = rng(77), out = [], road = []; for (let i = 0; i < T.n; i += 4) road.push([T.x[i], T.y[i]]); if (lane) for (let i = 0; i < lane.x.length; i += 8) road.push([lane.x[i], lane.y[i]]);
   const rings = scenery.buildings.map((b) => { const P = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i], b.p[i + 1]]); return P; }).filter((P) => Math.abs(P[0][0]) < 800 && Math.abs(P[0][1]) < 700), free = (x, y) => road.every(([a, b]) => Math.hypot(a - x, b - y) > 26) && !rings.some((P) => within(P, x, y) || P.some(([a, b], i) => { const [c, d] = P[(i + 1) % P.length], l = (c - a) ** 2 + (d - b) ** 2 || 1, f = Math.max(0, Math.min(1, ((x - a) * (c - a) + (y - b) * (d - b)) / l)); return Math.hypot(x - a - (c - a) * f, y - b - (d - b) * f) < 3.5; }));
-  const put = (x, y, s, tall = 0) => { if (free(x, y)) out.push([x, y, s, tall]); };
-  for (const [list, tall] of [[LINES, 0], [CRESTS, 1]]) for (const [gap, ...P] of list) for (let i = 0; i + 1 < P.length; i++) { const [a, b] = P[i], [c, d] = P[i + 1], l = Math.hypot(c - a, d - b); for (let s = gap / 2; s < l; s += gap) if (q() < 0.93) put(a + ((c - a) * s) / l + (q() - 0.5), b + ((d - b) * s) / l + (q() - 0.5), 0.75 + 0.35 * q(), tall); }
+  const crowded = (x, y) => { for (let k = 0; k < PARK.length; k += 2) if (Math.hypot(PARK[k] - x, PARK[k + 1] - y) < 6) return true; return false; }, put = (x, y, s, tall = 0) => { if (free(x, y) && !(tall === 1 && crowded(x, y))) out.push([x, y, s, tall]); };
+  for (const [list, tall] of [[LINES, 0], [CRESTS, 1]]) for (const [gap, ...P] of list) for (let i = 0; i + 1 < P.length; i++) { const [a, b] = P[i], [c, d] = P[i + 1], l = Math.hypot(c - a, d - b); for (let s = gap / 2; s < l; s += gap) if (q() < 0.93) put(a + ((c - a) * s) / l + (q() - 0.5), b + ((d - b) * s) / l + (q() - 0.5), (tall ? 1 : 0.75) + 0.35 * q(), tall); }
   for (const P of PLANTED) { const xs = P.map((p) => p[0]), ys = P.map((p) => p[1]); for (let y = Math.min(...ys), j = 0; y < Math.max(...ys); y += 8.2, j++) for (let x = Math.min(...xs) + (j % 2) * 4.7; x < Math.max(...xs); x += 9.4) if (within(P, x, y) && q() < 0.93) put(x + 1.6 * (q() - 0.5), y + 1.6 * (q() - 0.5), 0.95 + 0.35 * q(), 2); }
   return out;
 }

@@ -10,16 +10,17 @@ export const nextDetail = (detail, fps) => Math.max(LEAST, detail * Math.min(0.9
 // so a short burst of work by another program doesn't blur the rest of the visit. Every change is a trial of two seconds and is taken back if it didn't help, or if it cost the frame rate.
 export class Pace {
   constructor(first) { this.top = this.detail = first; this.fast = false; this.reset(); this.wait = 20; }
-  reset() { this.slow = this.good = 0; this.trial = null; this.stuck = false; } // a new session or a new choice of graphics
-  start(up, fps, detail, fast) { this.trial = { up, fps, detail: this.detail, fast: this.fast, n: 0, sum: 0 }; this.detail = detail; this.fast = fast; this.slow = this.good = 0; return true; }
+  reset() { this.slow = this.near = this.good = 0; this.trial = null; this.stuck = false; } // a new session or a new choice of graphics
+  start(up, fps, detail, fast) { this.trial = { up, fps, detail: this.detail, fast: this.fast, n: 0, sum: 0 }; this.detail = detail; this.fast = fast; this.slow = this.near = this.good = 0; return true; }
   // mayFast: the player left the graphics on High, so they may be switched for them. True when detail or fast changed.
   feed(fps, mayFast) {
     const t = this.trial; if (t) {
-      t.sum += fps; if (++t.n < 4) return false; const now = t.sum / 4, keep = t.up ? now >= 57 : t.fast !== this.fast || now >= t.fps * 1.04 + 0.5; this.trial = null; if (keep) { if (t.up) this.wait = 20; return false; }
+      t.sum += fps; if (++t.n < 4) return false; const now = t.sum / 4, keep = t.up ? now >= 57 : t.fast !== this.fast || now >= Math.min(59, t.fps * 1.04 + 0.5); this.trial = null; if (keep) { if (t.up) this.wait = 20; return false; }
       this.detail = t.detail; this.fast = t.fast; if (t.up) this.wait = Math.min(240, this.wait * 2); else this.stuck = true; return true; // stuck: the limit is the processor or the screen, not the number of pixels
     }
-    this.slow = fps < 57 ? this.slow + 1 : 0; this.good = fps >= 59 ? this.good + 1 : 0;
+    this.slow = fps < 57 ? this.slow + 1 : 0; this.good = fps >= 59 ? this.good + 1 : 0; this.near = fps < 59 ? this.near + 1 : 0;
     if (this.slow > 1 && this.detail > LEAST && !this.stuck) return this.start(false, fps, nextDetail(this.detail, fps), this.fast);
+    if (this.near > 5 && this.detail > LEAST && !this.stuck) return this.start(false, fps, Math.max(LEAST, this.detail * 0.95), this.fast); // a picture lost in every half second, three seconds long: that is seen as a stutter
     if (this.slow > 8 && fps < 45 && mayFast && !this.fast) return this.start(false, fps, this.detail, true);
     if (this.good >= this.wait) { this.stuck = false; if (this.detail < this.top) return this.start(true, fps, Math.min(this.top, this.detail * 1.18), this.fast); if (this.fast) return this.start(true, fps, this.detail, false); }
     return false;

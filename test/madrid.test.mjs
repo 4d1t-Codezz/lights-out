@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { loadPit, loadTrack } from '../scripts/load-track.mjs';
 import { CRANES, FLAG, HALLS, LOT, OUTDOORS, OVER, PIT_FLOORS, PIT_PARTS, PIT_TOP, SHELLS, SITE, SOUTH, STANDS, TALL, TENTS, YARD, corners, extraTrees, pairs, projectors, sortTrees, standAt, tunnelLamps } from '../src/world/madrid.js';
-import { lampCells, shine } from '../src/world/lamps.js';
+import { lampCells, rows, shine, takes } from '../src/world/lamps.js';
 import LOOK from '../src/world/look/madrid.js';
 import { pieces } from '../src/world/paint.js';
 import { frame } from '../src/world/build.js';
@@ -65,6 +65,11 @@ test('after dark the road in both tunnels is lit nearly as brightly as outside, 
   const list = tunnelLamps(T), c = lampCells(list, (x, y) => T.heightAt(T.nearest(x, y), 0), () => true), night = (s, d) => { // as the shader sums it: the four lamps of the cell. Those that burn by day as well are left out: after dark they give a fifth of their light
     const p = T.posAt(s, d), k = Math.floor((p.y - c.y0) / 8) * c.w + Math.floor((p.x - c.x0) / 8); let sum = 0; for (let q = 0; q < 4; q++) { const l = list[c.at[k * 4 + q]]; if (l && !l.always) sum += (shine(l, p.x, p.y, p.z) * (l.z - p.z)) / Math.hypot(l.x - p.x, l.y - p.y, l.z - p.z); } return sum * c.gain[k]; };
   for (const [from, to] of T.tunnels) for (const d of [-4, 0, 4]) { const E = []; for (let s = from + 4; s < to - 4; s += 2) E.push(night(s, d)); E.sort((a, b) => a - b); assert.ok(E[E.length >> 1] > 0.6, `tunnel at ${from}, ${d} m from the middle: ${E[E.length >> 1].toFixed(2)}`); assert.ok(E[0] > 0.2, `a dark spot ${d} m from the middle of the tunnel at ${from}: ${E[0].toFixed(2)}`); assert.ok(E.at(-1) < 2.5, `a glaring spot: ${E.at(-1).toFixed(2)}`); }
+});
+test('driving through, the light on the road never jumps: no edge where one set of lamps hands over to the next', () => {
+  const small = tunnelLamps(T), list = [...small, ...rows(small, T)], onRoad = (c, s, d) => { // as the shader sums it: up to eight lamps of the cell
+    const p = T.posAt(s, d), k = Math.floor((p.y - c.y0) / 8) * c.w + Math.floor((p.x - c.x0) / 8); let sum = 0; for (let q = 0; q < 8; q++) { const l = list[q < 4 ? c.at[k * 4 + q] : c.more[k * 4 + q - 4]]; if (l) sum += shine(l, p.x, p.y, p.z) * takes(l, (l.z - p.z) / Math.hypot(l.x - p.x, l.y - p.y, l.z - p.z)); } return sum * c.gain[k]; };
+  for (const night of [false, true]) { const c = lampCells(list, () => 0, () => true, night); for (const [from, to] of T.tunnels) for (const d of [-4, 0, 4]) { let was = null; for (let s = from + 2; s < to - 2; s += 0.1) { const e = onRoad(c, s, d); if (night) assert.ok(e > 0.05, `dark at ${s.toFixed(1)}`); if (was != null) assert.ok(Math.abs(e - was) < 0.05 * was, `${night ? 'night' : 'day'}: from ${was.toFixed(2)} to ${e.toFixed(2)} within 10 cm at ${s.toFixed(1)}, ${d} m from the middle`); was = e; } } }
 });
 test('the lamps for the dark hang where a projector or an amber lamp is seen, and stay off by day', () => {
   const list = tunnelLamps(T), hung = projectors(T), o = {}; for (const l of list) { T.wall(l.x, l.y, o); const p = T.posAt(T.locate(l.x, l.y, T.nearest(l.x, l.y)).s); assert.ok(hung.some((h) => Math.hypot(h.x - l.x, h.y - l.y) < 0.5) || (o.d < 0.7 && Math.abs(l.z - p.z - 4.3) < 0.2), `nothing hangs at ${l.x.toFixed(0)}, ${l.y.toFixed(0)}`); }

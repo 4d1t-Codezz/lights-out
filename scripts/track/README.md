@@ -58,6 +58,7 @@ Options added for the 2026 calendar, in the circuit's json. "From the finish" me
 - `banking`: `[[from, to, degrees, ramp], ...]` from the finish. Degrees into the bend, or `[inside edge, outside edge]` where the bank steepens; `ramp` is the length over which it builds up. Use published angles: the lap is fitted with it.
 - `altitude`: metres above sea level, where the thin air matters (Mexico City, Interlagos).
 - `stands`: `[[name, side, depth, [[from the finish, metres from the centre to the front row], ...]], ...]` for grandstands the map does not have.
+- `banks`: grass banks for spectators, which the height data is too coarse for; `25_banks.py` adds them after `15_land.py` (see its first lines).
 - `sea`: `true` where the circuit lies beside water that `8_scenery.py` finds in the photo, so that `15_land.py` can put the water at its real level.
 - `photoTrees`: the most trees to plant from the photo, for a circuit with none on the map. `pale` (default 1): how much lighter than usual its photo is; Zandvoort's dunes need 1.35, or no tree is dark enough to be found.
 - `pit.lead`: `[start, leave]`, metres before the lane leaves the road. Where the way into the pits begins and where it leaves the racing line, for a circuit whose pit entry is inside a fast corner (Red Bull Ring).

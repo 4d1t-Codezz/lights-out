@@ -60,7 +60,7 @@ b = np.clip((D0 - 45) / 160, 0, 1); b = b * b * (3 - 2 * b); T = T0 + (G - far0)
 near_ = cKDTree(C).query(np.column_stack([X.ravel(), Y.ravel()]), distance_upper_bound=200)[0].reshape(X.shape); gy, gx = np.gradient(T, t['g']); bank = cv2.dilate((np.hypot(gx, gy) > .6).astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool) & (near_ > 10) & (rim > 40)
 if bank.any():
     for _ in range(60): T = np.where(bank, gaussian_filter(T, 1.), T)
-unit = .01 if np.abs(T).max() < 327 else .02; t['unit'] = unit; lim = 3270.; P = np.clip(P, farZ - lim, farZ + lim); np.round(np.clip(T / unit, -32700, 32700)).astype('<i2').tofile(f'{c.out}/terrain.bin'); np.round((P - farZ) * 10).astype('<i2').tofile(f'{c.out}/land.bin')
+unit = .01 if np.abs(T).max() < 327 else .02; t['unit'] = unit; t.pop('banks', None); lim = 3270.; P = np.clip(P, farZ - lim, farZ + lim); np.round(np.clip(T / unit, -32700, 32700)).astype('<i2').tofile(f'{c.out}/terrain.bin'); np.round((P - farZ) * 10).astype('<i2').tofile(f'{c.out}/land.bin')
 j['farZ'] = round(farZ, 2); j['land'] = dict(x=round(float(mid[0]), 1), y=round(float(mid[1]), 1), r0=round(r0, 2), r1=OUT, rings=RINGS, spokes=SPOKES); json.dump(j, open(f'{c.out}/track.json', 'w'), separators=(',', ':'))
 # ---- the photo beyond far.jpg, in far.jpg's colours
 M, pm, _ = mosaic('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 'hills', 13, OUT); S = 1536; e = (np.arange(S) + .5) / S * 2 * OUT - OUT; x_, y_ = np.meshgrid(mid[0] + e, mid[1] - e); u, v = pm(x_, y_)

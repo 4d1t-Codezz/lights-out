@@ -6,11 +6,12 @@ from scipy import ndimage as nd
 Image.MAX_IMAGE_PIXELS = None
 GRAVEL, LEAST, NEAR, REACH = 3, 300, 14, 80  # class; square metres; a trap begins this close to the edge of the road and ends this far from it
 SANDY = float(sys.argv[sys.argv.index('--sandy') + 1]) if '--sandy' in sys.argv else 0.8
+LIGHT = float(sys.argv[sys.argv.index('--light') + 1]) if '--light' in sys.argv else 0.36
 id_ = sys.argv[1]; D = f'public/tracks/{id_}/'; g = json.load(open(D + 'track.json'))['ground']; w, h, m = g['w'], g['h'], g['g']
 raw = np.frombuffer(gzip.decompress(open(D + 'ground.bin', 'rb').read()), np.uint8).copy(); surf = raw[:w * h].reshape(h, w); out_ = nd.distance_transform_edt(raw[2 * w * h:].reshape(h, w) > 128) * m  # row 0 is the south edge
 a = (np.asarray(Image.open(D + 'sat.jpg').convert('RGB').resize((w, h), Image.BOX)).astype(np.float32)[::-1] / 255) ** 2.2; one = a.mean(-1); r, gr, b = (1e-3 + nd.uniform_filter(a[..., k], 5) for k in range(3)); l = (r + gr + b) / 3
 rough = np.sqrt(np.maximum(nd.uniform_filter(one * one, 7) - nd.uniform_filter(one, 7) ** 2, 0)) / np.maximum(l, 0.01)
-sand = (l > 0.36) & (rough < 0.07) & (b / r > 0.42) & (b / r < SANDY) & (gr / r > 0.74) & (gr / r < 0.95) & (out_ > 1) & (out_ < REACH)
+sand = (l > LIGHT) & (rough < 0.07) & (b / r > 0.42) & (b / r < SANDY) & (gr / r > 0.74) & (gr / r < 0.95) & (out_ > 1) & (out_ < REACH)
 S = json.load(open(D + 'scenery.json')); roofs = Image.new('1', (w, h)); pen = ImageDraw.Draw(roofs)  # pale roofs and stands are not gravel
 for q in S['buildings'] + S.get('stands', []):
     P = q.get('p') or q.get('poly') if isinstance(q, dict) else q

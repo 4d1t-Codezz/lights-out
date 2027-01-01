@@ -19,5 +19,5 @@ export default {
     [641, 800, 1, GP], [800, 905, 1, PIRELLI], [690, 870, -1, PIRELLI], [905, 1090, -1, LENOVO], [1290, 1440, -1, WHITE], [1480, 1650, 1, QATAR], [1650, 1740, 1, GP], [2230, 2440, 1, QATAR], [2490, 2690, 1, QATAR], [2620, 2790, -1, PARAMOUNT],
     [3010, 3190, 1, PARAMOUNT], [3010, 3240, -1, HEINEKEN], [3640, 3790, -1, HEINEKEN], [3860, 4215, -1, MSC], [4216, 4262, 1, MSC], [4480, 4700, 1, LENOVO], [5060, 5210, -1, LENOVO], [5250, 5330, 1, WHITE],
   ],
-  pruned: [[860, 1180, -1, 0, 60, 1, 0], [5340, 5400, 1, 0, 25, 1, 0], [0, 5900, 0, 0, 120, 0.57, 0.75, [7, 8, 5]], [0, 5900, 0, 120, 1500, 0.72, 1, [7, 8, 5, 6]]], // round crowns (5 to 8 in woods.js), a low and even dark band on every picture; nothing but fence right of the climb out of turn 2, and no tree beside the stand at the chicane
+  pruned: [[860, 1180, -1, 0, 60, 1, 0], [5340, 5400, 1, 0, 25, 1, 0], [3000, 3320, 1, 0, 120, 0.36, 0.6, [7, 8, 5]], [0, 5900, 0, 0, 120, 0.57, 0.75, [7, 8, 5]], [0, 5900, 0, 120, 1500, 0.72, 1, [7, 8, 5, 6]]], // round crowns (5 to 8 in woods.js), a low and even dark band on every picture; nothing but fence right of the climb out of turn 2, and no tree beside the stand at the chicane
 };

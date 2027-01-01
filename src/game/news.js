@@ -3,6 +3,15 @@ import pkg from '../../package.json';
 export const VERSION = pkg.version;
 export const NEWS = [
   {
+    version: '0.19.1', title: 'Smooth at night',
+    items: [
+      ['Even light', 'No more hard lines across road and walls after dark, and none at all in the tunnels of Madrid and Monaco.'],
+      ['60 pictures a second', 'Night races now hold it on battery too. The game answers small stutters sooner.'],
+      ['Run-off you can trust', 'Green paint and concrete grip like what they are, and the gravel at Shanghai and Suzuka slows you down.'],
+      ['Closer to the real thing', 'The hills with palms at Sepang, open sky at Monza, and lower woods at Suzuka.'],
+    ],
+  },
+  {
     version: '0.19.0', title: 'See everything',
     items: [
       ['Easy drive camera', 'High, steady and well back. It turns into every corner before you do, so you always see where the road goes. Press C or Y to find it.'],

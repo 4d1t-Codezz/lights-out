@@ -84,7 +84,7 @@ const gpuName = () => { const gl = renderer.getContext(), x = gl.getExtension('W
 const sharpness = new Pace(firstDetail(gpuName(), innerWidth * innerHeight * Math.min(devicePixelRatio, 2) ** 2)); // resolution scale, lowered further while the computer can't hold 60 fps
 function resize() {
   document.documentElement.style.setProperty('--hud', Math.min(1, innerHeight / 975, innerWidth / 1050)); /* the whole display shrinks with the window, so its panels never overlap */
-  const short = sharpness.detail < 1, misty = short && wet.on ? 0.9 : 1, dark = short && TIMES[S.time === 'race' ? PLACE.time : S.time].night ? 0.89 : 1; // where the graphics chip is short of time, the wet road's reflections are paid for with pixels the mist hides, and the light of all the lamps with some the night hides
+  const short = sharpness.detail < 1, misty = short && wet.on ? 0.9 : 1, dark = short && TIMES[S.time === 'race' ? PLACE.time : S.time].night ? 0.84 : 1; // where the graphics chip is short of time, the wet road's reflections are paid for with pixels the mist hides, and the light of all the lamps with some the night hides
   const r = Math.min(devicePixelRatio, 2) * sharpness.detail * misty * dark * (S.quality === 'high' ? 1 : 0.75); renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight, false); lens.sharpen(r / Math.min(devicePixelRatio, 2));
   lens.setSize(Math.max(2, Math.floor(innerWidth * r)), Math.max(2, Math.floor(innerHeight * r))); lens.shade = S.quality === 'high'; lens.blur = S.blur === '1'; camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
