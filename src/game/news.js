@@ -3,6 +3,13 @@ import pkg from '../../package.json';
 export const VERSION = pkg.version;
 export const NEWS = [
   {
+    version: '0.19.2', title: 'Room for your music',
+    items: [
+      ['Fullscreen', 'The music card keeps its place beside the tyres in fullscreen. It used to slide on top of them.'],
+      ['Clean corners', 'The glass panels keep smooth corners when the window changes its size.'],
+    ],
+  },
+  {
     version: '0.19.1', title: 'Smooth at night',
     items: [
       ['Even light', 'No more hard lines across road and walls after dark, and none at all in the tunnels of Madrid and Monaco.'],

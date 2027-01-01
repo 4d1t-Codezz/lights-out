@@ -57,7 +57,7 @@ export class Glass {
     const mesh = new THREE.Mesh(g, paneMaterial()); mesh.frustumCulled = false; this.scene = new THREE.Scene(); this.scene.add(mesh); this.uniforms = mesh.material.uniforms; this.camera = new THREE.Camera(); this.round = new WeakMap();
     const plain = matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more)'), set = () => { this.on = !plain.matches; document.documentElement.classList.toggle('glass', this.on); }; plain.addEventListener('change', set); set(); // without glass the panels have a solid background of their own
   }
-  setSize(w, h) { this.behind.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); }
+  setSize(w, h) { this.round = new WeakMap(); /* the readouts grow with the window, and their corners with them */ this.behind.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); }
   // Finds the panes on the page. Right before a frame the page is already laid out, so this only reads.
   find() {
     let n = 0; if (this.on) for (const e of document.querySelectorAll('[data-glass]')) {
