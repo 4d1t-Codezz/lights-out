@@ -3,6 +3,14 @@ import pkg from '../../package.json';
 export const VERSION = pkg.version;
 export const NEWS = [
   {
+    version: '0.20.0', title: 'Fun for everybody',
+    items: [
+      ['Fun Mode is easy to drive', 'Much more grip, full driving help and hardly any damage. Brake late, cut a corner, get hit: you stay in the race.'],
+      ['Honest records', 'Laps with a rocket no longer count as your best lap, and Fun Mode no longer makes the AI harder in other races.'],
+      ['One view less', 'The helmet view is gone. The cockpit shows the same seat without the visor.'],
+    ],
+  },
+  {
     version: '0.19.2', title: 'Room for your music',
     items: [
       ['Fullscreen', 'The music card keeps its place beside the tyres in fullscreen. It used to slide on top of them.'],

@@ -28,7 +28,7 @@ The menu needs 26 to 33 MB. About 10 MB more loads while you're in the menu, so 
 - **Race:** up to 21 AI drivers who attack, defend and leave room. You set their pace, aggression and mistakes, or let the pace follow yours. Five red lights, a standing start, and stewards who watch: time is added for jumping the start, speeding in the pit lane, cutting a corner, driving into another car, and running wide once you have used up three warnings.
 - **Online:** open a room, send the link, and race up to 8 people with optional AI cars. Names float over the cars, points and wins add up from race to race, and the whole room can race again or move to another circuit together. If your connection drops or you reload, you get your place back.
 - **Power-ups, if you want them:** on or off for any race, online or against the AI. Drive through a box to pick one up: boost, super grip, shield, quick repair, foam, power cut or safety car. None of them take away steering, braking or grip, so the car still drives like itself.
-- **Fun Mode:** the same cars with the rules thrown out, alone or in a room with friends. More boxes, help for whoever is behind, and six wilder power-ups: swap places with the leader, turn the whole order upside down, break the front wing off the car ahead, become a wrecking ball, fire a rocket or drop oil. A shield stops anything aimed at you. The other modes don't change.
+- **Fun Mode:** the rules thrown out, alone or in a room with friends, in a car that is easy to drive: 35 % more grip, full driving help and little damage. The AI drives the normal car. More boxes, help for whoever is behind, and six wilder power-ups: swap places with the leader, turn the whole order upside down, break the front wing off the car ahead, become a wrecking ball, fire a rocket or drop oil. A shield stops anything aimed at you. The other modes don't change.
 - **Practice:** drive as long as you like, with or without traffic.
 - **Your own music:** the Mac app can control Spotify or Apple Music, and everywhere you can play song files from your computer.
 - **23 circuits**, chosen on a globe under Circuit in the menu, which shows where each one is and is lit as the Earth is right now, each traced from satellite photos, with its real hills and lit at the time of day the real race is run: afternoon sun, twilight in Abu Dhabi, night in Las Vegas, Singapore and Qatar. Suzuka crosses over itself, Monaco has its tunnel, and Zandvoort its banked corners.
@@ -67,7 +67,7 @@ Open **Controls → Controller** to see stick and trigger inputs. Select an acti
 | Straight mode | Space | X |
 | Look back (hold) | B | B |
 | Rear view at the top, on or off | V | D-pad left |
-| Camera (chase, easy drive, T-cam, nose, cockpit, helmet, TV) | C | Y |
+| Camera (chase, easy drive, T-cam, nose, cockpit, TV) | C | Y |
 | Use a power-up | F | Right bumper (automatic gears) or left stick click |
 | Quick message online | 7 8 9 0 | |
 | Pit stop this lap | P | D-pad down |

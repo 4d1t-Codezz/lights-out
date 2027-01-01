@@ -1,5 +1,5 @@
 // Fun Mode: the wild power-ups. They may turn a race upside down, but a race must always stay a race that counts laps and ends, on every computer alike.
-import { test } from 'node:test'; import assert from 'node:assert/strict'; import { loadTrack, loadPit } from '../scripts/load-track.mjs'; import { Race } from '../src/sim/race.js'; import { ITEMS, WARN, boxSpots } from '../src/sim/powerups.js'; import { pack, unpack } from '../src/game/sync.js';
+import { test } from 'node:test'; import assert from 'node:assert/strict'; import { loadTrack, loadPit } from '../scripts/load-track.mjs'; import { Race } from '../src/sim/race.js'; import { ITEMS, WARN, boxSpots } from '../src/sim/powerups.js'; import { pack, unpack } from '../src/game/sync.js'; import { keyLap } from '../scripts/keybot.mjs';
 const DT = 1 / 60, T = loadTrack('monza'), lane = loadPit('monza', T), WILD = Object.keys(ITEMS).filter((k) => ITEMS[k].wild), still = { steer: 0, throttle: 0, brake: 0 };
 const field = (n, o = {}, each = () => ({})) => { const R = new Race(T, lane, Array.from({ length: n }, (_, i) => ({ name: 'D' + i, team: lane.teams[i % lane.teams.length], skill: 0.95 - i * 0.004, ...each(i) })), { laps: 4, seed: 5, power: 2, ...o }); R.startLights(1); return R; };
 const run = (R, secs, seen) => { for (let t = 0; t < secs; t += DT) { R.update(DT, still); for (const e of R.events.splice(0)) seen?.(e); } };
@@ -45,4 +45,15 @@ for (const seed of [3, 9]) test(`a whole race of chaos ends for everybody (${see
     if (sure.length && t > sure[0][0] && give(R, R.order.findLast((c) => !c.out && c.finish == null), sure[0][1])) sure.shift(); R.update(DT, null); for (const e of R.events.splice(0)) { if (e.type === 'used') used[e.item] = (used[e.item] || 0) + 1; if (e.type === 'traded') traded++; }
   }
   console.log('chaos', seed, used, 'traded', traded, 'out', R.cars.filter((c) => c.out).length); assert.ok(R.cars.every((c) => c.finish != null), 'nobody is knocked out for good'); assert.ok(WILD.filter((k) => used[k]).length >= 5, Object.keys(used).join()); assert.equal(sure.length, 0, 'both were used'); assert.ok(used.flip && used.swap); assert.ok(traded > 1);
+});
+test('in Fun Mode a person gets the easy car, the AI and every other race the normal one', () => {
+  const one = (power) => field(3, { power }, (i) => ({ human: i === 1 })).cars.map((c) => c.car.easy); assert.deepEqual(one(2), [false, true, false]); for (const power of [false, 1, true]) assert.ok(!one(power).some(Boolean), `power-ups ${power}`);
+});
+test('whoever enters bends too fast, with slow hands, stays on the road in the easy car', () => {
+  let normal = 0, easy = 0, spin = 0; for (const id of ['cota', 'suzuka', 'monza']) { const t = loadTrack(id), o = { scale: 1, hz: 8, seconds: 100 }; normal += keyLap(t, o).off; const r = keyLap(t, { ...o, assists: { tc: 2, steer: 2 }, hit: (c) => { c.easy = true; } }); easy += r.off; spin += r.spin; }
+  assert.ok(easy < normal / 3, `${easy.toFixed(1)} s off the road against ${normal.toFixed(1)}`); assert.ok(spin < 0.5, `spinning for ${spin.toFixed(1)} s`);
+});
+test('a knock does the easy car little harm, and a rescue mends it', () => {
+  const [R, N] = [2, 0].map((power) => field(2, { power }, (i) => ({ human: i === 0 }))); for (const q of [R, N]) { run(q, 8); q.me.car.repair(); q.me.car.impact(2.5, 0.5, 0.3); } const [a, b] = [R.me.car, N.me.car]; assert.ok(a.damage < b.damage / 2 && a.parts.front < b.parts.front, `${a.damage} against ${b.damage}`);
+  for (const q of [R, N]) q.recover(q.me); assert.equal(a.damage + a.parts.front, 0); assert.ok(b.parts.front > 0, 'in a normal race the wing stays broken');
 });

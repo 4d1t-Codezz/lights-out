@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import * as THREE from 'three';
-import { loadTrack } from '../scripts/load-track.mjs'; import { CAMERAS, Cameras } from '../src/game/cameras.js'; import { ATLAS } from '../src/game/atlas.js';
+import { loadTrack } from '../scripts/load-track.mjs'; import { CAMERAS, Cameras, inCar } from '../src/game/cameras.js'; import { ATLAS } from '../src/game/atlas.js';
 
 const V = 45, DT = 1 / 60, up = new THREE.Vector3(0, 1, 0);
 function rig(T) { const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.15, 14000); return { camera, cams: new Cameras(camera, T) }; }
@@ -10,7 +10,7 @@ function drive(T, mode, s0, seconds, see, { bump = 0 } = {}) {
 }
 const spot = (T, s, camera, h = 0) => { const p = T.posAt(s); return new THREE.Vector3(p.x, p.z + h, -p.y).project(camera); }; // -1 to 1 across the picture
 
-test('the easy camera is on offer, and every camera has its own name', () => { assert.ok(CAMERAS.some(([k]) => k === 'easy')); assert.equal(new Set(CAMERAS.map(([, n]) => n)).size, CAMERAS.length); });
+test('the easy camera is on offer, there is one view from the seat, and every camera has its own name', () => { assert.ok(CAMERAS.some(([k]) => k === 'easy')); assert.deepEqual(CAMERAS.filter(([k]) => inCar(k)).map(([k]) => k), ['cockpit']); assert.equal(new Set(CAMERAS.map(([, n]) => n)).size, CAMERAS.length); });
 
 test('the easy camera shows more of the road ahead than the chase camera, at every circuit', () => {
   for (const id of Object.keys(ATLAS)) {

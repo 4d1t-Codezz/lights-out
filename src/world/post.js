@@ -65,8 +65,8 @@ const irisMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWri
       float seen = exp(sum / n), want = clamp(pow(uKey / seen, 0.6), 0.8, 2.1); gl_FragColor = vec4(uDt < 0.0 ? want : mix(was.r, want, 1.0 - exp(-uDt * (want > was.r ? 1.6 : 3.2))), seen, 0.0, 1.0);
     }` });
 
-const filmMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tColor: { value: null }, uTime: { value: 0 }, uPx: { value: new THREE.Vector2() }, uGrain: { value: 0.012 }, uSat: { value: 1.06 }, uSharp: { value: 0.35 }, uVisor: { value: 0 }, tIris: { value: null }, uLow: { value: new THREE.Vector3(1, 1, 1) }, uHigh: { value: new THREE.Vector3(1, 1, 1) }, uCurve: { value: 0 }, uLeaf: { value: new THREE.Vector2() }, uEdge: { value: 1 }, uOpen: { value: 0 }, uShade: { value: 0.03 }, uBlack: { value: 0 } }, vertexShader: VERT,
-  fragmentShader: `varying vec2 vUv; uniform sampler2D tColor, tIris; uniform vec3 uLow, uHigh; uniform float uTime, uGrain, uSat, uSharp, uVisor, uCurve, uEdge, uOpen, uShade, uBlack; uniform vec2 uPx, uLeaf;
+const filmMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tColor: { value: null }, uTime: { value: 0 }, uPx: { value: new THREE.Vector2() }, uGrain: { value: 0.012 }, uSat: { value: 1.06 }, uSharp: { value: 0.35 }, tIris: { value: null }, uLow: { value: new THREE.Vector3(1, 1, 1) }, uHigh: { value: new THREE.Vector3(1, 1, 1) }, uCurve: { value: 0 }, uLeaf: { value: new THREE.Vector2() }, uEdge: { value: 1 }, uOpen: { value: 0 }, uShade: { value: 0.03 }, uBlack: { value: 0 } }, vertexShader: VERT,
+  fragmentShader: `varying vec2 vUv; uniform sampler2D tColor, tIris; uniform vec3 uLow, uHigh; uniform float uTime, uGrain, uSat, uSharp, uCurve, uEdge, uOpen, uShade, uBlack; uniform vec2 uPx, uLeaf;
     vec3 seen(vec2 u) { vec3 t = max(vec3(0.0), texture2D(tColor, u).rgb); return t / (1.0 + max(t.r, max(t.g, t.b))); } // squeezed to 0..1, as film would: in raw light the edge of a dark pole against the sky can't be averaged
     float lumen(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
     void main() {
@@ -81,10 +81,6 @@ const filmMaterial = () => new THREE.ShaderMaterial({ depthTest: false, depthWri
       c.r = mix(c.r, texture2D(tColor, vUv - q * r2 * 0.0012).r, 0.4 * (1.0 - edge)); c.b = mix(c.b, texture2D(tColor, vUv + q * r2 * 0.0012).b, 0.4 * (1.0 - edge)); // and of colour fringing in the corners
       c *= max(0.0, 1.0 - (0.75 * r2 * r2 + 0.28 * r2) * uEdge) * texture2D(tIris, vec2(0.5)).r;
       { float y = dot(c, vec3(0.2126, 0.7152, 0.0722)), more = pow(1.0 + uShade / (y + uShade * 0.02), uOpen); c = mix(vec3(y), c, 0.3 + 0.7 / more) * more; } // a television camera opens up the shade: what the sun or the lamps reach stays as it is, what they don't gets brighter the darker it is, and a little greyer
-      if (uVisor > 0.0) { // looking out of a helmet: the visor's opening, out of focus, and the sun strip along its top
-        vec2 p = vec2(q.x * 2.0, q.y * 2.0 + 0.02); float top = 1.0 - 0.10 * p.x * p.x, bot = 1.02 - 0.16 * p.x * p.x, e = p.y > 0.0 ? p.y / top : -p.y / bot, d = pow(pow(abs(p.x) / 1.03, 7.0) + pow(e, 7.0), 1.0 / 7.0);
-        c *= mix(vec3(1.0), vec3(0.30, 0.33, 0.40), smoothstep(0.70, 0.80, p.y / top)); c *= vec3(0.97, 0.975, 0.95); float rim = smoothstep(0.86, 0.985, d); c = mix(c, vec3(0.0035, 0.0037, 0.0042), rim); c += vec3(0.010, 0.011, 0.013) * smoothstep(0.94, 0.975, d) * smoothstep(1.02, 0.985, d) * smoothstep(0.2, -0.9, p.y);
-      }
       gl_FragColor = vec4(c, 1.0);
       #include <tonemapping_fragment>
       float l = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor.rgb = max(vec3(0.0), mix(vec3(l), gl_FragColor.rgb, uSat));
@@ -121,12 +117,12 @@ export class Lens {
     for (let i = 0; i < 4; i++) { const h = this.heat[i], o = l.uHeat.value[i]; o.w = 0; if (!h) continue; this.v.copy(h.p).applyMatrix4(c.matrixWorldInverse); const z = -this.v.z; if (z < 1 || z > 90) continue; this.v.applyMatrix4(c.projectionMatrix); o.set(this.v.x / 2 + 0.5, this.v.y / 2 + 0.5, this.v.z / 2 + 0.5, (h.size * c.projectionMatrix.elements[5]) / 2 / z); }
     const e = q.iris.material.uniforms; e.tColor.value = this.main.texture; e.tDepth.value = this.main.depthTexture; e.tWas.value = this.iris[0].texture; e.uKey.value = this.key; e.uDt.value = cut ? -1 : dt; this.pass(q.iris, this.iris[1]); this.iris.reverse();
     this.pass(q.lens, this.mid); this.bloom.strength = this.strength; if (this.strength > 0) this.bloom.render(r, null, this.mid, dt, false);
-    r.toneMapping = tone; this.develop(this.mid.texture, this.iris[0].texture, this.visor);
+    r.toneMapping = tone; this.develop(this.mid.texture, this.iris[0].texture);
   }
   // Something other than the circuit, such as the globe: no air, no moving blur, a fixed iris.
   still(scene, camera, dt, glow) {
     const r = this.renderer, tone = r.toneMapping; this.time += dt; this.fresh = true; r.toneMapping = THREE.NoToneMapping; r.setRenderTarget(this.main); r.clear(); r.render(scene, camera); this.bloom.strength = glow; this.bloom.render(r, null, this.main, dt, false); r.toneMapping = tone; this.develop(this.main.texture, this.white, false);
   }
   grade({ low, high, curve, edge, sat, leaf, open, black }) { const f = this.q.film.material.uniforms; f.uLow.value.fromArray(low); f.uHigh.value.fromArray(high); f.uCurve.value = curve; f.uEdge.value = edge; f.uSat.value = sat; f.uLeaf.value.fromArray(leaf); f.uOpen.value = open; f.uShade.value = 0.3 * this.key; f.uBlack.value = black; }
-  develop(picture, iris, visor) { const f = this.q.film.material.uniforms; f.tColor.value = picture; f.tIris.value = iris; f.uTime.value = this.time; f.uVisor.value = visor ? 1 : 0; f.uPx.value.set(1 / this.w, 1 / this.h); this.pass(this.q.film, null); this.glass.render(this.renderer, picture, iris, this.w / innerWidth); }
+  develop(picture, iris) { const f = this.q.film.material.uniforms; f.tColor.value = picture; f.tIris.value = iris; f.uTime.value = this.time; f.uPx.value.set(1 / this.w, 1 / this.h); this.pass(this.q.film, null); this.glass.render(this.renderer, picture, iris, this.w / innerWidth); }
 }
