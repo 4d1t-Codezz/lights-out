@@ -50,7 +50,8 @@ test('in Fun Mode a person gets the easy car, the AI and every other race the no
   const one = (power) => field(3, { power }, (i) => ({ human: i === 1 })).cars.map((c) => c.car.easy); assert.deepEqual(one(2), [false, true, false]); for (const power of [false, 1, true]) assert.ok(!one(power).some(Boolean), `power-ups ${power}`);
 });
 test('whoever enters bends too fast, with slow hands, stays on the road in the easy car', () => {
-  let normal = 0, easy = 0, spin = 0; for (const id of ['cota', 'suzuka', 'monza']) { const t = loadTrack(id), o = { scale: 1, hz: 8, seconds: 100 }; normal += keyLap(t, o).off; const r = keyLap(t, { ...o, assists: { tc: 2, steer: 2 }, hit: (c) => { c.easy = true; } }); easy += r.off; spin += r.spin; }
+  // one lap says little: a hair more speed moves it by seconds. Five circuits at three speeds each settle it
+  let normal = 0, easy = 0, spin = 0; for (const id of ['cota', 'suzuka', 'monza', 'spa', 'silverstone']) { const t = loadTrack(id); for (const scale of [0.997, 1, 1.003]) { const o = { scale, hz: 8, seconds: 100 }; normal += keyLap(t, o).off; const r = keyLap(t, { ...o, assists: { tc: 2, steer: 2 }, hit: (c) => { c.easy = true; } }); easy += r.off; spin += r.spin; } }
   assert.ok(easy < normal / 3, `${easy.toFixed(1)} s off the road against ${normal.toFixed(1)}`); assert.ok(spin < 0.5, `spinning for ${spin.toFixed(1)} s`);
 });
 test('a knock does the easy car little harm, and a rescue mends it', () => {
