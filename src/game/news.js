@@ -6,7 +6,7 @@ export const NEWS = [
     version: '0.19.1', title: 'Smooth at night',
     items: [
       ['Even light', 'No more hard lines across road and walls after dark, and none at all in the tunnels of Madrid and Monaco.'],
-      ['60 pictures a second', 'Night races now hold it on battery too. The game answers small stutters sooner.'],
+      ['Fewer stutters', 'Night races run smoother on battery. The game notices small stutters sooner and puts them right.'],
       ['Run-off you can trust', 'Green paint and concrete grip like what they are, and the gravel at Shanghai and Suzuka slows you down.'],
       ['Closer to the real thing', 'The hills with palms at Sepang, open sky at Monza, and lower woods at Suzuka.'],
     ],
